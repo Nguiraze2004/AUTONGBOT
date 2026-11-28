@@ -10,135 +10,162 @@ import android.util.Log
 
 class SmsOperadoraReceiver : BroadcastReceiver() {
 
+    companion object {
+        private const val TAG = "NGUIRAZE_SMS"
+        private const val PREFS = "nguiraze_net_dados"
+        private const val HISTORICO = "pag_historico"
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
-        Log.i(
-    "NGUIRAZE_SMS",
-    "RECEPTOR ACTIVADO: ${intent.action}"
-)
+
+        Log.i(TAG, "Receptor activado: ${intent.action}")
 
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
+            Log.w(TAG, "Acao diferente de SMS_RECEIVED")
             return
         }
 
         val prefs = context.getSharedPreferences(
-            "nguiraze_net_dados",
+            PREFS,
             Context.MODE_PRIVATE
         )
 
         val mensagens = Telephony.Sms.Intents.getMessagesFromIntent(intent)
 
-        for (mensagem in mensagens) {
+        Log.i(TAG, "Partes de SMS recebidas: ${mensagens.size}")
 
-            val texto = mensagem.messageBody ?: ""
-            val textoLimpo = texto.trim()
+        // Juntar partes caso o SMS tenha sido dividido
+        val textoCompleto = mensagens.joinToString("") {
+            it.messageBody ?: ""
+        }.trim()
 
-            if (textoLimpo.isBlank()) continue
+        if (textoCompleto.isBlank()) {
+            Log.w(TAG, "SMS vazio")
+            return
+        }
 
-            var operadora = ""
-            var montante = ""
-            var pessoa = ""
-            var referencia = ""
+        Log.i(TAG, "Texto recebido: $textoCompleto")
 
-            // RECONHECER M-PESA
-            val mpesa = Regex(
-                """Confirmado\s+([A-Z0-9]+).*?Recebeste\s+([\d.,]+)\s*MT\s+de\s+(258\d{9}|\d{9})\s*-\s*(.+?)\s+ aos""",
-                RegexOption.IGNORE_CASE
-            ).find(textoLimpo)
+        var operadora = ""
+        var montante = ""
+        var pessoa = ""
+        var referencia = ""
 
-            // RECONHECER E-MOLA
-            val emola = Regex(
-                """ID\s+Trans:\s*([A-Z0-9.]+).*?Recebeu\s+([\d.,]+)\s*MT\s+de\s+(\d{9})\s*,\s*(.+?)\s+as\s+""",
-                RegexOption.IGNORE_CASE
-            ).find(textoLimpo)
+        // RECONHECER M-PESA
+        val mpesa = Regex(
+            """Confirmado\s+([A-Z0-9]+)\.\s*Recebeste\s+([\d.,]+)\s*MT\s+de\s+(258\d{9}|\d{9})\s*-\s*(.+?)\s+as\s+\d{1,2}:\d{2}""",
+            RegexOption.IGNORE_CASE
+        ).find(textoCompleto)
 
-            if (mpesa != null) {
+        // RECONHECER E-MOLA
+        val emola = Regex(
+            """ID\s+Trans:\s*([A-Z0-9.]+)\.\s*Recebeu\s+([\d.,]+)\s*MT\s+de\s+(\d{9})\s*,\s*(.+?)\s+as\s+\d{2}:\d{2}:\d{2}""",
+            RegexOption.IGNORE_CASE
+        ).find(textoCompleto)
 
-                operadora = "M-Pesa"
-                referencia = mpesa.groupValues[1]
-                montante = mpesa.groupValues[2]
-                pessoa = mpesa.groupValues[3]
+        if (mpesa != null) {
 
-            } else if (emola != null) {
+            operadora = "M-Pesa"
+            referencia = mpesa.groupValues[1].trim()
+            montante = mpesa.groupValues[2].replace(",", ".")
+            pessoa = mpesa.groupValues[4].trim()
 
-                operadora = "E-Mola"
-                referencia = emola.groupValues[1]
-                montante = emola.groupValues[2]
-                pessoa = emola.groupValues[3]
+        } else if (emola != null) {
 
+            operadora = "E-Mola"
+            referencia = emola.groupValues[1].trim()
+            montante = emola.groupValues[2].replace(",", ".")
+            pessoa = emola.groupValues[4].trim()
+
+        } else {
+
+            Log.w(TAG, "SMS recebido, mas formato nao reconhecido")
+            return
+        }
+
+        // VALIDAR VALOR
+        val valor = montante.toDoubleOrNull()
+
+        if (valor == null || valor <= 0) {
+            Log.w(TAG, "Valor recebido invalido: $montante")
+            return
+        }
+
+        // CARREGAR HISTORICO
+        val historico = prefs.getString(HISTORICO, "") ?: ""
+
+        // EVITAR REFERENCIAS DUPLICADAS
+        val duplicado = historico.lines().any { linha ->
+
+            val partes = linha.split("|")
+
+            if (partes.size < 5) {
+                false
             } else {
-                continue
-            }
+                try {
+                    val textoAntigo = String(
+                        Base64.decode(
+                            partes[4],
+                            Base64.NO_WRAP
+                        ),
+                        Charsets.UTF_8
+                    )
 
-            // EVITAR REFERÊNCIAS REPETIDAS
-            val historico = prefs.getString(
-                "pag_historico",
-                ""
-            ) ?: ""
+                    textoAntigo.contains(
+                        referencia,
+                        ignoreCase = true
+                    )
 
-            val duplicado = historico.lines().any { linha ->
-
-                val partes = linha.split("|")
-
-                if (partes.size < 5) {
+                } catch (e: Exception) {
                     false
-                } else {
-                    try {
-                        val textoAntigo = String(
-                            Base64.decode(
-                                partes[4],
-                                Base64.NO_WRAP
-                            ),
-                            Charsets.UTF_8
-                        )
-
-                        textoAntigo.contains(
-                            referencia,
-                            ignoreCase = true
-                        )
-
-                    } catch (e: Exception) {
-                        false
-                    }
                 }
             }
+        }
 
-            if (duplicado) continue
+        if (duplicado) {
+            Log.i(TAG, "Pagamento duplicado ignorado: $referencia")
+            return
+        }
 
-            // CODIFICAR DADOS
-            val textoSeguro = Base64.encodeToString(
-                textoLimpo.toByteArray(Charsets.UTF_8),
-                Base64.NO_WRAP
-            )
+        // CODIFICAR TEXTO E NOME
+        val textoSeguro = Base64.encodeToString(
+            textoCompleto.toByteArray(Charsets.UTF_8),
+            Base64.NO_WRAP
+        )
 
-            val pessoaSegura = Base64.encodeToString(
-                pessoa.toByteArray(Charsets.UTF_8),
-                Base64.NO_WRAP
-            )
+        val pessoaSegura = Base64.encodeToString(
+            pessoa.toByteArray(Charsets.UTF_8),
+            Base64.NO_WRAP
+        )
 
-            // CRIAR REGISTO NO FORMATO EXISTENTE
-            val novo = listOf(
-                mensagem.timestampMillis.toString(),
-                operadora,
-                montante,
-                pessoaSegura,
-                textoSeguro,
-                "PENDENTE"
-            ).joinToString("|")
+        // CRIAR REGISTO NO FORMATO EXISTENTE
+        val novo = listOf(
+            System.currentTimeMillis().toString(),
+            operadora,
+            montante,
+            pessoaSegura,
+            textoSeguro,
+            "PENDENTE"
+        ).joinToString("|")
 
-            val atualizado = if (historico.isBlank()) {
-                novo
-            } else {
-                "$novo\n$historico"
-            }
+        val atualizado = if (historico.isBlank()) {
+            novo
+        } else {
+            "$novo\n$historico"
+        }
 
-            prefs.edit()
-                .putString("pag_historico", atualizado)
-                .apply()
+        // GUARDAR
+        val guardado = prefs.edit()
+            .putString(HISTORICO, atualizado)
+            .commit()
 
+        if (guardado) {
             Log.i(
-                "NGUIRAZE_SMS",
-                "Pagamento registado: $operadora | $montante MT | $pessoa"
+                TAG,
+                "PAGAMENTO REGISTADO: $operadora | $montante MT | $pessoa | Ref: $referencia"
             )
+        } else {
+            Log.e(TAG, "Erro ao guardar pagamento no historico")
         }
     }
 }
