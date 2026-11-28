@@ -11,6 +11,10 @@ import android.util.Log
 class SmsOperadoraReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        Log.i(
+    "NGUIRAZE_SMS",
+    "RECEPTOR ACTIVADO: ${intent.action}"
+)
 
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
             return
