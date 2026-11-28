@@ -259,6 +259,7 @@ private fun navegarPara(aba: String) {
         "Config" -> telaConfig()
         "Tabela" -> telaTabela()
         "Pagamentos" -> telaPagamentos()
+        "SMS" -> telaSmsRecebidos()
         else -> telaInicio()
     }
 
