@@ -14,13 +14,19 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         private const val TAG = "NGUIRAZE_SMS"
         private const val PREFS = "nguiraze_net_dados"
         private const val HISTORICO = "pag_historico"
+        private const val TABELA = "tabela_pacotes"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
 
-        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
+            return
+        }
 
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(
+            PREFS,
+            Context.MODE_PRIVATE
+        )
 
         val mensagens = Telephony.Sms.Intents.getMessagesFromIntent(intent)
 
@@ -36,13 +42,19 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         var referencia = ""
         var numeroDestino = ""
 
-        // M-PESA
+        // =========================================
+        // IDENTIFICAR M-PESA
+        // =========================================
+
         val mpesa = Regex(
             """Confirmado\s+([A-Z0-9]+)\.\s*Recebeste\s+([\d.,]+)\s*MT\s+de\s+(258(?:84|85)\d{7})\s*-\s*(.+?)\s+aos\s+\d{1,2}/\d{1,2}/\d{2,4}""",
             RegexOption.IGNORE_CASE
         ).find(textoCompleto)
 
-        // E-MOLA
+        // =========================================
+        // IDENTIFICAR E-MOLA
+        // =========================================
+
         val emola = Regex(
             """ID\s+Trans:\s*([A-Z0-9.]+)\.\s*Recebeu\s+([\d.,]+)\s*MT\s+de\s+(\d{9})\s*,\s*(.+?)\s+as\s+\d{2}:\d{2}:\d{2}""",
             RegexOption.IGNORE_CASE
@@ -55,7 +67,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             montante = mpesa.groupValues[2].replace(",", ".")
             pessoa = mpesa.groupValues[4].trim()
 
-            // Retirar prefixo 258
+            // O número de quem pagou também é o destino
             numeroDestino = mpesa.groupValues[3].removePrefix("258")
 
         } else if (emola != null) {
@@ -65,7 +77,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             montante = emola.groupValues[2].replace(",", ".")
             pessoa = emola.groupValues[4].trim()
 
-            // Extrair números do Conteudo
+            // Procurar o número no conteúdo da transação
             val conteudo = Regex(
                 """Conte[uú]do\s*:\s*(.*?)(?:\.?\s*(?:O seu novo saldo|Em caso de duvida|$))""",
                 RegexOption.IGNORE_CASE
@@ -76,24 +88,30 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             ).findAll(conteudo)
                 .mapNotNull { resultado ->
 
-                    val digitos = resultado.value.filter { it.isDigit() }
+                    val digitos = resultado.value.filter {
+                        it.isDigit()
+                    }
 
                     val numero = when {
-                        digitos.length == 12 && digitos.startsWith("258") ->
+                        digitos.length == 12 &&
+                            digitos.startsWith("258") ->
                             digitos.removePrefix("258")
+
                         digitos.length == 9 ->
                             digitos
+
                         else -> null
                     }
 
                     numero?.takeIf {
                         it.length == 9 &&
-                        (it.startsWith("84") || it.startsWith("85"))
+                            (it.startsWith("84") || it.startsWith("85"))
                     }
                 }
                 .distinct()
                 .toList()
 
+            // Só aceitar quando existe um único número válido
             numeroDestino = if (candidatos.size == 1) {
                 candidatos.first()
             } else {
@@ -101,41 +119,112 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             }
 
         } else {
-            Log.w(TAG, "SMS nao reconhecido")
+            Log.w(TAG, "SMS não reconhecido")
             return
         }
 
+        // =========================================
+        // VALIDAR VALOR
+        // =========================================
+
         val valor = montante.toDoubleOrNull()
 
-        if (valor == null || valor <= 0) return
+        if (valor == null || valor <= 0) {
+            Log.w(TAG, "Valor inválido: $montante")
+            return
+        }
+
+        // =========================================
+        // CONSULTAR TABELA DE PREÇOS
+        // =========================================
+
+        val dadosTabela = prefs.getString(TABELA, "") ?: ""
+
+        val precoInteiro = try {
+            val decimal = montante.toBigDecimalOrNull()
+
+            if (decimal != null &&
+                decimal.stripTrailingZeros().scale() <= 0
+            ) {
+                decimal.intValueExact()
+            } else {
+                null
+            }
+
+        } catch (_: Exception) {
+            null
+        }
+
+        val pacoteEncontrado = if (precoInteiro != null) {
+
+            dadosTabela.split(";").firstNotNullOfOrNull { item ->
+
+                val partes = item.split(":")
+
+                if (partes.size != 2) {
+                    null
+                } else {
+
+                    val preco = partes[0].toIntOrNull()
+                    val mb = partes[1].toIntOrNull()
+
+                    if (preco == precoInteiro && mb != null && mb > 0) {
+                        mb
+                    } else {
+                        null
+                    }
+                }
+            }
+
+        } else {
+            null
+        }
+
+        // =========================================
+        // VERIFICAR REFERÊNCIA DUPLICADA
+        // =========================================
 
         val historico = prefs.getString(HISTORICO, "") ?: ""
 
-        // Evitar referencias duplicadas
-        val duplicado = historico.lines().any { linha ->
-            val partes = linha.split("|")
+        val duplicado = if (referencia.isNotBlank()) {
 
-            if (partes.size < 5) {
-                false
-            } else {
-                try {
-                    val antigo = String(
-                        Base64.decode(partes[4], Base64.NO_WRAP),
+            historico.lines().any { linha ->
+
+                val partes = linha.split("|")
+
+                val textoAntigo = try {
+                    val codificado = partes.getOrNull(4) ?: ""
+
+                    String(
+                        Base64.decode(
+                            codificado,
+                            Base64.DEFAULT
+                        ),
                         Charsets.UTF_8
                     )
 
-                    antigo.contains(referencia, ignoreCase = true)
-
                 } catch (_: Exception) {
-                    false
+                    ""
                 }
+
+                textoAntigo.contains(
+                    referencia,
+                    ignoreCase = true
+                )
             }
+
+        } else {
+            false
         }
 
         if (duplicado) {
             Log.i(TAG, "Pagamento duplicado: $referencia")
             return
         }
+
+        // =========================================
+        // PREPARAR DADOS PARA HISTÓRICO
+        // =========================================
 
         val textoSeguro = Base64.encodeToString(
             textoCompleto.toByteArray(Charsets.UTF_8),
@@ -147,13 +236,22 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             Base64.NO_WRAP
         )
 
+        // Sem pacote correspondente: RESOLVIDO
+        // Com pacote correspondente: PENDENTE
+        val estado = if (pacoteEncontrado == null) {
+            "RESOLVIDO"
+        } else {
+            "PENDENTE"
+        }
+
+        // Manter formato antigo de 6 campos
         val novo = listOf(
             System.currentTimeMillis().toString(),
             operadora,
             montante,
             pessoaSegura,
             textoSeguro,
-            "PENDENTE"
+            estado
         ).joinToString("|")
 
         val atualizado = if (historico.isBlank()) {
@@ -162,15 +260,30 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             "$novo\n$historico"
         }
 
+        // =========================================
+        // GUARDAR PAGAMENTO
+        // =========================================
+
         val guardado = prefs.edit()
             .putString(HISTORICO, atualizado)
             .commit()
 
         if (guardado) {
+
             Log.i(
                 TAG,
-                "PAGAMENTO: $operadora | $montante MT | Destino: $numeroDestino | Ref: $referencia"
+                """
+                PAGAMENTO REGISTADO
+                Operadora: $operadora
+                Valor: $montante MT
+                Remetente: $pessoa
+                Número: ${numeroDestino.ifBlank { "Não identificado" }}
+                Pacote: ${pacoteEncontrado ?: "Não encontrado"} MB
+                Referência: $referencia
+                Estado: $estado
+                """.trimIndent()
             )
+
         } else {
             Log.e(TAG, "Erro ao guardar pagamento")
         }
