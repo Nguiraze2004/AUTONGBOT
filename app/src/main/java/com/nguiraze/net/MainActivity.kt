@@ -3171,6 +3171,7 @@ private fun telaPagamentos() {
 
     content.addView(historicoCard)
 
+}
 
     // ============================================================
     // 10. BARRA DE NAVEGAÇÃO
