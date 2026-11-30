@@ -2571,9 +2571,10 @@ private fun telaPagamentos() {
     manual.addView(registar)
     content.addView(manual)
 
-    // =================================================
-    // 5. HISTÓRICO DE COMPROVATIVOS
-    // =================================================
+
+    // ============================================================
+    // 5. HISTÓRICO DE RECEBIMENTOS
+    // ============================================================
 
     val historicoCard = novaSecao(
         "▤  HISTÓRICO DE RECEBIMENTOS",
@@ -2591,33 +2592,10 @@ private fun telaPagamentos() {
         .filter { it.isNotBlank() }
         .toMutableList()
 
-    val totalTexto = txt(
-        "Comprovativos: 0",
-        13f,
-        white,
-        true
-    )
-
-    val confirmadoTexto = txt(
-        "Total confirmado: 0 MT",
-        13f,
-        green,
-        true
-    )
-
-    val mpesaTexto = txt(
-        "M-Pesa: 0 MT",
-        12f,
-        Color.rgb(255, 100, 110),
-        true
-    )
-
-    val emolaTexto = txt(
-        "E-Mola: 0 MT",
-        12f,
-        Color.rgb(255, 170, 80),
-        true
-    )
+    val totalTexto = txt("Comprovativos: 0", 13f, white, true)
+    val confirmadoTexto = txt("Total confirmado: 0 MT", 13f, green, true)
+    val mpesaTexto = txt("M-Pesa: 0 MT", 12f, Color.rgb(255, 100, 110), true)
+    val emolaTexto = txt("E-Mola: 0 MT", 12f, Color.rgb(255, 170, 80), true)
 
     historicoCard.addView(totalTexto)
     historicoCard.addView(confirmadoTexto)
@@ -2634,7 +2612,9 @@ private fun telaPagamentos() {
         setPadding(dp(12), dp(12), dp(12), dp(12))
         background = roundRect(bgTop, borderBlue, 12)
     }
+
     var atualizarHistorico: (() -> Unit)? = null
+
     val listaHistorico = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
     }
@@ -2676,11 +2656,9 @@ private fun telaPagamentos() {
     historicoCard.addView(pesquisa)
     historicoCard.addView(listaHistorico)
 
-    // BOTÃO LIMPAR HISTÓRICO
-    val limparHistorico = smallActionBtn(
-        "Limpar histórico",
-        red
-    ) {
+    // LIMPAR HISTÓRICO
+    val limparHistorico = smallActionBtn("Limpar histórico", red) {
+
         android.app.AlertDialog.Builder(this@MainActivity)
             .setTitle("Limpar histórico?")
             .setMessage(
@@ -2689,6 +2667,8 @@ private fun telaPagamentos() {
             )
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Limpar") { _, _ ->
+
+                registos.clear()
 
                 prefs.edit()
                     .putString("pag_historico", "")
@@ -2712,7 +2692,10 @@ private fun telaPagamentos() {
         }
     )
 
-    // DECODIFICAR TEXTO GUARDADO
+    // ============================================================
+    // FUNÇÕES DE LEITURA DOS COMPROVATIVOS
+    // ============================================================
+
     fun decodificarPagamento(texto: String): String {
         return try {
             String(
@@ -2727,20 +2710,136 @@ private fun telaPagamentos() {
         }
     }
 
-    // VERIFICAR OPERADORA
     fun eMpesa(nome: String): Boolean {
         val n = nome.lowercase()
         return n.contains("mpesa") || n.contains("m-pesa")
     }
 
     fun eEmola(nome: String): Boolean {
-        return nome.lowercase().contains("e-mola") ||
-            nome.lowercase().contains("emola")
+        val n = nome.lowercase()
+        return n.contains("e-mola") || n.contains("emola")
     }
 
+    fun estadoConfirmado(estado: String): Boolean {
+        return estado.uppercase() in listOf(
+            "CONFIRMADO",
+            "CONFIRMADA",
+            "RECEBIDO",
+            "VERIFICADO",
+            "PAGO"
+        )
+    }
+
+    // Recuperar número de destino do SMS
+    fun extrairNumeroDestino(
+        operadora: String,
+        sms: String
+    ): String {
+
+        if (sms.isBlank()) return ""
+
+        if (eMpesa(operadora)) {
+
+            val numero = Regex(
+                """de\s+(?:258)?((?:84|85)\d{7})"""
+            ).find(sms)?.groupValues?.getOrNull(1)
+
+            return numero ?: ""
+        }
+
+        if (eEmola(operadora)) {
+
+            val conteudo = Regex(
+                """Conte[uú]do\s*:\s*(.*?)(?:\.?\s*(?:O seu novo saldo|Em caso de duvida|$))""",
+                RegexOption.IGNORE_CASE
+            ).find(sms)?.groupValues?.getOrNull(1) ?: ""
+
+            val candidatos = Regex(
+                """(?:258)?(?:84|85)\d{7}"""
+            ).findAll(conteudo)
+                .mapNotNull { resultado ->
+
+                    val digitos = resultado.value.filter { it.isDigit() }
+
+                    when {
+                        digitos.length == 12 &&
+                            digitos.startsWith("258") ->
+                            digitos.removePrefix("258")
+
+                        digitos.length == 9 -> digitos
+
+                        else -> null
+                    }
+                }
+                .distinct()
+                .toList()
+
+            return if (candidatos.size == 1) {
+                candidatos.first()
+            } else {
+                ""
+            }
+        }
+
+        return ""
+    }
+
+    // Recuperar referência do SMS
+    fun extrairReferencia(sms: String): String {
+
+        if (sms.isBlank()) return ""
+
+        val mpesa = Regex(
+            """Confirmado\s+([A-Z0-9]+)\.""",
+            RegexOption.IGNORE_CASE
+        ).find(sms)?.groupValues?.getOrNull(1)
+
+        if (!mpesa.isNullOrBlank()) return mpesa
+
+        val emola = Regex(
+            """ID\s+Trans:\s*([A-Z0-9.]+)""",
+            RegexOption.IGNORE_CASE
+        ).find(sms)?.groupValues?.getOrNull(1)
+
+        return emola ?: ""
+    }
+
+    // Procurar pacote na tabela guardada
+    fun procurarPacote(valor: String): Int {
+
+        val montante = valor
+            .replace(",", ".")
+            .toDoubleOrNull() ?: return 0
+
+        val tabela = prefs.getString("tabela_pacotes", "") ?: ""
+
+        tabela.split(";").forEach { item ->
+
+            val partes = item.split(":")
+
+            if (partes.size == 2) {
+
+                val preco = partes[0].toDoubleOrNull()
+                val megas = partes[1].toIntOrNull()
+
+                if (
+                    preco != null &&
+                    megas != null &&
+                    kotlin.math.abs(preco - montante) < 0.01
+                ) {
+                    return megas
+                }
+            }
+        }
+
+        return 0
+    }
+
+    // ============================================================
     // ATUALIZAR HISTÓRICO
+    // ============================================================
+
     atualizarHistorico = {
-        
 
         listaHistorico.removeAllViews()
 
@@ -2748,28 +2847,21 @@ private fun telaPagamentos() {
         var totalMpesa = 0.0
         var totalEmola = 0.0
 
+        // CALCULAR TOTAIS
         registos.forEach { registo ->
 
             val partes = registo.split("|")
 
-            if (partes.size == 6) {
+            if (partes.size >= 6) {
 
                 val valor = partes[2]
                     .replace(",", ".")
-                    .filter { it.isDigit() || it == '.' }
                     .toDoubleOrNull() ?: 0.0
 
-                val estado = partes[5].uppercase()
+                val estado = partes[5]
 
-                val confirmado = estado in listOf(
-                    "CONFIRMADO",
-                    "CONFIRMADA",
-                    "RECEBIDO",
-                    "VERIFICADO",
-                    "PAGO"
-                )
+                if (estadoConfirmado(estado)) {
 
-                if (confirmado) {
                     totalConfirmado += valor
 
                     if (eMpesa(partes[1])) {
@@ -2794,19 +2886,31 @@ private fun telaPagamentos() {
         emolaTexto.text =
             "E-Mola: ${totalEmola.toInt()} MT"
 
-        val termo = pesquisa.text.toString().trim().lowercase()
+        val termo = pesquisa.text.toString()
+            .trim()
+            .lowercase()
 
+        // PESQUISAR E FILTRAR
         val encontrados = registos.withIndex().filter { (_, registo) ->
 
             val partes = registo.split("|")
 
-            if (partes.size != 6) {
+            if (partes.size < 6) {
                 false
             } else {
 
                 val operadora = partes[1]
                 val pessoa = decodificarPagamento(partes[3])
                 val comprovativo = decodificarPagamento(partes[4])
+
+                val numero = extrairNumeroDestino(
+                    operadora,
+                    comprovativo
+                )
+
+                val megas = procurarPacote(partes[2])
+
+                val referencia = extrairReferencia(comprovativo)
 
                 val correspondeFiltro = when (filtroAtual) {
                     "M-Pesa" -> eMpesa(operadora)
@@ -2819,7 +2923,10 @@ private fun telaPagamentos() {
                     pessoa.lowercase().contains(termo) ||
                     operadora.lowercase().contains(termo) ||
                     comprovativo.lowercase().contains(termo) ||
-                    partes[2].lowercase().contains(termo)
+                    partes[2].lowercase().contains(termo) ||
+                    numero.contains(termo) ||
+                    megas.toString().contains(termo) ||
+                    referencia.lowercase().contains(termo)
 
                 correspondeFiltro && correspondePesquisa
             }
@@ -2838,6 +2945,7 @@ private fun telaPagamentos() {
             )
         }
 
+        // CRIAR CARTÕES
         encontrados.forEach { (indiceOriginal, registo) ->
 
             val partes = registo.split("|")
@@ -2848,13 +2956,17 @@ private fun telaPagamentos() {
             val comprovativo = decodificarPagamento(partes[4])
             val estado = partes[5].uppercase()
 
-            val confirmado = estado in listOf(
-                "CONFIRMADO",
-                "CONFIRMADA",
-                "RECEBIDO",
-                "VERIFICADO",
-                "PAGO"
+            val confirmado = estadoConfirmado(estado)
+            val resolvido = estado == "RESOLVIDO"
+
+            val numero = extrairNumeroDestino(
+                operadora,
+                comprovativo
             )
+
+            val megas = procurarPacote(valor)
+
+            val referencia = extrairReferencia(comprovativo)
 
             val corOperadora = when {
                 eMpesa(operadora) -> red
@@ -2868,11 +2980,21 @@ private fun telaPagamentos() {
                 else -> Color.rgb(15, 40, 70)
             }
 
-            val corEstado = if (confirmado) green else yellow
+            val corEstado = when {
+                confirmado -> green
+                resolvido -> cyan
+                else -> yellow
+            }
+
+            val textoEstado = when {
+                confirmado -> "✓ CONFIRMADO"
+                resolvido -> "● RESOLVIDO"
+                else -> "● PENDENTE"
+            }
 
             val linha = cardBox(cardNavy, borderBlue)
 
-            // ETIQUETA COLORIDA DA OPERADORA
+            // ETIQUETA DA OPERADORA
             val etiqueta = TextView(this@MainActivity).apply {
                 text = operadora.uppercase()
                 textSize = 12f
@@ -2880,6 +3002,7 @@ private fun telaPagamentos() {
                 setTypeface(null, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 setPadding(dp(10), dp(6), dp(10), dp(6))
+
                 background = roundRect(
                     fundoOperadora,
                     corOperadora,
@@ -2892,6 +3015,7 @@ private fun telaPagamentos() {
                 LinearLayout.LayoutParams(-2, -2)
             )
 
+            // VALOR
             linha.addView(
                 txt(
                     "$valor MT",
@@ -2899,10 +3023,11 @@ private fun telaPagamentos() {
                     white,
                     true
                 ).apply {
-                    setPadding(0, dp(8), 0, dp(4))
+                    setPadding(0, dp(8), 0, dp(8))
                 }
             )
 
+            // REMETENTE
             linha.addView(
                 txt(
                     "Remetente: ${pessoa.ifBlank { "Não indicado" }}",
@@ -2911,51 +3036,74 @@ private fun telaPagamentos() {
                 )
             )
 
+            // NÚMERO
+            linha.addView(
+                txt(
+                    "Número: ${numero.ifBlank { "Não identificado" }}",
+                    12f,
+                    lightBlue
+                )
+            )
+
+            // PACOTE
+            linha.addView(
+                txt(
+                    "Pacote: ${
+                        if (megas > 0) "$megas MB"
+                        else "Não encontrado na tabela"
+                    }",
+                    12f,
+                    lightBlue
+                )
+            )
+
+            // REFERÊNCIA
+            linha.addView(
+                txt(
+                    "Referência: ${referencia.ifBlank { "Não identificada" }}",
+                    12f,
+                    lightBlue
+                )
+            )
+
+            // DATA E HORA
             val data = partes[0].toLongOrNull() ?: 0L
 
             val dataTexto = if (data > 0L) {
+
                 java.text.SimpleDateFormat(
-                    "dd/MM/yyyy  HH:mm",
+                    "dd/MM/yyyy '•' HH'h'mm",
                     java.util.Locale.getDefault()
                 ).format(java.util.Date(data))
+
             } else {
                 "Data desconhecida"
             }
 
             linha.addView(
-                txt(dataTexto, 11f, lightBlue)
+                txt(
+                    "Data/hora: $dataTexto",
+                    11f,
+                    lightBlue
+                ).apply {
+                    setPadding(0, dp(7), 0, dp(5))
+                }
             )
 
+            // ESTADO
             linha.addView(
                 txt(
-                    if (confirmado) "✓ CONFIRMADO"
-                    else "● PENDENTE",
+                    textoEstado,
                     12f,
                     corEstado,
                     true
                 ).apply {
-                    setPadding(0, dp(6), 0, dp(6))
+                    setPadding(0, dp(5), 0, dp(5))
                 }
             )
 
-            // REFERÊNCIA OU TEXTO DO COMPROVATIVO
-            val referencia = Regex(
-                "(?i)(?:refer[eê]ncia|reference|ref)" +
-                    "\\s*[:#-]?\\s*([A-Z0-9-]{4,})"
-            ).find(comprovativo)?.groupValues?.getOrNull(1)
-
-            if (!referencia.isNullOrBlank()) {
-                linha.addView(
-                    txt(
-                        "Referência: $referencia",
-                        11f,
-                        lightBlue
-                    )
-                )
-            }
-
             // ELIMINAR SOMENTE PENDENTES
-            if (!confirmado) {
+            if (!confirmado && !resolvido) {
 
                 linha.addView(
                     smallActionBtn("Eliminar pendente", red) {
@@ -2971,6 +3119,7 @@ private fun telaPagamentos() {
                             .setPositiveButton("Eliminar") { _, _ ->
 
                                 if (indiceOriginal in registos.indices) {
+
                                     registos.removeAt(indiceOriginal)
 
                                     prefs.edit()
@@ -2992,14 +3141,22 @@ private fun telaPagamentos() {
         }
     }
 
+    // ATUALIZAR AO PESQUISAR
     pesquisa.addTextChangedListener(
         object : android.text.TextWatcher {
+
             override fun beforeTextChanged(
-                s: CharSequence?, start: Int, count: Int, after: Int
+                s: CharSequence?,
+                start: Int,
+                count: Int,
+                after: Int
             ) {}
 
             override fun onTextChanged(
-                s: CharSequence?, start: Int, before: Int, count: Int
+                s: CharSequence?,
+                start: Int,
+                before: Int,
+                count: Int
             ) {
                 atualizarHistorico?.invoke()
             }
@@ -3013,7 +3170,6 @@ private fun telaPagamentos() {
     atualizarHistorico?.invoke()
 
     content.addView(historicoCard)
-}
 
 
     // ============================================================
