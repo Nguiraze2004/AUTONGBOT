@@ -111,6 +111,14 @@ class MainActivity : Activity() {
     private val preferencias by lazy {
         getSharedPreferences("nguiraze_net_dados", Context.MODE_PRIVATE)
     }
+    // ESTADO DO EXECUTOR LOCAL
+private var executorLocalAtivo: Boolean
+    get() = preferencias.getBoolean("executor_local_ativo", true)
+    set(valor) {
+        preferencias.edit()
+            .putBoolean("executor_local_ativo", valor)
+            .apply()
+    }
 
     private val ussdDebugPrefs by lazy {
         getSharedPreferences("ussd_debug", Context.MODE_PRIVATE)
