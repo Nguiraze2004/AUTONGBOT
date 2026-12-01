@@ -367,8 +367,12 @@ private fun navegarPara(aba: String) {
         }
     }
 
-    private fun processarProximaFilaSePossivel() {
-        if (pedidoEmCurso != null || filaPausada || filaEspera.isEmpty()) return
+    if (
+    !executorLocalAtivo ||
+    pedidoEmCurso != null ||
+    filaPausada ||
+    filaEspera.isEmpty()
+) return
 
         val usadosAtivo = if (simSelecionado == 1) sim1Usados else sim2Usados
         if (usadosAtivo >= limiteSim) return
