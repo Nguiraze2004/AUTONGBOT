@@ -875,7 +875,7 @@ content.addView(topBar)
         }
 
         val pacote100 = TextView(this).apply {
-            text = "100MB\n10 MT"
+            text = "100MB\n3 MT"
             textSize = 12f
             setTextColor(green)
             setTypeface(null, Typeface.BOLD)
@@ -928,7 +928,7 @@ content.addView(topBar)
 
         envioCard.addView(
             txt(
-                "100MB a 10GB. Acima disso, 20, 30, 40 ou 50GB.",
+                "Transfira entre 100MB a 10240MB (10GB).",
                 10f,
                 lightBlue
             ).apply {
