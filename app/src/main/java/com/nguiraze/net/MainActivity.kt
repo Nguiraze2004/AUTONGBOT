@@ -1022,50 +1022,289 @@ content.addView(topBar)
 
         content.addView(envioCard)
 
-        // EXECUTORES
-        content.addView(
-            txt("▣  EXECUTORES (${executores.size})", 11f, lightBlue, true).apply {
-                setPadding(0, dp(14), 0, dp(8))
+        
+        // ========================================================
+        // EXECUTORES & SLOTS SIM - CARROSSEL
+        // ========================================================
+
+        val ussdLigado = acessibilidadeAtiva()
+
+        fun alternarSimLocal(numero: Int) {
+            if (pedidoEmCurso != null && simSelecionado != numero) {
+                Toast.makeText(
+                    this,
+                    "Termine primeiro a transferência em curso.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                return
             }
+
+            if (simSelecionado == numero && executorLocalAtivo) {
+                executorLocalAtivo = false
+            } else {
+                if (!ussdLigado) {
+                    Toast.makeText(
+                        this,
+                        "Ative primeiro o serviço de acessibilidade USSD.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    abrirDefinicoesAcessibilidade()
+                    return
+                }
+
+                simSelecionado = numero
+                executorLocalAtivo = true
+                guardarContadores()
+                processarProximaFilaSePossivel()
+            }
+
+            navegarPara("Fila")
+        }
+
+        val headerExecutores = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(14), 0, dp(10))
+
+            addView(
+                View(this@MainActivity).apply {
+                    background = roundRect(green, green, 2)
+                },
+                LinearLayout.LayoutParams(dp(3), dp(14)).apply {
+                    rightMargin = dp(8)
+                }
+            )
+
+            addView(
+                txt("EXECUTORES & SLOTS SIM", 11f, white, true),
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+
+            addView(txt("Toque para alternar", 10f, lightBlue))
+        }
+
+        content.addView(headerExecutores)
+
+        data class SlotExecutorUI(
+            val numeroOrdem: Int,
+            val sigla: String,
+            val nome: String,
+            val subtitulo: String,
+            val online: Boolean,
+            val usados: Int,
+            val limite: Int,
+            val onToggle: () -> Unit
         )
 
-        val ussdAtivo = acessibilidadeAtiva()
+        val slotsParaMostrar = mutableListOf(
+            SlotExecutorUI(
+                1,
+                "ES",
+                "Este aparelho",
+                "Vodacom SIM 1",
+                executorLocalAtivo && ussdLigado && simSelecionado == 1,
+                sim1Usados,
+                limiteSim,
+                { alternarSimLocal(1) }
+            ),
+            SlotExecutorUI(
+                2,
+                "S2",
+                "Este aparelho",
+                "SIM 2",
+                executorLocalAtivo && ussdLigado && simSelecionado == 2,
+                sim2Usados,
+                limiteSim,
+                { alternarSimLocal(2) }
+            )
+        )
 
-        if (executores.isEmpty()) {
-            val aparelho = cardBox(cardDark, borderBlue).apply {
-                addView(txt("ES   Este aparelho", 13f, white, true))
-                addView(txt("Dispositivo local", 10f, lightBlue))
-                addView(
-                    txt(
-                        if (ussdAtivo) "● USSD ligado" else "● USSD não ligado",
-                        11f,
-                        if (ussdAtivo) green else yellow
-                    ).apply {
-                        setPadding(0, dp(8), 0, dp(4))
+        executores.forEachIndexed { idx, ag ->
+            slotsParaMostrar.add(
+                SlotExecutorUI(
+                    idx + 3,
+                    ag.sigla,
+                    ag.nome,
+                    ag.simTag,
+                    ag.online,
+                    ag.vendas.coerceAtMost(limiteSim),
+                    limiteSim,
+                    {
+                        ag.online = !ag.online
+                        navegarPara("Fila")
                     }
                 )
-                addView(txt("0 vendas confirmadas", 11f, lightBlue))
-            }
-            content.addView(aparelho)
-        } else {
-            executores.forEach { agente ->
-                val agenteCard = cardBox(cardDark, borderBlue).apply {
-                    addView(txt("${agente.sigla}   ${agente.nome}", 14f, white, true))
-                    addView(txt("#${agente.id}", 10f, lightBlue))
-                    addView(
-                        txt(
-                            if (agente.online) "● Online" else "● Offline",
-                            11f,
-                            if (agente.online) green else yellow
-                        ).apply {
-                            setPadding(0, dp(6), 0, dp(4))
-                        }
-                    )
-                    addView(txt("${agente.vendas} vendas · ${agente.simTag}", 11f, lightBlue))
-                }
-                content.addView(agenteCard)
-            }
+            )
         }
+
+        val scrollExecutores =
+            android.widget.HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+            }
+
+        val rowExecutores = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        slotsParaMostrar.forEach { slot ->
+
+            val cardWidth = dp(156)
+            val corPrincipal = if (slot.online) green else red
+            val fundoCard = if (slot.online)
+                Color.rgb(10, 26, 26)
+            else
+                Color.rgb(24, 15, 22)
+
+            val bordaCard = if (slot.online)
+                Color.rgb(22, 92, 66)
+            else
+                Color.rgb(78, 32, 38)
+
+            val fundoPill = if (slot.online)
+                Color.rgb(13, 52, 40)
+            else
+                Color.rgb(58, 22, 28)
+
+            val slotCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = roundRect(fundoCard, bordaCard, 16)
+                setOnClickListener { slot.onToggle() }
+            }
+
+            val topo = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            val badgeSigla = txt(
+                slot.sigla,
+                11f,
+                white,
+                true
+            ).apply {
+                gravity = Gravity.CENTER
+                background = oval(
+                    Color.rgb(22, 30, 44),
+                    borderBlue
+                )
+            }
+
+            topo.addView(
+                badgeSigla,
+                LinearLayout.LayoutParams(dp(30), dp(30))
+            )
+
+            topo.addView(
+                txt("#${slot.numeroOrdem}", 12f, corPrincipal, true),
+                LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+            )
+
+            slotCard.addView(topo)
+
+            slotCard.addView(
+                txt(slot.nome, 13f, white, true).apply {
+                    setPadding(0, dp(10), 0, dp(2))
+                    maxLines = 1
+                }
+            )
+
+            slotCard.addView(
+                txt(slot.subtitulo, 11f, lightBlue).apply {
+                    maxLines = 1
+                }
+            )
+
+            slotCard.addView(
+                pillBadge(
+                    if (slot.online) "● Online" else "● Offline",
+                    corPrincipal,
+                    fundoPill,
+                    bordaCard
+                ),
+                LinearLayout.LayoutParams(-2, -2).apply {
+                    topMargin = dp(10)
+                    bottomMargin = dp(12)
+                }
+            )
+
+            val linhaLimite = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            linhaLimite.addView(
+                txt("Limite SIM", 10f, lightBlue),
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+
+            linhaLimite.addView(
+                txt("${slot.usados}/${slot.limite}", 10f, white, true)
+            )
+
+            slotCard.addView(linhaLimite)
+
+            val barraFundo = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                background = roundRect(
+                    Color.rgb(28, 36, 48),
+                    Color.TRANSPARENT,
+                    4
+                )
+            }
+
+            val fracao = if (slot.limite > 0) {
+                (slot.usados.toFloat() / slot.limite)
+                    .coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+
+            if (fracao > 0f) {
+                barraFundo.addView(
+                    View(this).apply {
+                        background = roundRect(
+                            corPrincipal,
+                            corPrincipal,
+                            4
+                        )
+                    },
+                    LinearLayout.LayoutParams(0, -1, fracao)
+                )
+            }
+
+            if (fracao < 1f) {
+                barraFundo.addView(
+                    View(this),
+                    LinearLayout.LayoutParams(
+                        0,
+                        -1,
+                        1f - fracao
+                    )
+                )
+            }
+
+            slotCard.addView(
+                barraFundo,
+                LinearLayout.LayoutParams(-1, dp(5)).apply {
+                    topMargin = dp(6)
+                }
+            )
+
+            rowExecutores.addView(
+                slotCard,
+                LinearLayout.LayoutParams(cardWidth, -2).apply {
+                    rightMargin = dp(10)
+                }
+            )
+        }
+
+        scrollExecutores.addView(rowExecutores)
+        content.addView(scrollExecutores)
+
+
 
         // EM CURSO
         content.addView(
