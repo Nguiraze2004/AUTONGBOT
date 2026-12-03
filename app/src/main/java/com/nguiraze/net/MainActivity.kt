@@ -317,11 +317,15 @@ private fun navegarPara(aba: String) {
 
             pedidoEmCurso = null
             Toast.makeText(this, "Transferência concluída: $mb MB para $num", Toast.LENGTH_SHORT).show()
+        
         } else if (
             estadoUssd == "SEM_CONFIRMACAO_SUCESSO" ||
             estadoUssd == "INCERTO_OU_FALHA" ||
-            estadoUssd == "ENCERRADO_TIMEOUT"
+            estadoUssd == "ENCERRADO_TIMEOUT" ||
+            estadoUssd == "FALHOU" ||
+            estadoUssd == "INCERTO"
         ) {
+
             val num = pedidoAtual?.numeroCliente
                 ?: (ussdPedidoPrefs.getString("numero", "") ?: "").ifBlank { "Desconhecido" }
             val mb = pedidoAtual?.megas ?: ussdPedidoPrefs.getInt("megas", 0)
