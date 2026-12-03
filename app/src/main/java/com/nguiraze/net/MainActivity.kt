@@ -329,7 +329,10 @@ private fun navegarPara(aba: String) {
             val num = pedidoAtual?.numeroCliente
                 ?: (ussdPedidoPrefs.getString("numero", "") ?: "").ifBlank { "Desconhecido" }
             val mb = pedidoAtual?.megas ?: ussdPedidoPrefs.getInt("megas", 0)
-            val statusFinal = if (estadoUssd == "INCERTO_OU_FALHA") "Incerto" else "Falhou"
+            val statusFinal = when (estadoUssd) {
+    "INCERTO_OU_FALHA", "INCERTO" -> "Incerto"
+    else -> "Falhou"
+            }
             val chaveFalha = "$estadoUssd|$num|$mb|$ultimoResultado"
             val ultimaChaveFalha = preferencias.getString("ultima_chave_falha_ussd", "") ?: ""
 
