@@ -367,6 +367,7 @@ private fun navegarPara(aba: String) {
         }
     }
 
+    private fun processarProximaFilaSePossivel() {
     if (
     !executorLocalAtivo ||
     pedidoEmCurso != null ||
