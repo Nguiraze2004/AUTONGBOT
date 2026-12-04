@@ -2143,80 +2143,847 @@ private fun telaTabela() {
     content.addView(cartao)
 }
 
-// ============================================================
-// TELA DE PAGAMENTOS
-// ============================================================
-    
-private fun telaPagamentos() {
+    // ============================================================
+    // TELA DE PAGAMENTOS (RESUMO & HISTÓRICO / CONFIGURAÇÕES)
+    // ============================================================
 
-    val prefs = preferencias
+    private fun telaPagamentos() {
+        val prefs = preferencias
+        var abaPagamentos = "Resumo & Histórico"
 
-    // CAMPO DE TEXTO COM GRAVAÇÃO AUTOMÁTICA
-    fun campoPagamento(
-        chave: String,
-        titulo: String,
-        exemplo: String,
-        numero: Boolean = false
-    ): EditText {
+        fun decodificarPag(texto: String): String = try {
+            String(android.util.Base64.decode(texto, android.util.Base64.DEFAULT), Charsets.UTF_8)
+        } catch (_: Exception) { "" }
 
-        val campo = EditText(this).apply {
-            hint = exemplo
-            setText(prefs.getString(chave, "") ?: "")
-            setTextColor(white)
-            setHintTextColor(lightBlue)
-            textSize = 14f
-            setPadding(dp(12), dp(11), dp(12), dp(11))
-            background = roundRect(bgTop, borderBlue, 12)
+        fun codificarPag(texto: String): String =
+            android.util.Base64.encodeToString(texto.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
 
-            if (numero) {
-                inputType = InputType.TYPE_CLASS_PHONE
+        fun eMpesaPag(nome: String): Boolean =
+            nome.lowercase().let { it.contains("mpesa") || it.contains("m-pesa") }
+
+        fun eEmolaPag(nome: String): Boolean =
+            nome.lowercase().let { it.contains("e-mola") || it.contains("emola") }
+
+        fun estadoConfirmadoPag(estado: String): Boolean =
+            estado.uppercase() in listOf("CONFIRMADO", "CONFIRMADA", "RECEBIDO", "VERIFICADO", "PAGO")
+
+        fun extrairNumeroPag(operadora: String, sms: String): String {
+            if (sms.isBlank()) return ""
+            if (eMpesaPag(operadora)) {
+                return Regex("""de\s+(?:258)?((?:84|85)\d{7})""")
+                    .find(sms)?.groupValues?.getOrNull(1) ?: ""
+            }
+            if (eEmolaPag(operadora)) {
+                val conteudo = Regex(
+                    """Conte[uú]do\s*:\s*(.*?)(?:\.?\s*(?:O seu novo saldo|Em caso de duvida|$))""",
+                    RegexOption.IGNORE_CASE
+                ).find(sms)?.groupValues?.getOrNull(1) ?: sms
+
+                val candidatos = Regex("""(?:258)?(?:84|85|86|87)\d{7}""")
+                    .findAll(conteudo)
+                    .mapNotNull { res ->
+                        val dig = res.value.filter { it.isDigit() }
+                        when {
+                            dig.length == 12 && dig.startsWith("258") -> dig.removePrefix("258")
+                            dig.length == 9 -> dig
+                            else -> null
+                        }
+                    }.distinct().toList()
+
+                return if (candidatos.size == 1) candidatos.first() else ""
+            }
+            return ""
+        }
+
+        fun extrairRefPag(sms: String): String {
+            if (sms.isBlank()) return ""
+            Regex("""Confirmado\s+([A-Z0-9]+)\.""", RegexOption.IGNORE_CASE)
+                .find(sms)?.groupValues?.getOrNull(1)?.let { if (it.isNotBlank()) return it }
+            return Regex("""ID\s+Trans:\s*([A-Z0-9.]+)""", RegexOption.IGNORE_CASE)
+                .find(sms)?.groupValues?.getOrNull(1) ?: ""
+        }
+
+        fun procurarPacotePag(valorStr: String): Int {
+            val montante = valorStr.replace(",", ".").toDoubleOrNull() ?: return 0
+            val tabela = prefs.getString("tabela_pacotes", "") ?: ""
+            tabela.split(";").forEach { item ->
+                val p = item.split(":")
+                if (p.size == 2) {
+                    val preco = p[0].toDoubleOrNull()
+                    val megas = p[1].toIntOrNull()
+                    if (preco != null && megas != null && kotlin.math.abs(preco - montante) < 0.01) {
+                        return megas
+                    }
+                }
+            }
+            return 0
+        }
+
+        fun despacharDoPagamento(numero: String, megas: Int) {
+            val limpo = numero.filter { it.isDigit() }.let {
+                if (it.length == 12 && it.startsWith("258")) it.removePrefix("258") else it
+            }
+            if (limpo.length < 9 || megas <= 0) {
+                Toast.makeText(this, "Dados insuficientes para enviar megas.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            val novoPedido = PedidoFila(
+                id = System.currentTimeMillis().toString(),
+                numeroCliente = limpo,
+                megas = megas,
+                hora = hora
+            )
+            if (pedidoEmCurso == null && !filaPausada && (if (simSelecionado == 1) sim1Usados else sim2Usados) < limiteSim) {
+                pedidoEmCurso = novoPedido
+                ussdPedidoPrefs.edit()
+                    .putBoolean("ativo", true)
+                    .putString("numero", novoPedido.numeroCliente)
+                    .putInt("megas", novoPedido.megas)
+                    .putInt("sim", simSelecionado)
+                    .putLong("timestamp", System.currentTimeMillis())
+                    .apply()
+                iniciarUssd("*162#", simSelecionado)
+            } else {
+                filaEspera.add(novoPedido)
+                Toast.makeText(this, "Adicionado à fila: $limpo (${megas} MB).", Toast.LENGTH_SHORT).show()
             }
         }
 
-        campo.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(
-                s: CharSequence?, start: Int, count: Int, after: Int
-            ) {}
-
-            override fun onTextChanged(
-                s: CharSequence?, start: Int, before: Int, count: Int
-            ) {
-                prefs.edit().putString(chave, s.toString()).apply()
+        fun abrirModalNovoComprovativo(onSalvo: () -> Unit) {
+            val opCampo = EditText(this).apply {
+                hint = "Operadora (M-Pesa ou E-Mola)"
+                setTextColor(white)
+                setHintTextColor(lightBlue)
+                textSize = 14f
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(bgTop, borderBlue, 10)
+            }
+            val valCampo = EditText(this).apply {
+                hint = "Valor em MT (ex: 10)"
+                setTextColor(white)
+                setHintTextColor(lightBlue)
+                textSize = 14f
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(bgTop, borderBlue, 10)
+            }
+            val remCampo = EditText(this).apply {
+                hint = "1 · Nome ou número do cliente"
+                setTextColor(white)
+                setHintTextColor(lightBlue)
+                textSize = 14f
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(bgTop, borderBlue, 10)
+            }
+            val smsCampo = EditText(this).apply {
+                hint = "Cola aqui o SMS do comprovativo..."
+                setTextColor(white)
+                setHintTextColor(lightBlue)
+                textSize = 13f
+                minLines = 4
+                gravity = Gravity.TOP
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(bgTop, borderBlue, 10)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             }
 
-            override fun afterTextChanged(s: android.text.Editable?) {}
-        })
+            val form = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(10), dp(18), dp(6))
+                addView(opCampo, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                addView(valCampo, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                addView(remCampo, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                addView(smsCampo)
+            }
 
-        return campo
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Novo Comprovativo")
+                .setView(form)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar") { _, _ ->
+                    val op = opCampo.text.toString().trim()
+                    val montante = valCampo.text.toString().trim()
+                    val pessoa = remCampo.text.toString().trim()
+                    val sms = smsCampo.text.toString().trim()
+
+                    if (op.isBlank() || montante.isBlank() || sms.isBlank()) {
+                        Toast.makeText(this, "Preenche operadora, valor e SMS.", Toast.LENGTH_LONG).show()
+                        return@setPositiveButton
+                    }
+
+                    val atual = prefs.getString("pag_historico", "") ?: ""
+                    val novo = listOf(
+                        System.currentTimeMillis().toString(),
+                        op,
+                        montante,
+                        codificarPag(pessoa),
+                        codificarPag(sms),
+                        "PENDENTE"
+                    ).joinToString("|")
+
+                    prefs.edit()
+                        .putString("pag_historico", if (atual.isBlank()) novo else "$novo\n$atual")
+                        .apply()
+
+                    Toast.makeText(this, "Comprovativo registado.", Toast.LENGTH_SHORT).show()
+                    onSalvo()
+                }
+                .show()
+        }
+
+        // CABEÇALHO SUPERIOR
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        topBar.addView(
+            txt("‹", 28f, white, true).apply {
+                setPadding(0, 0, dp(10), 0)
+                setOnClickListener { navegarPara("Início") }
+            }
+        )
+
+        val titCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(txt("Pagamentos", 20f, white, true))
+            addView(txt("Gestão de recebimentos M-Pesa e E-Mola", 11f, lightBlue))
+        }
+        topBar.addView(titCol, LinearLayout.LayoutParams(0, -2, 1f))
+
+        var mapaClienteAtivo = prefs.getBoolean("pag_mapa_cliente", true)
+        val badgeMapa = pillBadge(
+            if (mapaClienteAtivo) "◉ Mapa Cliente: ON" else "○ Mapa Cliente: OFF",
+            if (mapaClienteAtivo) green else lightBlue,
+            if (mapaClienteAtivo) greenBg else cardDark,
+            if (mapaClienteAtivo) green else borderBlue
+        ).apply {
+            setOnClickListener {
+                mapaClienteAtivo = !mapaClienteAtivo
+                prefs.edit().putBoolean("pag_mapa_cliente", mapaClienteAtivo).apply()
+                navegarPara("Pagamentos")
+            }
+        }
+        topBar.addView(badgeMapa, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+
+        topBar.addView(
+            txt("↺", 20f, lightBlue, true).apply {
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                setOnClickListener { navegarPara("Pagamentos") }
+            }
+        )
+        content.addView(topBar)
+
+        // FAIXA MAPA DE DADOS DO CLIENTE (1 -> 6)
+        if (mapaClienteAtivo) {
+            val mapaCard = cardBox(cardDark, borderBlue).apply {
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            val mapaTopo = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, dp(8))
+                addView(
+                    txt("ONDE FICAM OS DADOS DO CLIENTE (1 → 6)", 10f, cyan, true),
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+                addView(txt("No modal e no histórico", 10f, lightBlue))
+            }
+            mapaCard.addView(mapaTopo)
+
+            val itensMapa = listOf(
+                "1" to "Nome",
+                "2" to "Nr",
+                "3" to "Pacote",
+                "4" to "Referência",
+                "5" to "Hora",
+                "6" to "Data"
+            )
+
+            for (linhaIdx in 0..1) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    if (linhaIdx == 0) setPadding(0, 0, 0, dp(6))
+                }
+                for (colIdx in 0..2) {
+                    val (num, rotulo) = itensMapa[linhaIdx * 3 + colIdx]
+                    val pill = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(8), dp(6), dp(8), dp(6))
+                        background = roundRect(cardNavy, borderBlue, 10)
+
+                        addView(
+                            txt(num, 10f, white, true).apply {
+                                gravity = Gravity.CENTER
+                                background = oval(
+                                    if (num.toInt() % 2 == 1) green else cyan,
+                                    Color.TRANSPARENT
+                                )
+                            },
+                            LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(6) }
+                        )
+                        addView(txt(rotulo, 11f, white, true))
+                    }
+                    row.addView(
+                        pill,
+                        LinearLayout.LayoutParams(0, -2, 1f).apply {
+                            if (colIdx > 0) leftMargin = dp(6)
+                        }
+                    )
+                }
+                mapaCard.addView(row)
+            }
+            content.addView(mapaCard)
+        }
+
+        // DOIS SEPARADORES: RESUMO & HISTÓRICO | CONFIGURAÇÕES
+        val tabsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, dp(12))
+        }
+
+        val btnResumoTab = TextView(this).apply {
+            text = "Resumo & Histórico"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(11), dp(8), dp(11))
+        }
+
+        val btnConfigTab = TextView(this).apply {
+            text = "Configurações"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(11), dp(8), dp(11))
+        }
+
+        tabsRow.addView(btnResumoTab, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
+        tabsRow.addView(btnConfigTab, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
+        content.addView(tabsRow)
+
+        val containerAba = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        content.addView(containerAba)
+
+        fun atualizarEstiloTabs() {
+            val resumoAtivo = abaPagamentos == "Resumo & Histórico"
+            btnResumoTab.setTextColor(if (resumoAtivo) Color.BLACK else lightBlue)
+            btnResumoTab.background = roundRect(
+                if (resumoAtivo) green else cardDark,
+                if (resumoAtivo) green else borderBlue,
+                12
+            )
+            btnConfigTab.setTextColor(if (!resumoAtivo) Color.BLACK else lightBlue)
+            btnConfigTab.background = roundRect(
+                if (!resumoAtivo) green else cardDark,
+                if (!resumoAtivo) green else borderBlue,
+                12
+            )
+        }
+
+        fun renderizarAbaConfiguracoes() {
+            containerAba.removeAllViews()
+
+            val mpNumCampo = EditText(this).apply {
+                hint = "Ex: 84xxxxxxx"
+                setText(prefs.getString("pag_mpesa_numero", "") ?: "")
+                setTextColor(white)
+                setHintTextColor(lightBlue)
+                textSize = 14f
+                inputType = InputType.TYPE_CLASS_PHONE
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(bgTop, borderBlue, 10)
+            }
+            val mpNomeCampo = EditText(this).apply {
+                hint = "Nome registado na conta"
+                setText(prefs.getString("pag_mpesa_nome", "") ?: "")
+                setTextColor(white)
+                setHintTextColor(lightBlue)
+                textSize = 14f
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(bgTop, borderBlue, 10)
+            }
+            val emNumCampo = EditText(this).apply {
+                hint = "Ex: 86xxxxxxx"
+                setText(prefs.getString("pag_emola_numero", "") ?: "")
+                setTextColor(white)
+                setHintTextColor(lightBlue)
+                textSize = 14f
+                inputType = InputType.TYPE_CLASS_PHONE
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(bgTop, borderBlue, 10)
+            }
+            val emNomeCampo = EditText(this).apply {
+                hint = "Nome registado na conta"
+                setText(prefs.getString("pag_emola_nome", "") ?: "")
+                setTextColor(white)
+                setHintTextColor(lightBlue)
+                textSize = 14f
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(bgTop, borderBlue, 10)
+            }
+
+            val dadosCard = cardBox(cardDark, borderBlue)
+            val topoDados = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(
+                    txt("DADOS DAS OPERADORAS", 14f, white, true),
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+                addView(
+                    smallActionBtn("Guardar", green) {
+                        prefs.edit()
+                            .putString("pag_mpesa_numero", mpNumCampo.text.toString().trim())
+                            .putString("pag_mpesa_nome", mpNomeCampo.text.toString().trim())
+                            .putString("pag_emola_numero", emNumCampo.text.toString().trim())
+                            .putString("pag_emola_nome", emNomeCampo.text.toString().trim())
+                            .apply()
+                        Toast.makeText(this, "Dados das operadoras guardados.", Toast.LENGTH_SHORT).show()
+                    },
+                    LinearLayout.LayoutParams(dp(82), dp(34))
+                )
+            }
+            dadosCard.addView(topoDados)
+            dadosCard.addView(
+                txt("Configura os números que recebem os pagamentos.", 12f, lightBlue).apply {
+                    setPadding(0, dp(2), 0, dp(12))
+                }
+            )
+
+            val blocoMpesa = cardBox(cardNavy, green).apply {
+                addView(txt("M-PESA", 12f, green, true).apply { setPadding(0, 0, 0, dp(8)) })
+                addView(mpNumCampo, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                addView(mpNomeCampo)
+            }
+            dadosCard.addView(blocoMpesa)
+
+            val blocoEmola = cardBox(cardNavy, cyan).apply {
+                addView(txt("E-MOLA", 12f, cyan, true).apply { setPadding(0, 0, 0, dp(8)) })
+                addView(emNumCampo, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                addView(emNomeCampo)
+            }
+            dadosCard.addView(blocoEmola)
+            containerAba.addView(dadosCard)
+
+            val vincCard = cardBox(cardDark, borderBlue)
+            vincCard.addView(txt("VERIFICAÇÃO AUTOMÁTICA", 14f, white, true))
+            vincCard.addView(
+                txt("Estado de ligação das contas de pagamento.", 12f, lightBlue).apply {
+                    setPadding(0, dp(2), 0, dp(10))
+                }
+            )
+
+            fun addLinhaVinc(nome: String, chaveVinc: String, campoNum: EditText, cor: Int) {
+                val ligado = prefs.getBoolean(chaveVinc, false)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(8), 0, dp(8))
+                }
+                val col = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(txt(nome, 14f, white, true))
+                    addView(
+                        txt(
+                            if (ligado) "● Vinculado" else "● Não vinculado",
+                            12f,
+                            if (ligado) green else yellow
+                        )
+                    )
+                }
+                val btn = smallActionBtn(if (ligado) "Desvincular" else "Vincular", if (ligado) red else cor) {
+                    if (ligado) {
+                        prefs.edit().putBoolean(chaveVinc, false).apply()
+                        renderizarAbaConfiguracoes()
+                    } else {
+                        val dig = campoNum.text.toString().filter { it.isDigit() }
+                        val smsOk = checkSelfPermission(Manifest.permission.RECEIVE_SMS) ==
+                            PackageManager.PERMISSION_GRANTED
+                        if (dig.length < 9) {
+                            Toast.makeText(this, "Preenche o número de $nome primeiro.", Toast.LENGTH_LONG).show()
+                        } else if (!smsOk) {
+                            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECEIVE_SMS), 1001)
+                        } else {
+                            prefs.edit()
+                                .putString(if (nome.startsWith("M")) "pag_mpesa_numero" else "pag_emola_numero", dig)
+                                .putBoolean(chaveVinc, true)
+                                .apply()
+                            Toast.makeText(this, "$nome vinculado.", Toast.LENGTH_SHORT).show()
+                            renderizarAbaConfiguracoes()
+                        }
+                    }
+                }
+                row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(btn, LinearLayout.LayoutParams(dp(96), dp(34)))
+                vincCard.addView(row)
+            }
+
+            addLinhaVinc("M-Pesa", "pag_mpesa_vinculado", mpNumCampo, green)
+            addLinhaVinc("E-Mola", "pag_emola_vinculado", emNumCampo, cyan)
+            containerAba.addView(vincCard)
+
+            val optCard = cardBox(cardDark, borderBlue)
+            optCard.addView(txt("OPÇÕES AUTOMÁTICAS", 14f, white, true))
+            optCard.addView(
+                txt("Define como o sistema deverá trabalhar.", 12f, lightBlue).apply {
+                    setPadding(0, dp(2), 0, dp(10))
+                }
+            )
+
+            fun addSwitchOpt(titulo: String, desc: String, chave: String) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(8), 0, dp(8))
+                }
+                val col = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(txt(titulo, 13f, white, true))
+                    addView(txt(desc, 11f, lightBlue))
+                }
+                row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(android.widget.Switch(this).apply {
+                    isChecked = prefs.getBoolean(chave, false)
+                    setOnCheckedChangeListener { _, marcado ->
+                        prefs.edit().putBoolean(chave, marcado).apply()
+                    }
+                })
+                optCard.addView(row)
+            }
+
+            addSwitchOpt("Confirmar número de destino", "Verificar o número indicado no pagamento.", "pag_confirmar_destino")
+            addSwitchOpt("Processar E-Mola pelo conteúdo", "Ler número destino no conteúdo do SMS.", "pag_emola_conteudo")
+            addSwitchOpt("SMS de recuperação", "Usar SMS quando não houver confirmação.", "pag_sms_resgate")
+            containerAba.addView(optCard)
+        }
+
+        fun renderizarAbaResumoHistorico() {
+            containerAba.removeAllViews()
+
+            val registos = (prefs.getString("pag_historico", "") ?: "")
+                .lines()
+                .filter { it.isNotBlank() }
+                .toMutableList()
+
+            var totalConfirmado = 0.0
+            var totalMpesa = 0.0
+            var totalEmola = 0.0
+
+            registos.forEach { reg ->
+                val p = reg.split("|")
+                if (p.size >= 6) {
+                    val valNum = p[2].replace(",", ".").toDoubleOrNull() ?: 0.0
+                    val est = p[5].uppercase()
+                    if (estadoConfirmadoPag(est) || est == "RESOLVIDO") {
+                        totalConfirmado += valNum
+                        if (eMpesaPag(p[1])) totalMpesa += valNum
+                        if (eEmolaPag(p[1])) totalEmola += valNum
+                    }
+                }
+            }
+
+            val statsRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, dp(8))
+            }
+
+            fun statCard(icone: String, titulo: String, valorStr: String, corValor: Int): LinearLayout {
+                return cardBox(cardDark, borderBlue).apply {
+                    setPadding(dp(10), dp(12), dp(10), dp(12))
+                    addView(
+                        txt(icone, 13f, corValor, true).apply {
+                            gravity = Gravity.CENTER
+                            background = roundRect(cardNavy, borderBlue, 8)
+                            setPadding(dp(8), dp(4), dp(8), dp(4))
+                        },
+                        LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) }
+                    )
+                    addView(txt(titulo, 11f, lightBlue))
+                    addView(
+                        txt(valorStr, 15f, corValor, true).apply {
+                            setPadding(0, dp(4), 0, 0)
+                        }
+                    )
+                }
+            }
+
+            statsRow.addView(
+                statCard("▤", "Total Confirmado", "${totalConfirmado.toInt()} MT", green),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(4) }
+            )
+            statsRow.addView(
+                statCard("📱", "M-Pesa", "${totalMpesa.toInt()} MT", white),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(2); rightMargin = dp(2) }
+            )
+            statsRow.addView(
+                statCard("💳", "E-Mola", "${totalEmola.toInt()} MT", white),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(4) }
+            )
+            containerAba.addView(statsRow)
+
+            val buscaCard = cardBox(cardDark, borderBlue)
+            val campoBusca = EditText(this).apply {
+                hint = "⌕  Pesquisar nome, número ou referência..."
+                setTextColor(white)
+                setHintTextColor(lightBlue)
+                textSize = 13f
+                isSingleLine = true
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(bgTop, borderBlue, 12)
+            }
+            buscaCard.addView(campoBusca, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+            var filtroSelecionado = "Todos"
+            val filtrosRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val listaItens = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+            val btnsFiltro = mutableMapOf<String, TextView>()
+            fun atualizarListaComprovativos() {
+                listaItens.removeAllViews()
+                btnsFiltro.forEach { (nome, b) ->
+                    val sel = nome == filtroSelecionado
+                    b.setTextColor(if (sel) white else lightBlue)
+                    b.background = roundRect(
+                        if (sel) Color.rgb(34, 46, 66) else bgTop,
+                        if (sel) cyan else borderBlue,
+                        10
+                    )
+                }
+
+                val q = campoBusca.text.toString().trim().lowercase()
+                val filtrados = registos.filter { reg ->
+                    val p = reg.split("|")
+                    if (p.size < 6) false
+                    else {
+                        val op = p[1]
+                        val pessoa = decodificarPag(p[3])
+                        val sms = decodificarPag(p[4])
+                        val num = extrairNumeroPag(op, sms)
+                        val ref = extrairRefPag(sms)
+
+                        val okF = when (filtroSelecionado) {
+                            "M-Pesa" -> eMpesaPag(op)
+                            "E-Mola" -> eEmolaPag(op)
+                            else -> true
+                        }
+                        val okB = q.isBlank() ||
+                            pessoa.lowercase().contains(q) ||
+                            op.lowercase().contains(q) ||
+                            sms.lowercase().contains(q) ||
+                            p[2].lowercase().contains(q) ||
+                            num.contains(q) ||
+                            ref.lowercase().contains(q)
+                        okF && okB
+                    }
+                }
+
+                if (filtrados.isEmpty()) {
+                    val vazioBox = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(dp(12), dp(24), dp(12), dp(20))
+                    }
+                    vazioBox.addView(
+                        txt("🧾", 24f, lightBlue).apply {
+                            gravity = Gravity.CENTER
+                            background = roundRect(cardNavy, borderBlue, 12)
+                            setPadding(dp(12), dp(10), dp(12), dp(10))
+                        }
+                    )
+                    vazioBox.addView(
+                        txt("Nenhum comprovativo encontrado", 14f, white, true).apply {
+                            gravity = Gravity.CENTER
+                            setPadding(0, dp(12), 0, dp(4))
+                        }
+                    )
+                    vazioBox.addView(
+                        txt("Os comprovativos recebidos aparecerão aqui", 12f, lightBlue).apply {
+                            gravity = Gravity.CENTER
+                            setPadding(0, 0, 0, dp(14))
+                        }
+                    )
+                    vazioBox.addView(
+                        smallActionBtn("✦ Carregar Exemplo", cyan) {
+                            val exemplo = listOf(
+                                System.currentTimeMillis().toString(),
+                                "M-Pesa",
+                                "10",
+                                codificarPag("Cliente Teste (841234567)"),
+                                codificarPag("Confirmado MP123456. Recebeu 10.00MT de 841234567."),
+                                "PENDENTE"
+                            ).joinToString("|")
+                            prefs.edit().putString("pag_historico", exemplo).apply()
+                            renderizarAbaResumoHistorico()
+                        },
+                        LinearLayout.LayoutParams(dp(168), dp(36))
+                    )
+                    listaItens.addView(vazioBox)
+                } else {
+                    filtrados.forEach { reg ->
+                        val p = reg.split("|")
+                        val idReg = p[0]
+                        val op = p[1]
+                        val valStr = p[2]
+                        val pessoa = decodificarPag(p[3])
+                        val sms = decodificarPag(p[4])
+                        val est = p[5].uppercase()
+                        val num = extrairNumeroPag(op, sms).ifBlank {
+                            pessoa.filter { it.isDigit() }.takeIf { it.length >= 9 } ?: ""
+                        }
+                        val mb = procurarPacotePag(valStr)
+                        val ref = extrairRefPag(sms)
+
+                        val cardItem = cardBox(cardNavy, borderBlue)
+                        cardItem.addView(
+                            txt("${op.uppercase()} · $valStr MT · $est", 13f, if (estadoConfirmadoPag(est)) green else yellow, true)
+                        )
+                        cardItem.addView(txt("1 Nome: ${pessoa.ifBlank { "—" }} · 2 Nr: ${num.ifBlank { "—" }}", 11f, white))
+                        cardItem.addView(txt("3 Pacote: ${if (mb > 0) "$mb MB" else "—"} · 4 Ref: ${ref.ifBlank { "—" }}", 11f, lightBlue))
+
+                        if (est == "PENDENTE") {
+                            val acoes = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                setPadding(0, dp(8), 0, 0)
+                            }
+                            acoes.addView(
+                                smallActionBtn("✓ Confirmar", green) {
+                                    val idx = registos.indexOfFirst { it.startsWith("$idReg|") }
+                                    if (idx >= 0) {
+                                        val cols = registos[idx].split("|").toMutableList()
+                                        if (cols.size >= 6) {
+                                            cols[5] = "CONFIRMADO"
+                                            registos[idx] = cols.joinToString("|")
+                                            prefs.edit().putString("pag_historico", registos.joinToString("\n")).apply()
+                                            renderizarAbaResumoHistorico()
+                                        }
+                                    }
+                                },
+                                LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(4) }
+                            )
+                            if (num.length >= 9 && mb >= 100) {
+                                acoes.addView(
+                                    smallActionBtn("➤ Enviar ${mb}MB", cyan) {
+                                        val idx = registos.indexOfFirst { it.startsWith("$idReg|") }
+                                        if (idx >= 0) {
+                                            val cols = registos[idx].split("|").toMutableList()
+                                            if (cols.size >= 6) {
+                                                cols[5] = "RESOLVIDO"
+                                                registos[idx] = cols.joinToString("|")
+                                                prefs.edit().putString("pag_historico", registos.joinToString("\n")).apply()
+                                            }
+                                        }
+                                        despacharDoPagamento(num, mb)
+                                    },
+                                    LinearLayout.LayoutParams(0, dp(32), 1f).apply { leftMargin = dp(4) }
+                                )
+                            }
+                            cardItem.addView(acoes)
+                        }
+                        listaItens.addView(cardItem)
+                    }
+                }
+            }
+
+            listOf("Todos", "M-Pesa", "E-Mola").forEach { nome ->
+                val b = TextView(this).apply {
+                    text = nome
+                    textSize = 11f
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    setOnClickListener {
+                        filtroSelecionado = nome
+                        atualizarListaComprovativos()
+                    }
+                }
+                btnsFiltro[nome] = b
+                filtrosRow.addView(
+                    b,
+                    LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) }
+                )
+            }
+            buscaCard.addView(filtrosRow)
+            containerAba.addView(buscaCard)
+
+            val histCard = cardBox(cardDark, borderBlue)
+            val histTopo = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                val hCol = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(txt("Histórico de Recebimentos", 15f, white, true))
+                    addView(txt("${registos.size} comprovativos", 11f, lightBlue))
+                }
+                histTopo.addView(hCol, LinearLayout.LayoutParams(0, -2, 1f))
+                histTopo.addView(
+                    txt("⋮", 18f, lightBlue, true).apply {
+                        setPadding(dp(8), dp(4), dp(4), dp(4))
+                        setOnClickListener {
+                            prefs.edit().putString("pag_historico", "").apply()
+                            Toast.makeText(this@MainActivity, "Histórico limpo.", Toast.LENGTH_SHORT).show()
+                            renderizarAbaResumoHistorico()
+                        }
+                    }
+                )
+            }
+            histCard.addView(histTopo)
+            histCard.addView(listaItens)
+
+            val btnNovo = TextView(this).apply {
+                text = "+  Novo Comprovativo"
+                textSize = 14f
+                setTextColor(Color.BLACK)
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(dp(18), dp(13), dp(18), dp(13))
+                background = roundRect(green, green, 24)
+                setOnClickListener {
+                    abrirModalNovoComprovativo {
+                        renderizarAbaResumoHistorico()
+                    }
+                }
+            }
+            histCard.addView(
+                btnNovo,
+                LinearLayout.LayoutParams(-2, -2).apply {
+                    gravity = Gravity.END
+                    topMargin = dp(10)
+                }
+            )
+            containerAba.addView(histCard)
+
+            campoBusca.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    atualizarListaComprovativos()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+
+            atualizarListaComprovativos()
+        }
+
+        fun selecionarAbaPagamentos(nome: String) {
+            abaPagamentos = nome
+            atualizarEstiloTabs()
+            if (nome == "Configurações") {
+                renderizarAbaConfiguracoes()
+            } else {
+                renderizarAbaResumoHistorico()
+            }
+        }
+
+        btnResumoTab.setOnClickListener { selecionarAbaPagamentos("Resumo & Histórico") }
+        btnConfigTab.setOnClickListener { selecionarAbaPagamentos("Configurações") }
+
+        selecionarAbaPagamentos("Resumo & Histórico")
     }
 
-    // CARTÃO DE SECÇÃO
-    fun novaSecao(titulo: String, descricao: String): LinearLayout {
-        val cartao = cardBox(cardDark, borderBlue)
-
-        cartao.addView(
-            txt(titulo, 16f, white, true)
-        )
-
-        cartao.addView(
-            txt(descricao, 12f, lightBlue)
-        )
-
-        return cartao
-    }
-
-    // TÍTULO
-    content.addView(
-        txt("Pagamentos", 21f, white, true)
-    )
-
-    content.addView(
-        txt(
-            "Gestão de recebimentos M-Pesa e E-Mola",
-            12f,
-            lightBlue
-        )
-    )
 
     // =================================================
     // 1. DADOS DAS OPERADORAS
