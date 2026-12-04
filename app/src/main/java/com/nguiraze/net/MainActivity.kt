@@ -21,6 +21,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.text.SimpleDateFormat
+import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
 import java.util.Date
 import android.Manifest
 import android.content.pm.PackageManager
