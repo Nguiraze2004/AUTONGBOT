@@ -145,23 +145,33 @@ private val ussdTerminadoReceiver = object : BroadcastReceiver() {
     }
 }
 
+
     // ============================================================
     // 3. INICIALIZAÇÃO
     // ============================================================
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (
-    ActivityCompat.checkSelfPermission(
-        this,
-        Manifest.permission.RECEIVE_SMS
-    ) != PackageManager.PERMISSION_GRANTED
-) {
-    ActivityCompat.requestPermissions(
-        this,
-        arrayOf(Manifest.permission.RECEIVE_SMS),
-        1001
-    )
+
+        // AUTORIZAÇÕES PARA RECEBER E ENVIAR SMS
+        val permissoesSms = arrayOf(
+            Manifest.permission.RECEIVE_SMS,
+            Manifest.permission.SEND_SMS
+        )
+
+        val permissoesEmFalta = permissoesSms.filter { permissao ->
+            ActivityCompat.checkSelfPermission(
+                this,
+                permissao
+            ) != PackageManager.PERMISSION_GRANTED
+        }.toTypedArray()
+
+        if (permissoesEmFalta.isNotEmpty()) {
+            ActivityCompat.requestPermissions(
+                this,
+                permissoesEmFalta,
+                1001
+            )
         }
 
         carregarContadores()
@@ -220,6 +230,7 @@ private val ussdTerminadoReceiver = object : BroadcastReceiver() {
         setContentView(root)
         navegarPara("Início")
     }
+
 
     override fun onResume() {
         super.onResume()
