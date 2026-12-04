@@ -280,7 +280,7 @@ class UssdAccessibilityService : AccessibilityService() {
             4 -> {
                 if (
                     (textoNormalizado.contains("saldo de dados") ||
-                        textoNormalizado.contains("quantidade de mb") ||
+                        textoNormalizado.contains("Saldo de dados") ||
                         textoNormalizado.contains("quantidade de megas")) &&
                     megas > 0
                 ) megas.toString() else null
