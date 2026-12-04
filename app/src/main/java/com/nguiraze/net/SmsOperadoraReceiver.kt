@@ -238,6 +238,18 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         }.trim()
 
         if (textoCompleto.isBlank()) return
+                // RECEBER SINCRONIZAÇÃO NGUIRAZE NET
+        if (textoCompleto.startsWith("NGSYNC1|")) {
+            val remetente = mensagens.firstOrNull()
+                ?.originatingAddress ?: ""
+
+            receberMensagemSync(
+                context,
+                textoCompleto,
+                remetente
+            )
+            return
+        }
 
         var operadora = ""
         var montante = ""
