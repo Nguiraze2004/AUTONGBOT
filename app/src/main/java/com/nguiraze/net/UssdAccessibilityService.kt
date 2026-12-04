@@ -259,35 +259,31 @@ class UssdAccessibilityService : AccessibilityService() {
         numeroCliente: String,
         megas: Int
     ): String? {
-        return when (passoAtual) {
-            1 -> {
-                if (
-                    textoNormalizado.contains("servicos de internet") ||
+        return when {
+            textoNormalizado.contains("saldo de dados") ||
+                textoNormalizado.contains("quantos megas pretendes transferir") ||
+                textoNormalizado.contains("quantidade de megas") ||
+                textoNormalizado.contains("quantidade de mb") -> {
+                if (megas > 0) megas.toString() else null
+            }
+
+            textoNormalizado.contains("numero do recipiente") ||
+                textoNormalizado.contains("numero do destinatario") ||
+                textoNormalizado.contains("digite o numero") -> {
+                if (numeroCliente.isNotBlank()) numeroCliente else null
+            }
+
+            passoAtual == 1 && (
+                textoNormalizado.contains("servicos de internet") ||
                     textoNormalizado.contains("servico de internet")
-                ) "7" else null
-            }
-            2 -> {
-                if (textoNormalizado.contains("transferir megas")) "2" else null
-            }
-            3 -> {
-                if (
-                    (textoNormalizado.contains("numero do recipiente") ||
-                        textoNormalizado.contains("numero do destinatario") ||
-                        textoNormalizado.contains("digite o numero")) &&
-                    numeroCliente.isNotBlank()
-                ) numeroCliente else null
-            }
-            4 -> {
-                if (
-                    (textoNormalizado.contains("saldo de dados") ||
-                        textoNormalizado.contains("Saldo de dados") ||
-                        textoNormalizado.contains("quantidade de megas")) &&
-                    megas > 0
-                ) megas.toString() else null
-            }
+                ) -> "7"
+
+            passoAtual == 2 && textoNormalizado.contains("transferir megas") -> "2"
+
             else -> null
         }
     }
+ 
 
     private fun preencherCampoTexto(
         campo: AccessibilityNodeInfo,
