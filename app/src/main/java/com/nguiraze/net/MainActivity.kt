@@ -387,6 +387,30 @@ private fun navegarPara(aba: String) {
         }
     }
 
+    // PROCESSAR PEDIDOS RECEBIDOS POR SMS
+private fun processarPedidosSmsPendentes() {
+    val chave = "pedidos_sms_pendentes"
+
+    val pendentes = preferencias.getString(chave, "") ?: ""
+    if (pendentes.isBlank()) return
+
+    preferencias.edit()
+        .remove(chave)
+        .commit()
+
+    pendentes.lines()
+        .filter { it.isNotBlank() }
+        .forEach { linha ->
+            val partes = linha.split("|")
+            if (partes.size != 2) return@forEach
+
+            val numero = partes[0]
+            val megas = partes[1].toIntOrNull() ?: return@forEach
+
+            despacharDoPagamento(numero, megas)
+        }
+}
+
     private fun processarProximaFilaSePossivel() {
     if (
     !executorLocalAtivo ||
