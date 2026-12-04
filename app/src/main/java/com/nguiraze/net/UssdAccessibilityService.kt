@@ -960,18 +960,19 @@ class UssdAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        cancelarTimers()
-        handler.removeCallbacksAndMessages(null)
-        envioEmAndamento = false
+    Log.e(TAG, "⚠️ ON_INTERRUPT: serviço interrompido pelo Android")
 
-        Log.d(TAG, "Serviço interrompido")
-    }
+    cancelarTimers()
+    handler.removeCallbacksAndMessages(null)
+    envioEmAndamento = false
+}
 
-    override fun onDestroy() {
-        cancelarTimers()
-        handler.removeCallbacksAndMessages(null)
-        envioEmAndamento = false
+override fun onDestroy() {
+    Log.e(TAG, "⚠️ ON_DESTROY: serviço destruído pelo Android")
 
-        super.onDestroy()
-    }
+    cancelarTimers()
+    handler.removeCallbacksAndMessages(null)
+    envioEmAndamento = false
+
+    super.onDestroy()
 }
