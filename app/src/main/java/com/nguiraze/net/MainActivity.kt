@@ -1696,58 +1696,195 @@ content.addView(topBar)
             }
         )
     }
+  
+// ============================================================
+// 9. CONFIGURAÇÕES
+// ============================================================
 
-    // ============================================================
-    // 9. CONFIGURAÇÕES
-    // ============================================================
+private fun telaConfig() {
 
-    private fun telaConfig() {
-        content.addView(txt("Configurações", 19f, white, true))
+    content.addView(
+        txt("Configurações", 20f, white, true)
+    )
 
-        content.addView(
-            txt(
-                "Ajustes do motor USSD e Acessibilidade",
-                12f,
-                lightBlue
-            ).apply {
-                setPadding(0, 0, 0, dp(12))
-            }
+    content.addView(
+        txt(
+            "Personaliza e controla o funcionamento do aplicativo.",
+            12f,
+            lightBlue
+        ).apply {
+            setPadding(0, 0, 0, dp(12))
+        }
+    )
+
+    // CRIAR SECÇÕES EXPANSÍVEIS
+    fun adicionarSecao(
+        nome: String,
+        estadoTexto: String,
+        conteudo: LinearLayout
+    ) {
+
+        val cartao = cardBox(cardDark, borderBlue)
+
+        var expandida = true
+
+        val titulo = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        titulo.addView(
+            txt("☷", 23f, green, true)
         )
 
-        content.addView(
-            cardBox(cardDark, borderBlue).apply {
-                addView(txt("Serviço de Acessibilidade USSD", 15f, white, true))
-                addView(
-                    txt(
-                        "Toque para abrir as definições de acessibilidade do aparelho.",
-                        12f,
-                        lightBlue
-                    )
-                )
-                setOnClickListener { abrirDefinicoesAcessibilidade() }
-            }
+        val tituloTexto = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+
+        tituloTexto.addView(
+            txt(nome, 16f, white, true)
         )
 
-        content.addView(
-            cardBox(cardDark, borderBlue).apply {
-                addView(txt("Confirmação de transferências", 15f, white, true))
-                addView(
-                    txt(
-                        "O aplicativo não deve marcar megas como entregues sem confirmação real da Vodacom.",
-                        12f,
-                        lightBlue
-                    )
-                )
-            }
+        tituloTexto.addView(
+            txt(estadoTexto, 13f, yellow)
         )
 
-        content.addView(
-            cardBox(cardDark, borderBlue).apply {
-                addView(txt("Meta diária", 15f, white, true))
-                addView(txt("Meta actual: $metaGb GB", 13f, cyan, true))
-            }
+        titulo.addView(
+            tituloTexto,
+            LinearLayout.LayoutParams(0, -2, 1f)
         )
+
+        val seta = txt("⌃", 22f, lightBlue, true)
+        titulo.addView(seta)
+
+        cartao.addView(titulo)
+
+        val area = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(15), 0, 0)
+        }
+
+        area.addView(conteudo)
+        cartao.addView(area)
+
+        titulo.setOnClickListener {
+            expandida = !expandida
+
+            area.visibility = if (expandida) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+
+            seta.text = if (expandida) "⌃" else "⌄"
+        }
+
+        val parametros = LinearLayout.LayoutParams(-1, -2)
+        parametros.bottomMargin = dp(10)
+
+        content.addView(cartao, parametros)
     }
+
+    // ========================================================
+    // 1. MOTOR USSD E ACESSIBILIDADE
+    // ========================================================
+
+    val conteudoUssd = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
+    conteudoUssd.addView(
+        txt(
+            "Serviço de Acessibilidade USSD",
+            15f,
+            white,
+            true
+        )
+    )
+
+    conteudoUssd.addView(
+        txt(
+            "Toque aqui para abrir as definições de acessibilidade do aparelho.",
+            12f,
+            lightBlue
+        )
+    )
+
+    conteudoUssd.setOnClickListener {
+        abrirDefinicoesAcessibilidade()
+    }
+
+    adicionarSecao(
+        "Motor USSD e Acessibilidade",
+        "● Ajustes do executor",
+        conteudoUssd
+    )
+
+    // ========================================================
+    // 2. CONFIRMAÇÃO DE TRANSFERÊNCIAS
+    // ========================================================
+
+    val conteudoConfirmacao = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
+    conteudoConfirmacao.addView(
+        txt(
+            "Confirmação de transferências",
+            15f,
+            white,
+            true
+        )
+    )
+
+    conteudoConfirmacao.addView(
+        txt(
+            "O aplicativo não deve marcar megas como entregues sem confirmação real da Vodacom.",
+            12f,
+            lightBlue
+        )
+    )
+
+    adicionarSecao(
+        "Confirmação de transferências",
+        "● Verificação de sucesso",
+        conteudoConfirmacao
+    )
+
+    // ========================================================
+    // 3. META DIÁRIA
+    // ========================================================
+
+    val conteudoMeta = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
+    conteudoMeta.addView(
+        txt(
+            "Meta diária atual",
+            15f,
+            white,
+            true
+        )
+    )
+
+    conteudoMeta.addView(
+        txt(
+            "$metaGb GB",
+            17f,
+            cyan,
+            true
+        )
+    )
+
+    adicionarSecao(
+        "Meta diária",
+        "● Meta atual: $metaGb GB",
+        conteudoMeta
+    )
+}
+
 
     // ============================================================
 // TABELA DE PREÇOS
