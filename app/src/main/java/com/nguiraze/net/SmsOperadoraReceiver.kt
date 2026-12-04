@@ -17,6 +17,208 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         private const val HISTORICO = "pag_historico"
         private const val TABELA = "tabela_pacotes"
     }
+ 
+    private fun normalizarNumeroSync(numero: String): String {
+        val digitos = numero.filter { it.isDigit() }
+        return when {
+            digitos.length == 12 && digitos.startsWith("258") ->
+                digitos.takeLast(9)
+            digitos.length == 9 -> digitos
+            else -> ""
+        }
+    }
+
+    private fun receberMensagemSync(
+        context: Context,
+        texto: String,
+        numeroRemetente: String
+    ) {
+        val syncPrefs = context.getSharedPreferences(
+            "nguiraze_sms_sync",
+            Context.MODE_PRIVATE
+        )
+
+        if (!syncPrefs.getBoolean("receber_dados_auto", true)) {
+            Log.i(TAG, "Receção automática desativada")
+            return
+        }
+
+        val parceiro = normalizarNumeroSync(
+            syncPrefs.getString("numero_outro_telemovel", "") ?: ""
+        )
+
+        val remetente = normalizarNumeroSync(numeroRemetente)
+
+        if (parceiro.isBlank() || remetente != parceiro) {
+            Log.w(TAG, "SMS de sincronização de número não autorizado")
+            return
+        }
+
+        val partes = texto.split("|", limit = 5)
+
+        if (partes.size != 5 || partes[0] != "NGSYNC1") {
+            Log.w(TAG, "Formato de sincronização inválido")
+            return
+        }
+
+        val id = partes[1]
+        val indice = partes[2].toIntOrNull() ?: return
+        val total = partes[3].toIntOrNull() ?: return
+        val conteudo = partes[4]
+
+        if (!id.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
+            total !in 1..20 ||
+            indice !in 1..total ||
+            conteudo.isBlank()
+        ) {
+            Log.w(TAG, "Parte de sincronização inválida")
+            return
+        }
+
+        val chaveBase = "sync_rx_$id"
+        val chaveParte = "${chaveBase}_$indice"
+
+        val editor = syncPrefs.edit()
+            .putInt("${chaveBase}_total", total)
+            .putString(chaveParte, conteudo)
+
+        editor.commit()
+
+        val recebido = (1..total).all { numero ->
+            !syncPrefs.getString(
+                "${chaveBase}_$numero",
+                null
+            ).isNullOrBlank()
+        }
+
+        if (!recebido) {
+            Log.i(TAG, "Parte $indice de $total recebida")
+            return
+        }
+
+        val payloadCodificado = (1..total).joinToString("") {
+            syncPrefs.getString("${chaveBase}_$it", "") ?: ""
+        }
+
+        val dados = try {
+            val bytes = Base64.decode(
+                payloadCodificado,
+                Base64.URL_SAFE or Base64.NO_WRAP
+            )
+            JSONObject(String(bytes, Charsets.UTF_8))
+        } catch (e: Exception) {
+            Log.e(TAG, "Erro ao descodificar sincronização", e)
+            return
+        }
+
+        val idRegisto = dados.optString("id")
+        val operador = dados.optString("operadora")
+        val valor = dados.optString("valor")
+        val pessoa = dados.optString("pessoa")
+        val numeroCliente = normalizarNumeroSync(
+            dados.optString("numeroCliente")
+        )
+        val referencia = dados.optString("referencia")
+        val estado = dados.optString("estado").uppercase()
+        val dataHora = dados.optString("dataHora")
+        val timestamp = dados.optLong(
+            "timestamp",
+            System.currentTimeMillis()
+        )
+
+        val numeroRemetentePagamento = normalizarNumeroSync(
+            dados.optString("numeroRemetente")
+        )
+
+        val mb = dados.optInt("megas", 0)
+
+        if (idRegisto.isBlank() ||
+            (operador != "M-Pesa" && operador != "E-Mola") ||
+            valor.replace(",", ".").toDoubleOrNull() == null ||
+            pessoa.isBlank() ||
+            numeroCliente.isBlank() ||
+            referencia.isBlank() ||
+            estado !in listOf("PENDENTE", "CONFIRMADO", "RESOLVIDO")
+        ) {
+            Log.e(TAG, "Dados de pagamento incompletos ou inválidos")
+            return
+        }
+
+        val smsSintetico = if (operador == "M-Pesa") {
+            "Confirmado $referencia. Recebeste $valor MT de 258$numeroCliente - $pessoa aos $dataHora"
+        } else {
+            "ID Trans: $referencia. Recebeu $valor MT de $numeroRemetentePagamento, $pessoa as $dataHora Conteúdo: $numeroCliente"
+        }
+
+        val pessoaSegura = Base64.encodeToString(
+            pessoa.toByteArray(Charsets.UTF_8),
+            Base64.NO_WRAP
+        )
+
+        val smsSeguro = Base64.encodeToString(
+            smsSintetico.toByteArray(Charsets.UTF_8),
+            Base64.NO_WRAP
+        )
+
+        val prefs = context.getSharedPreferences(
+            PREFS,
+            Context.MODE_PRIVATE
+        )
+
+        val historico = prefs.getString(HISTORICO, "") ?: ""
+        val registos = historico.lines()
+            .filter { it.isNotBlank() }
+            .toMutableList()
+
+        val novo = listOf(
+            timestamp.toString(),
+            operador,
+            valor,
+            pessoaSegura,
+            smsSeguro,
+            estado,
+            idRegisto
+        ).joinToString("|")
+
+        val indiceExistente = registos.indexOfFirst { linha ->
+            linha.split("|").getOrNull(6) == idRegisto
+        }
+
+        if (indiceExistente >= 0) {
+            registos[indiceExistente] = novo
+        } else {
+            registos.add(0, novo)
+        }
+
+        val guardado = prefs.edit()
+            .putString(HISTORICO, registos.joinToString("\n"))
+            .commit()
+
+        if (!guardado) {
+            Log.e(TAG, "Não foi possível guardar pagamento sincronizado")
+            return
+        }
+
+        if (!syncPrefs.getBoolean("sync_recebido_$id", false)) {
+            syncPrefs.edit()
+                .putBoolean("sync_recebido_$id", true)
+                .putInt(
+                    "sms_total_recebidos",
+                    syncPrefs.getInt("sms_total_recebidos", 0) + total
+                )
+                .putLong("ultima_sync", System.currentTimeMillis())
+                .apply()
+        }
+
+        val limpar = syncPrefs.edit()
+        (1..total).forEach {
+            limpar.remove("${chaveBase}_$it")
+        }
+        limpar.remove("${chaveBase}_total")
+        limpar.apply()
+
+        Log.i(TAG, "Pagamento sincronizado: $idRegisto")
+    }
 
     override fun onReceive(context: Context, intent: Intent) {
 
