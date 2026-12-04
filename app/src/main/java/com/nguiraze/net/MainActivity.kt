@@ -3079,6 +3079,277 @@ private fun telaTabela() {
             addSwitchOpt("Processar E-Mola pelo conteúdo", "Ler número destino no conteúdo do SMS.", "pag_emola_conteudo")
             addSwitchOpt("SMS de recuperação", "Usar SMS quando não houver confirmação.", "pag_sms_resgate")
             containerAba.addView(optCard)
+
+            
+            // =========================================
+            // SINCRONIZAÇÃO POR SMS
+            // =========================================
+
+            val prefsSms = getSharedPreferences(
+                "nguiraze_sms_sync",
+                MODE_PRIVATE
+            )
+
+            var numeroSync = prefsSms.getString(
+                "numero_outro_telemovel", ""
+            ) ?: ""
+
+            var enviarAuto = prefsSms.getBoolean(
+                "enviar_dados_auto", true
+            )
+
+            var receberAuto = prefsSms.getBoolean(
+                "receber_dados_auto", true
+            )
+
+            var erroSync = prefsSms.getBoolean("erro_sync", false)
+
+            val totalEnviados = prefsSms.getInt("sms_total_enviados", 0)
+            val totalRecebidos = prefsSms.getInt("sms_total_recebidos", 0)
+            val ultimaSync = prefsSms.getLong("ultima_sync", 0L)
+
+            fun estadoSync(): String {
+                return when {
+                    erroSync -> "● Estado: erro"
+                    numeroSync.isBlank() -> "● Aguardando configuração"
+                    else -> "● Configuração guardada"
+                }
+            }
+
+            fun corEstadoSync(): Int {
+                return when {
+                    erroSync -> red
+                    numeroSync.isBlank() -> yellow
+                    else -> green
+                }
+            }
+
+            val syncCard = cardBox(cardDark, borderBlue)
+
+            syncCard.addView(
+                txt("SINCRONIZAÇÃO POR SMS", 14f, cyan, true)
+            )
+
+            syncCard.addView(
+                txt(
+                    "Liga este telemóvel ao outro para sincronizar os pagamentos.",
+                    12f,
+                    lightBlue
+                ).apply {
+                    setPadding(0, dp(4), 0, dp(12))
+                }
+            )
+
+            val estadoSyncLabel = txt(
+                estadoSync(),
+                12f,
+                corEstadoSync(),
+                true
+            ).apply {
+                setPadding(0, 0, 0, dp(10))
+            }
+
+            syncCard.addView(estadoSyncLabel)
+
+            syncCard.addView(
+                txt("Número do outro telemóvel", 13f, white, true)
+                    .apply { setPadding(0, 0, 0, dp(6)) }
+            )
+
+            val linhaNumeroSync = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            val campoNumeroSync = EditText(this).apply {
+                setText(numeroSync)
+                hint = "+258 84xxxxxxx"
+                inputType = InputType.TYPE_CLASS_PHONE
+                setTextColor(white)
+                setHintTextColor(lightBlue)
+                textSize = 14f
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(bgTop, borderBlue, 10)
+            }
+
+            linhaNumeroSync.addView(
+                campoNumeroSync,
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+
+            linhaNumeroSync.addView(
+                smallActionBtn("Guardar", green) {
+                    val digitado = campoNumeroSync.text.toString().trim()
+                    val digitos = digitado.filter { it.isDigit() }
+
+                    if (digitos.length < 9) {
+                        erroSync = true
+                        prefsSms.edit()
+                            .putBoolean("erro_sync", true)
+                            .apply()
+
+                        estadoSyncLabel.text = estadoSync()
+                        estadoSyncLabel.setTextColor(corEstadoSync())
+
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Número inválido. Verifica o número.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        numeroSync = digitado
+                        erroSync = false
+
+                        prefsSms.edit()
+                            .putString("numero_outro_telemovel", numeroSync)
+                            .putBoolean("erro_sync", false)
+                            .apply()
+
+                        estadoSyncLabel.text = estadoSync()
+                        estadoSyncLabel.setTextColor(corEstadoSync())
+
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Número guardado com sucesso.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                },
+                LinearLayout.LayoutParams(dp(88), dp(36)).apply {
+                    leftMargin = dp(8)
+                }
+            )
+
+            syncCard.addView(linhaNumeroSync)
+
+            val modoSyncLabel = txt(
+                "Estado: ${if (enviarAuto || receberAuto) "Automática" else "Desativada"}",
+                12f,
+                if (enviarAuto || receberAuto) cyan else lightBlue,
+                true
+            ).apply {
+                setPadding(0, dp(12), 0, dp(6))
+            }
+
+            syncCard.addView(modoSyncLabel)
+
+            fun atualizarModoSync() {
+                val ativa = enviarAuto || receberAuto
+                modoSyncLabel.text =
+                    "Estado: ${if (ativa) "Automática" else "Desativada"}"
+                modoSyncLabel.setTextColor(if (ativa) cyan else lightBlue)
+            }
+
+            syncCard.addView(
+                android.widget.Switch(this).apply {
+                    text = "Enviar dados automaticamente"
+                    isChecked = enviarAuto
+                    setTextColor(white)
+                    textSize = 13f
+                    setOnCheckedChangeListener { _, marcado ->
+                        enviarAuto = marcado
+                        prefsSms.edit()
+                            .putBoolean("enviar_dados_auto", marcado)
+                            .apply()
+                        atualizarModoSync()
+                    }
+                }
+            )
+
+            syncCard.addView(
+                android.widget.Switch(this).apply {
+                    text = "Receber dados automaticamente"
+                    isChecked = receberAuto
+                    setTextColor(white)
+                    textSize = 13f
+                    setOnCheckedChangeListener { _, marcado ->
+                        receberAuto = marcado
+                        prefsSms.edit()
+                            .putBoolean("receber_dados_auto", marcado)
+                            .apply()
+                        atualizarModoSync()
+                    }
+                }
+            )
+
+            val resumoSync = cardBox(cardNavy, borderBlue).apply {
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+            }
+
+            resumoSync.addView(
+                txt("RESUMO DA SINCRONIZAÇÃO", 12f, cyan, true)
+            )
+
+            resumoSync.addView(
+                txt("SMS enviados: $totalEnviados", 12f, lightBlue)
+                    .apply { setPadding(0, dp(8), 0, dp(4)) }
+            )
+
+            resumoSync.addView(
+                txt("SMS recebidos: $totalRecebidos", 12f, lightBlue)
+            )
+
+            val dataSync = if (ultimaSync > 0L) {
+                java.text.SimpleDateFormat(
+                    "dd/MM/yyyy • HH:mm",
+                    java.util.Locale.getDefault()
+                ).format(java.util.Date(ultimaSync))
+            } else {
+                "Ainda não realizada"
+            }
+
+            resumoSync.addView(
+                txt("Última sincronização: $dataSync", 12f, lightBlue)
+                    .apply { setPadding(0, dp(6), 0, 0) }
+            )
+
+            syncCard.addView(
+                resumoSync,
+                LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = dp(12)
+                }
+            )
+
+            syncCard.addView(
+                smallActionBtn("⟳  SINCRONIZAR AGORA", green) {
+                    when {
+                        numeroSync.isBlank() -> {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Guarda primeiro o número do outro telemóvel.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+
+                        !enviarAuto && !receberAuto -> {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Ativa o envio ou a receção automática.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+
+                        else -> {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "O motor de sincronização ainda será ligado.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                },
+                LinearLayout.LayoutParams(-1, dp(42)).apply {
+                    topMargin = dp(12)
+                }
+            )
+
+            containerAba.addView(
+                syncCard,
+                LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = dp(12)
+                }
+            )
+
         }
 
         fun renderizarAbaResumoHistorico() {
