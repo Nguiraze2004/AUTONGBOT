@@ -8,7 +8,7 @@
     <!-- Permissão para consultar os cartões SIM -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
-    <!-- Permissões para receber e enviar SMS -->
+    <!-- Permissões para SMS -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
 
@@ -42,7 +42,7 @@
 
         </activity>
 
-        <!-- Serviço para observar menus USSD -->
+        <!-- Serviço de acessibilidade USSD -->
         <service
             android:name=".UssdAccessibilityService"
             android:exported="true"
