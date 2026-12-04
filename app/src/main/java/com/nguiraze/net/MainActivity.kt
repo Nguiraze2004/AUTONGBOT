@@ -411,6 +411,45 @@ private fun processarPedidosSmsPendentes() {
         }
 }
 
+private fun despacharDoPagamento(numero: String, megas: Int) {
+    val limpo = numero.filter { it.isDigit() }.let {
+        if (it.length == 12 && it.startsWith("258")) it.removePrefix("258") else it
+    }
+
+    if (limpo.length < 9 || megas <= 0) {
+        Toast.makeText(this, "Dados insuficientes para enviar megas.", Toast.LENGTH_SHORT).show()
+        return
+    }
+
+    val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+    val novoPedido = PedidoFila(
+        id = System.currentTimeMillis().toString(),
+        numeroCliente = limpo,
+        megas = megas,
+        hora = hora
+    )
+
+    if (pedidoEmCurso == null && !filaPausada &&
+        (if (simSelecionado == 1) sim1Usados else sim2Usados) < limiteSim
+    ) {
+        pedidoEmCurso = novoPedido
+
+        ussdPedidoPrefs.edit()
+            .putBoolean("ativo", true)
+            .putString("numero", novoPedido.numeroCliente)
+            .putInt("megas", novoPedido.megas)
+            .putInt("sim", simSelecionado)
+            .putLong("timestamp", System.currentTimeMillis())
+            .apply()
+
+        iniciarUssd("*162#", simSelecionado)
+    } else {
+        filaEspera.add(novoPedido)
+        Toast.makeText(this, "Adicionado à fila: $limpo (${megas} MB).", Toast.LENGTH_SHORT).show()
+    }
+}
+
     private fun processarProximaFilaSePossivel() {
     if (
     !executorLocalAtivo ||
