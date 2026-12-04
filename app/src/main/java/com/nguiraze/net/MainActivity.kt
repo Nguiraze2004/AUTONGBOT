@@ -2543,7 +2543,7 @@ private fun telaTabela() {
                             .putString("pag_emola_numero", emNumCampo.text.toString().trim())
                             .putString("pag_emola_nome", emNomeCampo.text.toString().trim())
                             .apply()
-                        Toast.makeText(this, "Dados das operadoras guardados.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, "Dados das operadoras guardados.", Toast.LENGTH_SHORT).show()
                     },
                     LinearLayout.LayoutParams(dp(82), dp(34))
                 )
