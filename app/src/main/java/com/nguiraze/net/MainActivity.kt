@@ -2911,26 +2911,37 @@ private fun telaTabela() {
             containerAba.addView(buscaCard)
 
             val histCard = cardBox(cardDark, borderBlue)
-            val histTopo = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                val hCol = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(txt("Histórico de Recebimentos", 15f, white, true))
-                    addView(txt("${registos.size} comprovativos", 11f, lightBlue))
-                }
-                histTopo.addView(hCol, LinearLayout.LayoutParams(0, -2, 1f))
-                histTopo.addView(
-                    txt("⋮", 18f, lightBlue, true).apply {
-                        setPadding(dp(8), dp(4), dp(4), dp(4))
-                        setOnClickListener {
-                            prefs.edit().putString("pag_historico", "").apply()
-                            Toast.makeText(this@MainActivity, "Histórico limpo.", Toast.LENGTH_SHORT).show()
-                            renderizarAbaResumoHistorico()
-                        }
-                    }
-                )
-            }
+ val histTopo = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
+}
+
+val hCol = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    addView(txt("Histórico de Recebimentos", 15f, white, true))
+    addView(txt("${registos.size} comprovativos", 11f, lightBlue))
+}
+
+histTopo.addView(
+    hCol,
+    LinearLayout.LayoutParams(0, -2, 1f)
+)
+
+histTopo.addView(
+    txt("⋮", 18f, lightBlue, true).apply {
+        setPadding(dp(8), dp(4), dp(4), dp(4))
+        setOnClickListener {
+            prefs.edit().putString("pag_historico", "").apply()
+            Toast.makeText(
+                this@MainActivity,
+                "Histórico limpo.",
+                Toast.LENGTH_SHORT
+            ).show()
+            renderizarAbaResumoHistorico()
+        }
+    }
+)
+                
             histCard.addView(histTopo)
             histCard.addView(listaItens)
 
