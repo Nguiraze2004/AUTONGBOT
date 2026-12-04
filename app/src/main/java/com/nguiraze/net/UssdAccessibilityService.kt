@@ -42,7 +42,7 @@ class UssdAccessibilityService : AccessibilityService() {
     // 1 = Serviços de Internet -> 7
     // 2 = Transferir megas -> 2
     // 3 = Número do recipiente
-    // 4 = Quantidade de MB
+    // 4 = Saldo de dados
     // 5 = Aguardar resultado final
     private var passoAtual = 1
     private var tentativasLeitura = 0
