@@ -1721,11 +1721,11 @@ private fun telaConfig() {
     fun adicionarSecao(
         nome: String,
         estadoTexto: String,
-        conteudo: LinearLayout
+        conteudo: LinearLayout,
+        corEstado: Int = yellow
     ) {
 
         val cartao = cardBox(cardDark, borderBlue)
-
         var expandida = true
 
         val titulo = LinearLayout(this).apply {
@@ -1733,22 +1733,15 @@ private fun telaConfig() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        titulo.addView(
-            txt("☷", 23f, green, true)
-        )
+        titulo.addView(txt("☷", 23f, green, true))
 
         val tituloTexto = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, 0, 0)
         }
 
-        tituloTexto.addView(
-            txt(nome, 16f, white, true)
-        )
-
-        tituloTexto.addView(
-            txt(estadoTexto, 13f, yellow)
-        )
+        tituloTexto.addView(txt(nome, 16f, white, true))
+        tituloTexto.addView(txt(estadoTexto, 13f, corEstado))
 
         titulo.addView(
             tituloTexto,
@@ -1770,19 +1763,12 @@ private fun telaConfig() {
 
         titulo.setOnClickListener {
             expandida = !expandida
-
-            area.visibility = if (expandida) {
-                View.VISIBLE
-            } else {
-                View.GONE
-            }
-
+            area.visibility = if (expandida) View.VISIBLE else View.GONE
             seta.text = if (expandida) "⌃" else "⌄"
         }
 
         val parametros = LinearLayout.LayoutParams(-1, -2)
         parametros.bottomMargin = dp(10)
-
         content.addView(cartao, parametros)
     }
 
@@ -1795,12 +1781,7 @@ private fun telaConfig() {
     }
 
     conteudoUssd.addView(
-        txt(
-            "Serviço de Acessibilidade USSD",
-            15f,
-            white,
-            true
-        )
+        txt("Serviço de Acessibilidade USSD", 15f, white, true)
     )
 
     conteudoUssd.addView(
@@ -1830,12 +1811,7 @@ private fun telaConfig() {
     }
 
     conteudoConfirmacao.addView(
-        txt(
-            "Confirmação de transferências",
-            15f,
-            white,
-            true
-        )
+        txt("Confirmação de transferências", 15f, white, true)
     )
 
     conteudoConfirmacao.addView(
@@ -1861,21 +1837,11 @@ private fun telaConfig() {
     }
 
     conteudoMeta.addView(
-        txt(
-            "Meta diária atual",
-            15f,
-            white,
-            true
-        )
+        txt("Meta diária atual", 15f, white, true)
     )
 
     conteudoMeta.addView(
-        txt(
-            "$metaGb GB",
-            17f,
-            cyan,
-            true
-        )
+        txt("$metaGb GB", 17f, cyan, true)
     )
 
     adicionarSecao(
@@ -1883,7 +1849,310 @@ private fun telaConfig() {
         "● Meta atual: $metaGb GB",
         conteudoMeta
     )
+
+    // ========================================================
+    // 4. SINCRONIZAÇÃO POR SMS
+    // ========================================================
+
+    val prefsSms = getSharedPreferences(
+        "nguiraze_sms_sync",
+        MODE_PRIVATE
+    )
+
+    var numeroSync = prefsSms.getString(
+        "numero_outro_telemovel", ""
+    ) ?: ""
+
+    var enviarAuto = prefsSms.getBoolean(
+        "enviar_dados_auto", true
+    )
+
+    var receberAuto = prefsSms.getBoolean(
+        "receber_dados_auto", true
+    )
+
+    var erroSync = prefsSms.getBoolean("erro_sync", false)
+
+    val totalEnviados = prefsSms.getInt("sms_total_enviados", 0)
+    val totalRecebidos = prefsSms.getInt("sms_total_recebidos", 0)
+    val ultimaSync = prefsSms.getLong("ultima_sync", 0L)
+
+    fun obterEstadoSyncTexto(): String {
+        return when {
+            erroSync -> "● Estado: erro"
+            numeroSync.isBlank() -> "● Aguardando configuração"
+            else -> "● Configuração guardada"
+        }
+    }
+
+    fun obterCorEstadoSync(): Int {
+        return when {
+            erroSync -> red
+            numeroSync.isBlank() -> yellow
+            else -> green
+        }
+    }
+
+    fun formatarUltimaSync(): String {
+        return if (ultimaSync > 0L) {
+            java.text.SimpleDateFormat(
+                "dd/MM/yyyy • HH:mm",
+                java.util.Locale.getDefault()
+            ).format(java.util.Date(ultimaSync))
+        } else {
+            "Ainda não realizada"
+        }
+    }
+
+    val conteudoSms = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
+    val modoLabel = txt(
+        "Estado: ${if (enviarAuto || receberAuto) "Automática" else "Desativada"}",
+        13f,
+        if (enviarAuto || receberAuto) cyan else lightBlue,
+        true
+    ).apply {
+        setPadding(0, 0, 0, dp(10))
+    }
+
+    conteudoSms.addView(modoLabel)
+
+    conteudoSms.addView(
+        txt("Número do outro telemóvel", 13f, lightBlue, true).apply {
+            setPadding(0, 0, 0, dp(6))
+        }
+    )
+
+    val linhaNumero = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    val campoNumero = android.widget.EditText(this).apply {
+        setText(numeroSync)
+        hint = "+258 84 xxxxxxx"
+        inputType = android.text.InputType.TYPE_CLASS_PHONE
+        setTextColor(white)
+        setHintTextColor(lightBlue)
+        textSize = 14f
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(cardDark)
+            cornerRadius = dp(8).toFloat()
+            setStroke(dp(1), borderBlue)
+        }
+    }
+
+    linhaNumero.addView(
+        campoNumero,
+        LinearLayout.LayoutParams(0, -2, 1f)
+    )
+
+    val estadoSyncLabel = txt(
+        obterEstadoSyncTexto(),
+        12f,
+        obterCorEstadoSync(),
+        true
+    ).apply {
+        setPadding(0, dp(12), 0, dp(8))
+    }
+
+    val btnGuardarNumero = android.widget.Button(this).apply {
+        text = "Guardar"
+        textSize = 13f
+        setTextColor(cardDark)
+        setBackgroundColor(cyan)
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+
+        setOnClickListener {
+            val digitado = campoNumero.text.toString().trim()
+            val digitos = digitado.filter { it.isDigit() }
+
+            if (digitado.isNotEmpty() && digitos.length < 9) {
+                erroSync = true
+
+                prefsSms.edit()
+                    .putBoolean("erro_sync", true)
+                    .apply()
+
+                estadoSyncLabel.text = obterEstadoSyncTexto()
+                estadoSyncLabel.setTextColor(obterCorEstadoSync())
+
+                Toast.makeText(
+                    this@MainActivity,
+                    "Número inválido. Verifica o número.",
+                    Toast.LENGTH_LONG
+                ).show()
+
+                return@setOnClickListener
+            }
+
+            numeroSync = digitado
+            erroSync = false
+
+            prefsSms.edit()
+                .putString("numero_outro_telemovel", numeroSync)
+                .putBoolean("erro_sync", false)
+                .apply()
+
+            estadoSyncLabel.text = obterEstadoSyncTexto()
+            estadoSyncLabel.setTextColor(obterCorEstadoSync())
+
+            Toast.makeText(
+                this@MainActivity,
+                "Número guardado com sucesso.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    linhaNumero.addView(
+        btnGuardarNumero,
+        LinearLayout.LayoutParams(-2, -2).apply {
+            leftMargin = dp(8)
+        }
+    )
+
+    conteudoSms.addView(linhaNumero)
+
+    fun atualizarModoVisual() {
+        val ativa = enviarAuto || receberAuto
+
+        modoLabel.text =
+            "Estado: ${if (ativa) "Automática" else "Desativada"}"
+
+        modoLabel.setTextColor(if (ativa) cyan else lightBlue)
+    }
+
+    val switchEnviar = android.widget.Switch(this).apply {
+        text = "Enviar dados automaticamente"
+        isChecked = enviarAuto
+        setTextColor(white)
+        textSize = 14f
+        setPadding(0, dp(12), 0, dp(8))
+
+        setOnCheckedChangeListener { _, marcado ->
+            enviarAuto = marcado
+
+            prefsSms.edit()
+                .putBoolean("enviar_dados_auto", marcado)
+                .apply()
+
+            atualizarModoVisual()
+        }
+    }
+
+    conteudoSms.addView(switchEnviar)
+
+    val switchReceber = android.widget.Switch(this).apply {
+        text = "Receber dados automaticamente"
+        isChecked = receberAuto
+        setTextColor(white)
+        textSize = 14f
+        setPadding(0, dp(4), 0, dp(12))
+
+        setOnCheckedChangeListener { _, marcado ->
+            receberAuto = marcado
+
+            prefsSms.edit()
+                .putBoolean("receber_dados_auto", marcado)
+                .apply()
+
+            atualizarModoVisual()
+        }
+    }
+
+    conteudoSms.addView(switchReceber)
+
+    // RESUMO DOS DADOS
+
+    val caixaDados = cardBox(cardDark, borderBlue).apply {
+        setPadding(dp(12), dp(12), dp(12), dp(12))
+    }
+
+    caixaDados.addView(
+        txt("RESUMO DA SINCRONIZAÇÃO", 13f, cyan, true).apply {
+            setPadding(0, 0, 0, dp(10))
+        }
+    )
+
+    caixaDados.addView(
+        txt("SMS enviados: $totalEnviados", 13f, lightBlue)
+    )
+
+    caixaDados.addView(
+        txt("SMS recebidos: $totalRecebidos", 13f, lightBlue).apply {
+            setPadding(0, dp(6), 0, dp(6))
+        }
+    )
+
+    caixaDados.addView(
+        txt("Última sincronização:", 12f, lightBlue, true)
+    )
+
+    caixaDados.addView(
+        txt(formatarUltimaSync(), 13f, white)
+    )
+
+    conteudoSms.addView(caixaDados)
+    conteudoSms.addView(estadoSyncLabel)
+
+    // BOTÃO SINCRONIZAR AGORA
+
+    val btnSincronizar = android.widget.TextView(this).apply {
+        text = "⟳  SINCRONIZAR AGORA"
+        textSize = 15f
+        setTextColor(Color.BLACK)
+        setTypeface(null, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setPadding(0, dp(16), 0, dp(16))
+        background = roundRect(green, green, 14)
+
+        setOnClickListener {
+            when {
+                numeroSync.isBlank() -> {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Guarda primeiro o número do outro telemóvel.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+
+                !enviarAuto && !receberAuto -> {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Ativa o envio ou a receção automática.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+
+                else -> {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Interface pronta. O motor de sincronização SMS ainda precisa de ser ligado.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    val margemBotao = LinearLayout.LayoutParams(-1, -2)
+    margemBotao.topMargin = dp(12)
+    conteudoSms.addView(btnSincronizar, margemBotao)
+
+    adicionarSecao(
+        "SINCRONIZAÇÃO POR SMS",
+        if (enviarAuto || receberAuto) "● Automática" else "● Desativada",
+        conteudoSms,
+        if (enviarAuto || receberAuto) cyan else lightBlue
+    )
 }
+
+
 
 
     // ============================================================
