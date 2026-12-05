@@ -278,7 +278,7 @@ class UssdAccessibilityService : AccessibilityService() {
                     textoNormalizado.contains("servico de internet")
                 ) -> "7"
 
-            passoAtual == 2 && textoNormalizado.contains("transferir megas") -> "2"
+            textoNormalizado.contains("transferir megas") -> "2"
 
             else -> null
         }
