@@ -582,7 +582,7 @@ verificarNovoDia()
                         status = statusFormatado
                     )
                 )
-                guardarHistorico()
+                guardarHistoricoTransferencias()
 
                 if (::content.isInitialized && (abaAtual == "Concluídos" || abaAtual == "Início")) {
                     navegarPara(abaAtual)
