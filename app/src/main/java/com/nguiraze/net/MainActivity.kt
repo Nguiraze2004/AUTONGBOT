@@ -670,6 +670,7 @@ verificarNovoDia()
                         status = statusFinal
                     )
                 )
+               guardarHistoricoTransferencias() 
 
                 if (pedidoAtual?.origemRemota != null && prefsSmsSync.getBoolean("enviar_dados_auto", true)) {
                     val codigoEstado = if (statusFinal == "Incerto") "INCERTO" else "FALHOU"
