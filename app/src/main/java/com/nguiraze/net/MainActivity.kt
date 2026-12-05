@@ -1,36 +1,44 @@
 package com.nguiraze.net
 
+import android.Manifest
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.telephony.SmsManager
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import java.text.SimpleDateFormat
-import android.telephony.SmsManager
-import android.telephony.SubscriptionManager
-import java.util.Date
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.core.app.ActivityCompat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
-import android.content.BroadcastReceiver
-import android.content.IntentFilter
-import android.os.Build
+import kotlin.math.abs
 
 // ============================================================
 // 1. MODELOS
@@ -40,7 +48,8 @@ data class PedidoFila(
     val id: String,
     val numeroCliente: String,
     val megas: Int,
-    val hora: String
+    val hora: String,
+    val origemRemota: String? = null
 )
 
 data class TransacaoConcluida(
@@ -104,7 +113,14 @@ class MainActivity : Activity() {
     private var simSelecionado = 1
     private var sim1Usados = 0
     private var sim2Usados = 0
-    private val limiteSim = 10
+
+    private var limiteDiarioSim: Int
+        get() = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
+        set(valor) {
+            preferencias.edit()
+                .putInt("limite_diario_sim", valor.coerceIn(1, 100))
+                .apply()
+        }
 
     private var filtroConclusao = "Todos"
     private var filaPausada = false
@@ -113,14 +129,19 @@ class MainActivity : Activity() {
     private val preferencias by lazy {
         getSharedPreferences("nguiraze_net_dados", Context.MODE_PRIVATE)
     }
-    // ESTADO DO EXECUTOR LOCAL
-private var executorLocalAtivo: Boolean
-    get() = preferencias.getBoolean("executor_local_ativo", true)
-    set(valor) {
-        preferencias.edit()
-            .putBoolean("executor_local_ativo", valor)
-            .apply()
+
+    private val prefsSmsSync by lazy {
+        getSharedPreferences("nguiraze_sms_sync", Context.MODE_PRIVATE)
     }
+
+    // ESTADO DO EXECUTOR LOCAL
+    private var executorLocalAtivo: Boolean
+        get() = preferencias.getBoolean("executor_local_ativo", true)
+        set(valor) {
+            preferencias.edit()
+                .putBoolean("executor_local_ativo", valor)
+                .apply()
+        }
 
     private val ussdDebugPrefs by lazy {
         getSharedPreferences("ussd_debug", Context.MODE_PRIVATE)
@@ -130,21 +151,20 @@ private var executorLocalAtivo: Boolean
         getSharedPreferences("ussd_pedido_ativo", Context.MODE_PRIVATE)
     }
 
-// AVISO DE TRANSFERÊNCIA TERMINADA
-private val ussdTerminadoReceiver = object : BroadcastReceiver() {
-    override fun onReceive(context: Context?, intent: Intent?) {
+    // AVISO DE TRANSFERÊNCIA TERMINADA
+    private val ussdTerminadoReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != "com.nguiraze.net.USSD_TERMINADO") return
 
-        if (intent?.action != "com.nguiraze.net.USSD_TERMINADO") return
+            consumirNgsyncPendentes()
+            sincronizarEstadoUssd()
+            processarProximaFilaSePossivel()
 
-        sincronizarEstadoUssd()
-        processarProximaFilaSePossivel()
-
-        if (::content.isInitialized) {
-            navegarPara(abaAtual)
+            if (::content.isInitialized) {
+                navegarPara(abaAtual)
+            }
         }
     }
-}
-
 
     // ============================================================
     // 3. INICIALIZAÇÃO
@@ -153,7 +173,6 @@ private val ussdTerminadoReceiver = object : BroadcastReceiver() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // AUTORIZAÇÕES PARA RECEBER E ENVIAR SMS
         val permissoesSms = arrayOf(
             Manifest.permission.RECEIVE_SMS,
             Manifest.permission.SEND_SMS
@@ -174,6 +193,7 @@ private val ussdTerminadoReceiver = object : BroadcastReceiver() {
             )
         }
 
+        inicializarExecutores()
         carregarContadores()
         verificarNovoDia()
 
@@ -228,13 +248,14 @@ private val ussdTerminadoReceiver = object : BroadcastReceiver() {
         )
 
         setContentView(root)
+        consumirNgsyncPendentes()
         navegarPara("Início")
     }
-
 
     override fun onResume() {
         super.onResume()
         verificarNovoDia()
+        consumirNgsyncPendentes()
         sincronizarEstadoUssd()
         processarProximaFilaSePossivel()
         if (::content.isInitialized) {
@@ -262,30 +283,278 @@ private val ussdTerminadoReceiver = object : BroadcastReceiver() {
         unregisterReceiver(ussdTerminadoReceiver)
         super.onStop()
     }
+
     // ============================================================
-    // 4. NAVEGAÇÃO E SINCRONIZAÇÃO USSD
+    // 4. EXECUTORES, NAVEGAÇÃO, USSD E SINCRONIZAÇÃO SMS
     // ============================================================
 
-    
-private fun navegarPara(aba: String) {
-    abaAtual = aba
-    sincronizarEstadoUssd()
-    content.removeAllViews()
-
-    when (aba) {
-        "Início" -> telaInicio()
-        "Fila" -> telaFilaExecutores()
-        "Concluídos" -> telaConcluidos()
-        "SIMs" -> telaSims()
-        "Config" -> telaConfig()
-        "Tabela" -> telaTabela()
-        "Pagamentos" -> telaPagamentos()
-        else -> telaInicio()
+    private fun inicializarExecutores() {
+        if (executores.isNotEmpty()) return
+        executores.addAll(
+            listOf(
+                AgenteExecutor(1, "Agente Local 1", "A1", executorLocalAtivo, sim1Usados, "SIM 1"),
+                AgenteExecutor(2, "Agente Local 2", "A2", true, sim2Usados, "SIM 2")
+            )
+        )
     }
 
-    renderizarBarraInferior()
-}
+    private fun sincronizarExecutoresComEstado() {
+        if (executores.size >= 1) {
+            executores[0].online = executorLocalAtivo
+            executores[0].vendas = sim1Usados
+        }
+        if (executores.size >= 2) {
+            executores[1].vendas = sim2Usados
+        }
+    }
 
+    private fun obterNumeroSim(slot: Int): String {
+        val chave = if (slot == 1) "sim1_numero" else "sim2_numero"
+        return preferencias.getString(chave, "") ?: ""
+    }
+
+    private fun guardarNumeroSim(slot: Int, numero: String) {
+        val chave = if (slot == 1) "sim1_numero" else "sim2_numero"
+        preferencias.edit()
+            .putString(chave, numero.trim())
+            .apply()
+    }
+
+    private fun obterSaldoSim(slot: Int): String {
+        val chave = if (slot == 1) "sim1_saldo" else "sim2_saldo"
+        return preferencias.getString(chave, "") ?: ""
+    }
+
+    private fun guardarSaldoSim(slot: Int, saldo: String) {
+        val chave = if (slot == 1) "sim1_saldo" else "sim2_saldo"
+        preferencias.edit()
+            .putString(chave, saldo.trim())
+            .apply()
+    }
+
+    private fun abrirDialogoEditarTexto(
+        tituloDialogo: String,
+        dica: String,
+        valorAtual: String,
+        tipoEntrada: Int,
+        onSalvar: (String) -> Unit
+    ) {
+        val campo = EditText(this).apply {
+            setText(valorAtual)
+            hint = dica
+            setTextColor(white)
+            setHintTextColor(lightBlue)
+            textSize = 14f
+            inputType = tipoEntrada
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundRect(bgTop, borderBlue, 10)
+        }
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(6))
+            addView(campo)
+        }
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle(tituloDialogo)
+            .setView(box)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Guardar") { _, _ ->
+                onSalvar(campo.text.toString().trim())
+            }
+            .show()
+    }
+
+    private fun consumirNgsyncPendentes() {
+        val bruto = preferencias.getString("ngsync_pendentes_sms", "") ?: ""
+        if (bruto.isBlank()) return
+        preferencias.edit().remove("ngsync_pendentes_sms").apply()
+
+        bruto.lines().filter { it.isNotBlank() }.forEach { linha ->
+            val idx = linha.indexOf("::")
+            if (idx >= 0) {
+                val rem = linha.substring(0, idx)
+                val msg = linha.substring(idx + 2)
+                processarSmsSync(msg, rem)
+            }
+        }
+    }
+
+    private fun navegarPara(aba: String) {
+        abaAtual = aba
+        sincronizarEstadoUssd()
+        sincronizarExecutoresComEstado()
+        content.removeAllViews()
+
+        when (aba) {
+            "Início" -> telaInicio()
+            "Fila" -> telaFilaExecutores()
+            "Concluídos" -> telaConcluidos()
+            "SIMs" -> telaSims()
+            "Config" -> telaConfig()
+            "Tabela" -> telaTabela()
+            "Pagamentos" -> telaPagamentos()
+            else -> telaInicio()
+        }
+
+        renderizarBarraInferior()
+    }
+
+    private fun normalizarNumeroMocambique(numero: String): String {
+        val digitos = numero.filter { it.isDigit() }
+        return if (digitos.length == 12 && digitos.startsWith("258")) {
+            digitos.removePrefix("258")
+        } else {
+            digitos
+        }
+    }
+
+    private fun jaProcessouSyncId(id: String): Boolean {
+        if (id.isBlank()) return false
+        val vistos = preferencias.getStringSet("sync_ids_vistos", emptySet()) ?: emptySet()
+        return id in vistos
+    }
+
+    private fun marcarSyncIdVisto(id: String) {
+        if (id.isBlank()) return
+        val atual = (preferencias.getStringSet("sync_ids_vistos", emptySet()) ?: emptySet()).toMutableSet()
+        if (atual.size > 300) {
+            atual.clear()
+        }
+        atual.add(id)
+        preferencias.edit().putStringSet("sync_ids_vistos", atual).apply()
+    }
+
+    private fun registarEventoSync(enviado: Boolean) {
+        val chave = if (enviado) "sms_total_enviados" else "sms_total_recebidos"
+        val novoTotal = prefsSmsSync.getInt(chave, 0) + 1
+        prefsSmsSync.edit()
+            .putInt(chave, novoTotal)
+            .putLong("ultima_sync", System.currentTimeMillis())
+            .putBoolean("erro_sync", false)
+            .apply()
+    }
+
+    private fun enviarSmsSync(mensagem: String, destinoOverride: String = ""): Boolean {
+        val bruto = destinoOverride.ifBlank {
+            prefsSmsSync.getString("numero_outro_telemovel", "") ?: ""
+        }
+        val destino = normalizarNumeroMocambique(bruto)
+
+        if (destino.length < 9) {
+            prefsSmsSync.edit().putBoolean("erro_sync", true).apply()
+            Toast.makeText(this, "Configura primeiro o número do outro telemóvel.", Toast.LENGTH_SHORT).show()
+            return false
+        }
+
+        if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            prefsSmsSync.edit().putBoolean("erro_sync", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.SEND_SMS), 102)
+            return false
+        }
+
+        return try {
+            val smsManager = getSystemService(SmsManager::class.java)
+            smsManager.sendTextMessage(destino, null, mensagem, null, null)
+            registarEventoSync(enviado = true)
+            true
+        } catch (e: Exception) {
+            prefsSmsSync.edit().putBoolean("erro_sync", true).apply()
+            Toast.makeText(this, "Falha ao enviar SMS sync: ${e.message}", Toast.LENGTH_SHORT).show()
+            false
+        }
+    }
+
+    fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
+        val receberAuto = prefsSmsSync.getBoolean("receber_dados_auto", true)
+        if (!receberAuto) return
+
+        val texto = corpoSms.trim()
+        if (!texto.startsWith("NGSYNC|")) return
+
+        val partes = texto.split("|")
+        if (partes.size < 5) return
+
+        val acao = partes[1].uppercase(Locale.ROOT)
+        val id = partes[2].trim()
+        if (jaProcessouSyncId(id)) return
+        marcarSyncIdVisto(id)
+        registarEventoSync(enviado = false)
+
+        when (acao) {
+            "SEND" -> {
+                if (partes.size < 6) return
+                val numero = normalizarNumeroMocambique(partes[3])
+                val megas = partes[4].toIntOrNull() ?: 0
+                val sim = partes[5].toIntOrNull()?.coerceIn(1, 2) ?: simSelecionado
+
+                if (numero.length >= 9 && megas > 0) {
+                    val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                    val pedido = PedidoFila(
+                        id = id,
+                        numeroCliente = numero,
+                        megas = megas,
+                        hora = hora,
+                        origemRemota = normalizarNumeroMocambique(remetenteSms).ifBlank { null }
+                    )
+
+                    simSelecionado = sim
+                    guardarContadores()
+
+                    val usadosDoSim = if (sim == 1) sim1Usados else sim2Usados
+                    if (executorLocalAtivo && pedidoEmCurso == null && !filaPausada && usadosDoSim < limiteDiarioSim) {
+                        pedidoEmCurso = pedido
+                        ussdPedidoPrefs.edit()
+                            .putBoolean("ativo", true)
+                            .putString("numero", pedido.numeroCliente)
+                            .putInt("megas", pedido.megas)
+                            .putInt("sim", sim)
+                            .putLong("timestamp", System.currentTimeMillis())
+                            .apply()
+                        iniciarUssd("*162#", sim)
+                    } else {
+                        filaEspera.add(pedido)
+                    }
+
+                    if (::content.isInitialized && (abaAtual == "Fila" || abaAtual == "Início")) {
+                        navegarPara(abaAtual)
+                    }
+                }
+            }
+
+            "STATUS" -> {
+                if (partes.size < 6) return
+                val numero = normalizarNumeroMocambique(partes[3])
+                val megas = partes[4].toIntOrNull() ?: 0
+                val estado = partes[5].uppercase(Locale.ROOT)
+                val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                val origemLimpa = normalizarNumeroMocambique(remetenteSms).ifBlank { "REMOTO" }
+
+                val statusFormatado = when (estado) {
+                    "CONCLUIDO", "ENTREGUE", "OK" -> "Entregue"
+                    "INCERTO" -> "Incerto"
+                    else -> "Falhou"
+                }
+
+                concluidos.add(
+                    0,
+                    TransacaoConcluida(
+                        numeroCliente = numero,
+                        megas = megas,
+                        valorMT = calcularValorEstimadoMT(megas),
+                        hora = hora,
+                        simInfo = "Sync $origemLimpa",
+                        status = statusFormatado
+                    )
+                )
+
+                if (::content.isInitialized && (abaAtual == "Concluídos" || abaAtual == "Início")) {
+                    navegarPara(abaAtual)
+                }
+            }
+        }
+    }
 
     private fun sincronizarEstadoUssd() {
         val ativoNoServico = ussdPedidoPrefs.getBoolean("ativo", false)
@@ -319,6 +588,14 @@ private fun navegarPara(aba: String) {
 
             if (simDoPedido == 1) sim1Usados++ else sim2Usados++
             guardarContadores()
+            sincronizarExecutoresComEstado()
+
+            if (pedidoAtual?.origemRemota != null && prefsSmsSync.getBoolean("enviar_dados_auto", true)) {
+                enviarSmsSync(
+                    "NGSYNC|STATUS|${pedidoAtual.id}|$num|$mb|CONCLUIDO",
+                    pedidoAtual.origemRemota
+                )
+            }
 
             preferencias.edit()
                 .putString("ultima_assinatura_processada", assinaturaAtual)
@@ -330,7 +607,6 @@ private fun navegarPara(aba: String) {
 
             pedidoEmCurso = null
             Toast.makeText(this, "Transferência concluída: $mb MB para $num", Toast.LENGTH_SHORT).show()
-        
         } else if (
             estadoUssd == "SEM_CONFIRMACAO_SUCESSO" ||
             estadoUssd == "INCERTO_OU_FALHA" ||
@@ -338,13 +614,12 @@ private fun navegarPara(aba: String) {
             estadoUssd == "FALHOU" ||
             estadoUssd == "INCERTO"
         ) {
-
             val num = pedidoAtual?.numeroCliente
                 ?: (ussdPedidoPrefs.getString("numero", "") ?: "").ifBlank { "Desconhecido" }
             val mb = pedidoAtual?.megas ?: ussdPedidoPrefs.getInt("megas", 0)
             val statusFinal = when (estadoUssd) {
-    "INCERTO_OU_FALHA", "INCERTO" -> "Incerto"
-    else -> "Falhou"
+                "INCERTO_OU_FALHA", "INCERTO" -> "Incerto"
+                else -> "Falhou"
             }
             val chaveFalha = "$estadoUssd|$num|$mb|$ultimoResultado"
             val ultimaChaveFalha = preferencias.getString("ultima_chave_falha_ussd", "") ?: ""
@@ -361,6 +636,15 @@ private fun navegarPara(aba: String) {
                         status = statusFinal
                     )
                 )
+
+                if (pedidoAtual?.origemRemota != null && prefsSmsSync.getBoolean("enviar_dados_auto", true)) {
+                    val codigoEstado = if (statusFinal == "Incerto") "INCERTO" else "FALHOU"
+                    enviarSmsSync(
+                        "NGSYNC|STATUS|${pedidoAtual.id}|$num|$mb|$codigoEstado",
+                        pedidoAtual.origemRemota
+                    )
+                }
+
                 preferencias.edit()
                     .putString("ultima_chave_falha_ussd", chaveFalha)
                     .apply()
@@ -387,79 +671,56 @@ private fun navegarPara(aba: String) {
         }
     }
 
-    // PROCESSAR PEDIDOS RECEBIDOS POR SMS
-private fun processarPedidosSmsPendentes() {
-    val chave = "pedidos_sms_pendentes"
+    private fun despacharDoPagamento(numero: String, megas: Int) {
+        val limpo = normalizarNumeroMocambique(numero)
 
-    val pendentes = preferencias.getString(chave, "") ?: ""
-    if (pendentes.isBlank()) return
-
-    preferencias.edit()
-        .remove(chave)
-        .commit()
-
-    pendentes.lines()
-        .filter { it.isNotBlank() }
-        .forEach { linha ->
-            val partes = linha.split("|")
-            if (partes.size != 2) return@forEach
-
-            val numero = partes[0]
-            val megas = partes[1].toIntOrNull() ?: return@forEach
-
-            despacharDoPagamento(numero, megas)
+        if (limpo.length < 9 || megas <= 0) {
+            Toast.makeText(this, "Dados insuficientes para enviar megas.", Toast.LENGTH_SHORT).show()
+            return
         }
-}
 
-private fun despacharDoPagamento(numero: String, megas: Int) {
-    val limpo = numero.filter { it.isDigit() }.let {
-        if (it.length == 12 && it.startsWith("258")) it.removePrefix("258") else it
+        val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        val novoPedido = PedidoFila(
+            id = System.currentTimeMillis().toString(),
+            numeroCliente = limpo,
+            megas = megas,
+            hora = hora
+        )
+
+        if (prefsSmsSync.getBoolean("enviar_dados_auto", false)) {
+            enviarSmsSync("NGSYNC|SEND|${novoPedido.id}|${novoPedido.numeroCliente}|${novoPedido.megas}|$simSelecionado")
+        }
+
+        if (pedidoEmCurso == null && !filaPausada &&
+            (if (simSelecionado == 1) sim1Usados else sim2Usados) < limiteDiarioSim
+        ) {
+            pedidoEmCurso = novoPedido
+
+            ussdPedidoPrefs.edit()
+                .putBoolean("ativo", true)
+                .putString("numero", novoPedido.numeroCliente)
+                .putInt("megas", novoPedido.megas)
+                .putInt("sim", simSelecionado)
+                .putLong("timestamp", System.currentTimeMillis())
+                .apply()
+
+            iniciarUssd("*162#", simSelecionado)
+        } else {
+            filaEspera.add(novoPedido)
+            Toast.makeText(this, "Adicionado à fila: $limpo (${megas} MB).", Toast.LENGTH_SHORT).show()
+        }
     }
-
-    if (limpo.length < 9 || megas <= 0) {
-        Toast.makeText(this, "Dados insuficientes para enviar megas.", Toast.LENGTH_SHORT).show()
-        return
-    }
-
-    val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-
-    val novoPedido = PedidoFila(
-        id = System.currentTimeMillis().toString(),
-        numeroCliente = limpo,
-        megas = megas,
-        hora = hora
-    )
-
-    if (pedidoEmCurso == null && !filaPausada &&
-        (if (simSelecionado == 1) sim1Usados else sim2Usados) < limiteSim
-    ) {
-        pedidoEmCurso = novoPedido
-
-        ussdPedidoPrefs.edit()
-            .putBoolean("ativo", true)
-            .putString("numero", novoPedido.numeroCliente)
-            .putInt("megas", novoPedido.megas)
-            .putInt("sim", simSelecionado)
-            .putLong("timestamp", System.currentTimeMillis())
-            .apply()
-
-        iniciarUssd("*162#", simSelecionado)
-    } else {
-        filaEspera.add(novoPedido)
-        Toast.makeText(this, "Adicionado à fila: $limpo (${megas} MB).", Toast.LENGTH_SHORT).show()
-    }
-}
 
     private fun processarProximaFilaSePossivel() {
-    if (
-    !executorLocalAtivo ||
-    pedidoEmCurso != null ||
-    filaPausada ||
-    filaEspera.isEmpty()
-) return
+        if (
+            !executorLocalAtivo ||
+            pedidoEmCurso != null ||
+            filaPausada ||
+            filaEspera.isEmpty()
+        ) return
 
         val usadosAtivo = if (simSelecionado == 1) sim1Usados else sim2Usados
-        if (usadosAtivo >= limiteSim) return
+        if (usadosAtivo >= limiteDiarioSim) return
 
         val proximo = filaEspera.removeAt(0)
         pedidoEmCurso = proximo
@@ -499,7 +760,6 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
 
         val gbStr = String.format(Locale("pt", "MZ"), "%.2f", gbCalculados)
 
-        // CABEÇALHO
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -536,7 +796,6 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
 
         content.addView(header)
 
-        // CARTÃO DE RESUMO
         val summaryCard = cardBox(cardNavy, borderBlue).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -581,7 +840,6 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
 
         content.addView(summaryCard)
 
-        // ATALHOS
         val iconsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
@@ -632,7 +890,6 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
 
         content.addView(iconsRow)
 
-        // CABEÇALHO DOS SIMs
         val simHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -654,7 +911,6 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
 
         content.addView(simHeader)
 
-        // CARTÕES SIM
         val simsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
@@ -686,7 +942,7 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
                 }
 
                 addView(top)
-                addView(txt("$usados/$limiteSim", 22f, white, true))
+                addView(txt("$usados/$limiteDiarioSim", 22f, white, true))
                 addView(
                     txt("transferências", 11f, lightBlue).apply {
                         setPadding(0, 0, 0, dp(8))
@@ -745,7 +1001,6 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
             }
         )
 
-        // FILA
         val filaBar = cardBox(cardDark, borderBlue).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -772,7 +1027,6 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
 
         content.addView(filaBar)
 
-        // ÚLTIMOS PEDIDOS
         content.addView(
             txt("Últimos pedidos", 15f, white, true).apply {
                 setPadding(0, dp(4), 0, dp(8))
@@ -799,61 +1053,60 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
     }
 
     // ============================================================
-    // 6. TELA FILA E EXECUTOR
+    // 6. TELA FILA E EXECUTORES
     // ============================================================
 
     private fun telaFilaExecutores() {
-        
-// CABEÇALHO
-val topBar = LinearLayout(this).apply {
-    orientation = LinearLayout.HORIZONTAL
-    gravity = Gravity.CENTER_VERTICAL
-}
+        sincronizarExecutoresComEstado()
 
-val voltar = txt("‹", 28f, white, true).apply {
-    setPadding(0, 0, dp(12), 0)
-    setOnClickListener {
-        navegarPara("Início")
-    }
-}
-topBar.addView(voltar)
-
-val titulo = LinearLayout(this@MainActivity).apply {
-    orientation = LinearLayout.VERTICAL
-    addView(txt("Painel do Executor", 17f, white, true))
-    addView(txt("Este aparelho · Painel local", 11f, lightBlue))
-}
-
-// TÍTULO OCUPA O ESPAÇO DISPONÍVEL
-topBar.addView(
-    titulo,
-    LinearLayout.LayoutParams(0, -2, 1f)
-)
-
-// BOTÃO TABELA
-topBar.addView(
-    txt("▣", 20f, lightBlue, true).apply {
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        setOnClickListener {
-            navegarPara("Tabela")
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-    }
-)
 
-// BOTÃO PAGAMENTOS
-topBar.addView(
-    txt("$", 20f, yellow, true).apply {
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        setOnClickListener {
-            navegarPara("Pagamentos")
+        val voltar = txt("‹", 28f, white, true).apply {
+            setPadding(0, 0, dp(12), 0)
+            setOnClickListener {
+                navegarPara("Início")
+            }
         }
-    }
-)
+        topBar.addView(voltar)
 
-content.addView(topBar)
+        val titulo = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(txt("Painel do Executor", 17f, white, true))
+            addView(txt("Este aparelho · Painel local", 11f, lightBlue))
+        }
 
+        topBar.addView(
+            titulo,
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
 
-        // PESQUISA
+        topBar.addView(
+            txt("▣", 20f, lightBlue, true).apply {
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setOnClickListener {
+                    navegarPara("Tabela")
+                }
+            }
+        )
+
+        topBar.addView(
+            txt("$", 20f, yellow, true).apply {
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setOnClickListener {
+                    navegarPara("Pagamentos")
+                }
+            }
+        )
+
+        content.addView(topBar)
+
+        val listaExecutoresContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
         val pesquisa = EditText(this).apply {
             hint = "⌕  Buscar por número ou nome do Agente..."
             setHintTextColor(lightBlue)
@@ -872,7 +1125,6 @@ content.addView(topBar)
             }
         )
 
-        // INDICADORES
         val indicadores = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
@@ -906,14 +1158,92 @@ content.addView(topBar)
 
         content.addView(indicadores)
 
-        // TÍTULO ENVIO MANUAL
+        fun renderizarExecutores(filtro: String = "") {
+            listaExecutoresContainer.removeAllViews()
+            val termo = filtro.trim().lowercase(Locale.ROOT)
+            val filtrados = executores.filter { agente ->
+                termo.isBlank() ||
+                    agente.nome.lowercase(Locale.ROOT).contains(termo) ||
+                    agente.simTag.lowercase(Locale.ROOT).contains(termo)
+            }
+
+            if (filtrados.isEmpty()) {
+                listaExecutoresContainer.addView(emptyStateCard("Nenhum agente encontrado."))
+                return
+            }
+
+            filtrados.forEach { agente ->
+                val cardAgente = cardBox(cardDark, if (agente.online) borderBlue else red).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+
+                val badgeSigla = txt(agente.sigla, 13f, white, true).apply {
+                    gravity = Gravity.CENTER
+                    background = oval(
+                        if (agente.online) greenBg else Color.rgb(60, 18, 22),
+                        if (agente.online) green else red
+                    )
+                }
+                cardAgente.addView(badgeSigla, LinearLayout.LayoutParams(dp(38), dp(38)))
+
+                val infoAgente = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), 0, 0, 0)
+                    addView(txt(agente.nome, 13f, white, true))
+                    addView(
+                        txt(
+                            "${agente.simTag} · ${agente.vendas}/${limiteDiarioSim} hoje",
+                            11f,
+                            lightBlue
+                        )
+                    )
+                }
+                cardAgente.addView(infoAgente, LinearLayout.LayoutParams(0, -2, 1f))
+
+                cardAgente.addView(
+                    smallActionBtn(
+                        if (agente.online) "Online" else "Offline",
+                        if (agente.online) green else yellow
+                    ) {
+                        if (agente.id == 1) {
+                            executorLocalAtivo = !executorLocalAtivo
+                            agente.online = executorLocalAtivo
+                            if (executorLocalAtivo) processarProximaFilaSePossivel()
+                        } else {
+                            agente.online = !agente.online
+                        }
+                        navegarPara("Fila")
+                    },
+                    LinearLayout.LayoutParams(dp(74), dp(32))
+                )
+
+                listaExecutoresContainer.addView(cardAgente)
+            }
+        }
+
+        content.addView(
+            txt("⚡  EXECUTORES", 11f, lightBlue, true).apply {
+                setPadding(0, dp(12), 0, dp(6))
+            }
+        )
+        renderizarExecutores("")
+        content.addView(listaExecutoresContainer)
+
+        pesquisa.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                renderizarExecutores(s?.toString() ?: "")
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
         content.addView(
             txt("▶  ENVIO MANUAL", 11f, lightBlue, true).apply {
                 setPadding(0, dp(12), 0, dp(8))
             }
         )
 
-        // CAMPOS DE ENTRADA
         val numeroCampo = EditText(this).apply {
             hint = "▣  Número do cliente"
             setHintTextColor(lightBlue)
@@ -936,26 +1266,15 @@ content.addView(topBar)
             background = roundRect(Color.BLACK, borderBlue, 18)
         }
 
-        // CARTÃO DE ENVIO
         val envioCard = cardBox(cardDark, borderBlue)
 
+        envioCard.addView(txt("➤   Envio manual", 14f, white, true))
         envioCard.addView(
-            txt("➤   Envio manual", 14f, white, true)
-        )
-
-        envioCard.addView(
-            txt(
-                "Preencha os dados para registar um pedido.",
-                11f,
-                lightBlue
-            ).apply {
+            txt("Preencha os dados para registar um pedido.", 11f, lightBlue).apply {
                 setPadding(0, dp(4), 0, dp(12))
             }
         )
-
-        envioCard.addView(
-            txt("PACOTES RÁPIDOS", 10f, lightBlue, true)
-        )
+        envioCard.addView(txt("PACOTES RÁPIDOS", 10f, lightBlue, true))
 
         val pacotes = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -992,40 +1311,27 @@ content.addView(topBar)
         )
 
         envioCard.addView(
-            View(this).apply {
-                setBackgroundColor(borderBlue)
-            },
-            LinearLayout.LayoutParams(-1, dp(1)).apply {
-                bottomMargin = dp(14)
-            }
+            View(this).apply { setBackgroundColor(borderBlue) },
+            LinearLayout.LayoutParams(-1, dp(1)).apply { bottomMargin = dp(14) }
         )
 
         envioCard.addView(
             numeroCampo,
-            LinearLayout.LayoutParams(-1, dp(46)).apply {
-                bottomMargin = dp(14)
-            }
+            LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(14) }
         )
 
         envioCard.addView(
             megasCampo,
-            LinearLayout.LayoutParams(-1, dp(46)).apply {
-                bottomMargin = dp(6)
-            }
+            LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(6) }
         )
 
         envioCard.addView(
-            txt(
-                "Transfira entre 100MB a 10240MB (10GB).",
-                10f,
-                lightBlue
-            ).apply {
+            txt("Transfira entre 100MB a 10240MB (10GB).", 10f, lightBlue).apply {
                 setPadding(dp(4), dp(4), 0, dp(12))
             }
         )
 
         val despachar = smallActionBtn("➤  Despachar para um Agente", green) {
-
             val numero = numeroCampo.text.toString().trim()
             val megas = megasCampo.text.toString().trim().toIntOrNull()
 
@@ -1036,32 +1342,37 @@ content.addView(topBar)
             } else if (megas == null || megas < 100) {
                 Toast.makeText(this, "O mínimo é 100 MB.", Toast.LENGTH_SHORT).show()
             } else {
+                val numeroLimpo = normalizarNumeroMocambique(numero)
                 val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
                 val novoPedido = PedidoFila(
                     id = System.currentTimeMillis().toString(),
-                    numeroCliente = numero,
+                    numeroCliente = numeroLimpo,
                     megas = megas,
                     hora = hora
                 )
 
+                if (prefsSmsSync.getBoolean("enviar_dados_auto", false)) {
+                    enviarSmsSync("NGSYNC|SEND|${novoPedido.id}|${novoPedido.numeroCliente}|${novoPedido.megas}|$simSelecionado")
+                }
+
                 val usadosAtivo = if (simSelecionado == 1) sim1Usados else sim2Usados
 
-                if (usadosAtivo >= limiteSim) {
+                if (usadosAtivo >= limiteDiarioSim) {
                     filaEspera.add(novoPedido)
                     Toast.makeText(
                         this,
-                        "Limite do SIM $simSelecionado atingido ($limiteSim). Mude de SIM na aba SIMs.",
+                        "Limite do SIM $simSelecionado atingido ($limiteDiarioSim). Mude de SIM na aba SIMs.",
                         Toast.LENGTH_LONG
                     ).show()
                     navegarPara("Fila")
                     return@smallActionBtn
                 }
 
-                if (filaPausada) {
+                if (filaPausada || !executorLocalAtivo) {
                     filaEspera.add(novoPedido)
                     Toast.makeText(
                         this,
-                        "Fila pausada. Pedido guardado na fila de espera.",
+                        "Pedido guardado na fila de espera.",
                         Toast.LENGTH_SHORT
                     ).show()
                     navegarPara("Fila")
@@ -1098,15 +1409,9 @@ content.addView(topBar)
             }
         }
 
-        envioCard.addView(
-            despachar,
-            LinearLayout.LayoutParams(-1, dp(42))
-        )
-
+        envioCard.addView(despachar, LinearLayout.LayoutParams(-1, dp(42)))
         content.addView(envioCard)
 
-
-        // EM CURSO
         content.addView(
             sectionHeaderWithTrash(
                 "⌛  EM CURSO AGORA",
@@ -1115,9 +1420,7 @@ content.addView(topBar)
                 if (pedidoEmCurso != null) {
                     val num = pedidoEmCurso!!.numeroCliente
                     pedidoEmCurso = null
-                    ussdPedidoPrefs.edit()
-                        .putBoolean("ativo", false)
-                        .apply()
+                    ussdPedidoPrefs.edit().putBoolean("ativo", false).apply()
                     Toast.makeText(this, "Ordem em curso ($num) removida.", Toast.LENGTH_SHORT).show()
                     processarProximaFilaSePossivel()
                     navegarPara("Fila")
@@ -1139,18 +1442,14 @@ content.addView(topBar)
 
             val infoCurso = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(
-                    txt("${pedidoEmCurso!!.numeroCliente} · ${pedidoEmCurso!!.megas} MB", 13f, white, true)
-                )
+                addView(txt("${pedidoEmCurso!!.numeroCliente} · ${pedidoEmCurso!!.megas} MB", 13f, white, true))
                 addView(txt("Aguardando confirmação da operadora.", 11f, yellow))
             }
 
             val btnPararCurso = smallActionBtn("⏹ Parar", red) {
                 val num = pedidoEmCurso!!.numeroCliente
                 pedidoEmCurso = null
-                ussdPedidoPrefs.edit()
-                    .putBoolean("ativo", false)
-                    .apply()
+                ussdPedidoPrefs.edit().putBoolean("ativo", false).apply()
                 Toast.makeText(this, "Pedido $num interrompido.", Toast.LENGTH_SHORT).show()
                 navegarPara("Fila")
             }
@@ -1158,16 +1457,12 @@ content.addView(topBar)
             linhaCurso.addView(infoCurso, LinearLayout.LayoutParams(0, -2, 1f))
             linhaCurso.addView(
                 btnPararCurso,
-                LinearLayout.LayoutParams(dp(74), dp(32)).apply {
-                    leftMargin = dp(8)
-                }
+                LinearLayout.LayoutParams(dp(74), dp(32)).apply { leftMargin = dp(8) }
             )
             emCurso.addView(linhaCurso)
         }
 
         content.addView(emCurso)
-
-        // FILA DE ESPERA E HISTÓRICO RECENTE (MODULAR)
         content.addView(buildFilaEsperaSection())
         content.addView(buildHistoricoRecenteSection())
     }
@@ -1234,9 +1529,7 @@ content.addView(topBar)
             addView(infoPedido, LinearLayout.LayoutParams(0, -2, 1f))
             addView(
                 btnInterromperPedido,
-                LinearLayout.LayoutParams(dp(38), dp(32)).apply {
-                    leftMargin = dp(8)
-                }
+                LinearLayout.LayoutParams(dp(38), dp(32)).apply { leftMargin = dp(8) }
             )
         }
     }
@@ -1332,9 +1625,7 @@ content.addView(topBar)
 
         content.addView(
             filtrosRow,
-            LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = dp(16)
-            }
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
         )
 
         val lista = when (filtroConclusao) {
@@ -1345,9 +1636,7 @@ content.addView(topBar)
             else -> emptyList()
         }
 
-        val mostrarFila = filtroConclusao == "Todos" ||
-            filtroConclusao == "Em fila"
-
+        val mostrarFila = filtroConclusao == "Todos" || filtroConclusao == "Em fila"
         val total = lista.size + if (mostrarFila) filaEspera.size else 0
 
         content.addView(
@@ -1367,24 +1656,11 @@ content.addView(topBar)
                     val info = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
                         addView(txt(pedido.numeroCliente, 15f, white, true))
-                        addView(
-                            txt(
-                                "${pedido.megas} MB · ${pedido.hora}",
-                                11f,
-                                lightBlue
-                            )
-                        )
+                        addView(txt("${pedido.megas} MB · ${pedido.hora}", 11f, lightBlue))
                     }
 
                     addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(
-                        pillBadge(
-                            "Em fila",
-                            yellow,
-                            Color.rgb(55, 43, 12),
-                            yellow
-                        )
-                    )
+                    addView(pillBadge("Em fila", yellow, Color.rgb(55, 43, 12), yellow))
                 }
                 content.addView(linha)
             }
@@ -1393,413 +1669,840 @@ content.addView(topBar)
         if (total == 0) {
             content.addView(
                 cardBox(cardDark, borderBlue).apply {
-                    addView(
-                        txt(
-                            "Não existem registos nesta categoria.",
-                            13f,
-                            lightBlue
-                        )
-                    )
+                    addView(txt("Não existem registos nesta categoria.", 13f, lightBlue))
                 }
             )
         }
     }
 
     // ============================================================
-    // 8. TELA DE GESTÃO DOS SIMs
+    // 8. TELA DE GESTÃO DOS SIMs (ESTILO DA IMAGEM, SEM NÚMERO FIXO)
     // ============================================================
 
     private fun telaSims() {
+        val limiteAtual = limiteDiarioSim
+        val simAtivo = simSelecionado.coerceIn(1, 2)
+        val outroSim = if (simAtivo == 1) 2 else 1
 
-        // Cabeçalho
-        content.addView(
-            txt("Gestão de SIMs", 21f, white, true)
+        val usadosAtivo = if (simAtivo == 1) sim1Usados else sim2Usados
+        val outrosUsados = if (outroSim == 1) sim1Usados else sim2Usados
+        val restantesAtivo = (limiteAtual - usadosAtivo).coerceAtLeast(0)
+
+        val numAtivo = obterNumeroSim(simAtivo)
+        val numOutro = obterNumeroSim(outroSim)
+        val saldoAtivo = obterSaldoSim(simAtivo)
+        val saldoOutro = obterSaldoSim(outroSim)
+
+        val progressoAtivo = if (limiteAtual > 0) {
+            (usadosAtivo.toFloat() / limiteAtual.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+
+        // 1. CARTÃO DO SIM ATIVO
+        val ativoCard = cardBox(Color.rgb(10, 28, 22), green)
+
+        ativoCard.addView(
+            txt("Sub ID: $simAtivo", 11f, lightBlue).apply {
+                setPadding(0, 0, 0, dp(6))
+            }
         )
 
-        content.addView(
-            txt("Gerir cartões, transferências e configurações", 12f, lightBlue)
-                .apply {
-                    setPadding(0, 0, 0, dp(14))
-                }
-        )
+        val faixaNumero = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundRect(Color.rgb(42, 12, 16), red, 12)
+        }
 
-        val usadosAtivo =
-            if (simSelecionado == 1) sim1Usados else sim2Usados
-
-        val restantes = (limiteSim - usadosAtivo).coerceAtLeast(0)
-
-        // ========================================================
-        // CARTÃO SIM ATIVO
-        // ========================================================
-
-        val ativoBox = cardBox(
-            Color.rgb(10, 38, 36),
-            green
-        ).apply {
-
+        val colNum = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             addView(
                 txt(
-                    "SIM $simSelecionado · ACTIVO",
-                    18f,
-                    green,
-                    true
-                )
-            )
-
-            addView(
-                txt(
-                    if (simSelecionado == 1)
-                        "VODACOM · Slot 1"
-                    else
-                        "MOVITEL · Slot 2",
-                    13f,
-                    lightBlue
-                )
-            )
-
-            addView(
-                txt(
-                    "Número do cartão",
-                    12f,
-                    lightBlue
-                ).apply {
-                    setPadding(0, dp(12), 0, dp(2))
-                }
-            )
-
-            addView(
-                txt(
-                    "Número não configurado",
+                    if (numAtivo.isNotBlank()) numAtivo else "Definir número do SIM $simAtivo",
                     15f,
                     white,
                     true
                 )
             )
+            addView(
+                pillBadge(
+                    if (simAtivo == 1) "VODACOM" else "MOVITEL",
+                    red,
+                    Color.rgb(75, 18, 24),
+                    red
+                ).apply {
+                    setPadding(dp(6), dp(2), dp(6), dp(2))
+                }
+            )
+        }
 
+        faixaNumero.addView(
+            txt("📞", 16f, red, true).apply { setPadding(0, 0, dp(10), 0) }
+        )
+        faixaNumero.addView(colNum, LinearLayout.LayoutParams(0, -2, 1f))
+        faixaNumero.addView(
+            txt("⌕ Actualizar", 12f, lightBlue, true).apply {
+                setPadding(dp(6), dp(4), dp(4), dp(4))
+                setOnClickListener {
+                    abrirDialogoEditarTexto(
+                        "Número do SIM $simAtivo",
+                        "Ex: 84xxxxxxx ou 25884xxxxxxx",
+                        numAtivo,
+                        InputType.TYPE_CLASS_PHONE
+                    ) { novoNum ->
+                        guardarNumeroSim(simAtivo, novoNum)
+                        navegarPara("SIMs")
+                    }
+                }
+            }
+        )
+        ativoCard.addView(faixaNumero)
+
+        val linhaEstado = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(12), 0, dp(10))
+        }
+
+        val circuloSim = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = oval(Color.rgb(9, 36, 28), green)
+            addView(txt("$usadosAtivo", 22f, white, true))
+            addView(txt("de $limiteAtual", 11f, lightBlue))
+        }
+
+        val colDireita = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+            addView(txt("Transferências hoje", 12f, lightBlue))
             addView(
                 txt(
-                    "Transferências de hoje",
+                    "$restantesAtivo restantes",
+                    16f,
+                    if (restantesAtivo > 0) green else yellow,
+                    true
+                ).apply {
+                    setPadding(0, dp(2), 0, dp(4))
+                }
+            )
+            addView(
+                txt(
+                    if (usadosAtivo < limiteAtual) "✓ A funcionar normalmente" else "⚠ Limite diário atingido",
+                    12f,
+                    if (usadosAtivo < limiteAtual) green else yellow,
+                    true
+                )
+            )
+        }
+
+        linhaEstado.addView(circuloSim, LinearLayout.LayoutParams(dp(84), dp(84)))
+        linhaEstado.addView(colDireita, LinearLayout.LayoutParams(0, -2, 1f))
+        ativoCard.addView(linhaEstado)
+
+        val barraSyncSim = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = roundRect(cardDark, borderBlue, 10)
+        }
+
+        val infoSyncSim = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                txt(
+                    if (saldoAtivo.isNotBlank()) "Saldo: $saldoAtivo" else "nunca sincronizado",
                     12f,
                     lightBlue
-                ).apply {
-                    setPadding(0, dp(12), 0, dp(4))
-                }
-            )
-
-            addView(
-                txt(
-                    "$usadosAtivo / $limiteSim",
-                    25f,
-                    white,
-                    true
                 )
-            )
-
-            addView(
-                txt(
-                    "Restam $restantes transferências",
-                    13f,
-                    green,
-                    true
-                ).apply {
-                    setPadding(0, dp(4), 0, dp(12))
-                }
-            )
-
-            addView(
-                smallActionBtn("Actualizar SIM activo", cyan) {
-                    navegarPara("SIMs")
-                },
-                LinearLayout.LayoutParams(-1, dp(40))
             )
         }
 
-        content.addView(ativoBox)
-
-        // ========================================================
-        // SEGUNDO SIM
-        // ========================================================
-
-        content.addView(
-            txt("OUTRO CARTÃO SIM", 13f, lightBlue, true)
-                .apply {
-                    setPadding(0, dp(16), 0, dp(8))
-                }
+        barraSyncSim.addView(
+            txt("(•)", 13f, green, true).apply { setPadding(0, 0, dp(8), 0) }
         )
-
-        val outroNumero = if (simSelecionado == 1) 2 else 1
-        val outrosUsados = if (outroNumero == 1) sim1Usados else sim2Usados
-        val outroAtivo = simSelecionado == outroNumero
-
-        val outroBox = cardBox(
-            cardDark,
-            borderBlue
-        ).apply {
-
-            addView(
-                txt(
-                    "SIM $outroNumero",
-                    17f,
-                    white,
-                    true
-                )
-            )
-
-            addView(
-                txt(
-                    if (outroNumero == 1)
-                        "VODACOM · Slot 1"
-                    else
-                        "MOVITEL · Slot 2",
-                    13f,
-                    lightBlue
-                )
-            )
-
-            addView(
-                txt(
-                    "Transferências: $outrosUsados / $limiteSim",
-                    14f,
-                    white,
-                    true
-                ).apply {
-                    setPadding(0, dp(8), 0, dp(10))
-                }
-            )
-
-            if (!outroAtivo) {
-                addView(
-                    smallActionBtn("Usar este SIM", green) {
-                        simSelecionado = outroNumero
-                        guardarContadores()
+        barraSyncSim.addView(infoSyncSim, LinearLayout.LayoutParams(0, -2, 1f))
+        barraSyncSim.addView(
+            txt("✎", 15f, lightBlue, true).apply {
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                setOnClickListener {
+                    abrirDialogoEditarTexto(
+                        "Saldo / Nota do SIM $simAtivo",
+                        "Ex: 500 MB ou 25 MT",
+                        saldoAtivo,
+                        InputType.TYPE_CLASS_TEXT
+                    ) { novoSaldo ->
+                        guardarSaldoSim(simAtivo, novoSaldo)
                         navegarPara("SIMs")
-                    },
-                    LinearLayout.LayoutParams(-1, dp(40))
-                )
-            }
-
-            addView(
-                smallActionBtn("Reiniciar contador", yellow) {
-                    if (outroNumero == 1) {
-                        sim1Usados = 0
-                    } else {
-                        sim2Usados = 0
                     }
-
-                    guardarContadores()
-                    navegarPara("SIMs")
-                },
-                LinearLayout.LayoutParams(-1, dp(40)).apply {
-                    topMargin = dp(7)
                 }
-            )
-        }
+            }
+        )
+        barraSyncSim.addView(
+            txt("↻", 16f, green, true).apply {
+                setPadding(dp(6), dp(4), dp(2), dp(4))
+                setOnClickListener {
+                    if (progressoAtivo >= 0f) navegarPara("SIMs")
+                }
+            }
+        )
+        ativoCard.addView(barraSyncSim)
+        content.addView(ativoCard)
 
-        content.addView(outroBox)
-
-        // ========================================================
-        // CONFIGURAÇÕES
-        // ========================================================
-
+        // 2. OUTROS CARTÕES
         content.addView(
-            txt("CONFIGURAÇÕES", 13f, lightBlue, true)
-                .apply {
-                    setPadding(0, dp(16), 0, dp(8))
-                }
+            txt("OUTROS CARTÕES", 12f, lightBlue, true).apply {
+                setPadding(0, dp(8), 0, dp(8))
+            }
         )
 
-        val configBox = cardBox(
-            cardDark,
-            borderBlue
+        val outroCard = cardBox(cardDark, borderBlue)
+        val topoOutro = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topoOutro.addView(
+            txt("SIM $outroSim", 16f, white, true),
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        topoOutro.addView(
+            smallActionBtn("Usar", green) {
+                simSelecionado = outroSim
+                guardarContadores()
+                navegarPara("SIMs")
+            },
+            LinearLayout.LayoutParams(dp(72), dp(32))
+        )
+        outroCard.addView(topoOutro)
+
+        val progOutro = ProgressBar(
+            this,
+            null,
+            android.R.attr.progressBarStyleHorizontal
         ).apply {
+            max = limiteAtual
+            progress = outrosUsados.coerceIn(0, limiteAtual)
+            progressTintList = ColorStateList.valueOf(green)
+            progressBackgroundTintList = ColorStateList.valueOf(borderBlue)
+        }
+        outroCard.addView(
+            progOutro,
+            LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(8) }
+        )
+        outroCard.addView(
+            txt("$outrosUsados/$limiteAtual", 11f, lightBlue).apply {
+                gravity = Gravity.END
+                setPadding(0, dp(2), 0, dp(8))
+            }
+        )
 
-            addView(
-                txt("Limite diário por SIM", 15f, white, true)
-            )
-
-            addView(
-                txt(
-                    "$limiteSim transferências por dia",
-                    13f,
-                    lightBlue
-                ).apply {
-                    setPadding(0, dp(4), 0, dp(12))
-                }
-            )
-
-            addView(
-                txt("Sobra automática de megabytes", 15f, white, true)
-            )
-
-            addView(
-                txt(
-                    "Configuração ainda não activada",
-                    13f,
-                    yellow
-                ).apply {
-                    setPadding(0, dp(4), 0, dp(12))
-                }
-            )
-
-            addView(
-                txt("Reinício dos contadores", 15f, white, true)
-            )
-
-            addView(
-                txt(
-                    "Todos os dias às 00:00",
-                    13f,
-                    lightBlue
-                ).apply {
-                    setPadding(0, dp(4), 0, 0)
-                }
-            )
+        val faixaOutroNum = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundRect(Color.rgb(12, 38, 28), green, 12)
         }
 
-        content.addView(configBox)
+        val operadoraOutro = if (outroSim == 1) "VODACOM" else "MOVITEL"
+        val rotuloOutro = if (numOutro.isNotBlank()) "$numOutro · $operadoraOutro" else operadoraOutro
 
-        // ========================================================
-        // DIAGNÓSTICO USSD
-        // ========================================================
-
-        content.addView(
-            txt("DIAGNÓSTICO USSD", 13f, lightBlue, true)
-                .apply {
-                    setPadding(0, dp(16), 0, dp(8))
-                }
+        faixaOutroNum.addView(
+            txt("📞", 15f, green).apply { setPadding(0, 0, dp(10), 0) }
         )
+        faixaOutroNum.addView(
+            txt(rotuloOutro, 13f, white, true),
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        faixaOutroNum.addView(
+            txt("⌕ Consultar número", 12f, green, true).apply {
+                setOnClickListener {
+                    abrirDialogoEditarTexto(
+                        "Número do SIM $outroSim",
+                        "Ex: 86xxxxxxx ou 25886xxxxxxx",
+                        numOutro,
+                        InputType.TYPE_CLASS_PHONE
+                    ) { novoNum ->
+                        guardarNumeroSim(outroSim, novoNum)
+                        navegarPara("SIMs")
+                    }
+                }
+            }
+        )
+        outroCard.addView(faixaOutroNum)
+
+        val linhaSaldoOutro = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        linhaSaldoOutro.addView(
+            txt(
+                if (saldoOutro.isNotBlank()) "Saldo: $saldoOutro" else "Saldo:",
+                13f,
+                lightBlue
+            ),
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        linhaSaldoOutro.addView(
+            txt("✎", 15f, lightBlue).apply {
+                setPadding(dp(8), dp(2), dp(8), dp(2))
+                setOnClickListener {
+                    abrirDialogoEditarTexto(
+                        "Saldo do SIM $outroSim",
+                        "Ex: 200 MB ou 15 MT",
+                        saldoOutro,
+                        InputType.TYPE_CLASS_TEXT
+                    ) { novoSaldo ->
+                        guardarSaldoSim(outroSim, novoSaldo)
+                        navegarPara("SIMs")
+                    }
+                }
+            }
+        )
+        linhaSaldoOutro.addView(
+            txt("↻", 16f, green).apply {
+                setPadding(dp(6), dp(2), dp(2), dp(2))
+                setOnClickListener { navegarPara("SIMs") }
+            }
+        )
+        outroCard.addView(linhaSaldoOutro)
+        content.addView(outroCard)
+
+        // 3. SOBRA AUTOMÁTICA DE MEGAS (NÚMERO EDITÁVEL)
+        val sobraAtiva = preferencias.getBoolean("sobra_auto_ativa", false)
+        val sobraNumero = preferencias.getString("sobra_auto_numero", "") ?: ""
+
+        val sobraCard = cardBox(cardDark, borderBlue)
+        val topoSobra = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val colSobra = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(txt("Sobra automática de megas", 14f, white, true))
+            addView(
+                txt(
+                    "Opcional envia o saldo que sobrar no dia para um número fixo, em vez de perder",
+                    11f,
+                    lightBlue
+                )
+            )
+        }
+        topoSobra.addView(colSobra, LinearLayout.LayoutParams(0, -2, 1f))
+        topoSobra.addView(Switch(this).apply {
+            isChecked = sobraAtiva
+            setOnCheckedChangeListener { _, marcado ->
+                preferencias.edit().putBoolean("sobra_auto_ativa", marcado).apply()
+            }
+        })
+        sobraCard.addView(topoSobra)
+
+        val campoSobraNum = EditText(this).apply {
+            hint = "Número de destino da sobra (ex: 84xxxxxxx)"
+            setText(sobraNumero)
+            setTextColor(white)
+            setHintTextColor(lightBlue)
+            textSize = 13f
+            inputType = InputType.TYPE_CLASS_PHONE
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = roundRect(bgTop, borderBlue, 10)
+        }
+        sobraCard.addView(
+            campoSobraNum,
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+        )
+        sobraCard.addView(
+            smallActionBtn("Guardar número da sobra", cyan) {
+                preferencias.edit()
+                    .putString("sobra_auto_numero", campoSobraNum.text.toString().trim())
+                    .apply()
+                Toast.makeText(this, "Número da sobra guardado.", Toast.LENGTH_SHORT).show()
+            },
+            LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(8) }
+        )
+        content.addView(sobraCard)
+
+        // 4. LIMITE DIÁRIO POR SIM
+        val limiteCard = cardBox(cardDark, borderBlue)
+        limiteCard.addView(txt("Limite diário por SIM", 14f, white, true))
+        limiteCard.addView(
+            txt(
+                "10 por omissão (o normal em Moçambique) muda só se souberes que o teu é diferente.",
+                11f,
+                lightBlue
+            ).apply {
+                setPadding(0, dp(2), 0, dp(10))
+            }
+        )
+
+        val linhaLimite = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val campoLimite = EditText(this).apply {
+            setText(limiteAtual.toString())
+            setTextColor(white)
+            textSize = 15f
+            gravity = Gravity.CENTER
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundRect(bgTop, borderBlue, 10)
+        }
+
+        linhaLimite.addView(campoLimite, LinearLayout.LayoutParams(dp(64), -2))
+        linhaLimite.addView(
+            txt("transferências/dia", 12f, lightBlue).apply {
+                setPadding(dp(10), 0, dp(10), 0)
+            },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        linhaLimite.addView(
+            smallActionBtn("Guardar", green) {
+                val novoLimite = campoLimite.text.toString().trim().toIntOrNull()
+                if (novoLimite == null || novoLimite !in 1..100) {
+                    Toast.makeText(this, "Introduz um limite entre 1 e 100.", Toast.LENGTH_SHORT).show()
+                } else {
+                    limiteDiarioSim = novoLimite
+                    Toast.makeText(this, "Limite diário atualizado para $novoLimite.", Toast.LENGTH_SHORT).show()
+                    navegarPara("SIMs")
+                }
+            },
+            LinearLayout.LayoutParams(dp(92), dp(38))
+        )
+        limiteCard.addView(linhaLimite)
+        content.addView(limiteCard)
+
+        // 5. DIAGNÓSTICO AVANÇADO
+        val diagCard = cardBox(cardDark, borderBlue)
+        var diagExpandido = false
+
+        val cabDiag = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        cabDiag.addView(
+            txt("⌕  Diagnóstico avançado", 14f, white, true),
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        val setaDiag = txt("⌄", 18f, lightBlue, true)
+        cabDiag.addView(setaDiag)
+        diagCard.addView(cabDiag)
+
+        val corpoDiag = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(10), 0, 0)
+        }
 
         val ultimaLeitura = ussdDebugPrefs.getString(
             "ultima_leitura",
             "Ainda não foi capturado nenhum texto USSD."
         ) ?: "Sem leitura"
+        val ultimaJanela = ussdDebugPrefs.getString("ultima_janela", "Nenhuma janela detectada") ?: "Desconhecida"
+        val ultimoErroUssd = ussdDebugPrefs.getString("ultimo_erro_ussd", "Nenhum erro registado") ?: "Nenhum erro registado"
 
-        val ultimaJanela = ussdDebugPrefs.getString(
-            "ultima_janela",
-            "Nenhuma janela detectada"
-        ) ?: "Desconhecida"
-
-        val ultimoErroUssd = ussdDebugPrefs.getString(
-            "ultimo_erro_ussd",
-            "Nenhum erro registado"
-        ) ?: "Nenhum erro registado"
-
-        val ussdAtivoDiag = acessibilidadeAtiva()
-
-        val diagnosticoBox = cardBox(
-            cardDark,
-            borderBlue
-        ).apply {
-
-            addView(
-                txt("Estado do serviço", 14f, white, true)
+        corpoDiag.addView(
+            txt(
+                if (acessibilidadeAtiva()) "● Acessibilidade ativada" else "● Acessibilidade desligada",
+                12f,
+                if (acessibilidadeAtiva()) green else yellow,
+                true
             )
+        )
+        corpoDiag.addView(txt("Janela: $ultimaJanela", 11f, cyan).apply { setPadding(0, dp(4), 0, dp(2)) })
+        corpoDiag.addView(txt("Detalhe: $ultimoErroUssd", 11f, yellow).apply { setPadding(0, 0, 0, dp(4)) })
+        corpoDiag.addView(txt(ultimaLeitura, 11f, lightBlue))
 
-            addView(
-                txt(
-                    if (ussdAtivoDiag) "Acessibilidade activada" else "Acessibilidade desligada",
-                    12f,
-                    if (ussdAtivoDiag) green else yellow
-                ).apply {
-                    setPadding(0, dp(5), 0, dp(10))
-                }
-            )
-
-            addView(
-                txt("Aplicação detectada", 13f, white, true)
-            )
-
-            addView(
-                txt(
-                    ultimaJanela,
-                    11f,
-                    cyan
-                ).apply {
-                    setPadding(0, dp(4), 0, dp(10))
-                }
-            )
-
-            addView(
-                txt("Último detalhe / erro USSD", 13f, white, true)
-            )
-
-            addView(
-                txt(
-                    ultimoErroUssd,
-                    11f,
-                    yellow
-                ).apply {
-                    setPadding(0, dp(4), 0, dp(10))
-                }
-            )
-
-            addView(
-                txt("Último texto capturado", 13f, white, true)
-            )
-
-            addView(
-                txt(
-                    ultimaLeitura,
-                    12f,
-                    lightBlue
-                ).apply {
-                    setPadding(0, dp(6), 0, dp(12))
-                }
-            )
-
-            addView(
-                smallActionBtn("↻ Actualizar leitura", cyan) {
-                    navegarPara("SIMs")
-                },
-                LinearLayout.LayoutParams(-1, dp(40))
-            )
+        diagCard.addView(corpoDiag)
+        cabDiag.setOnClickListener {
+            diagExpandido = !diagExpandido
+            corpoDiag.visibility = if (diagExpandido) View.VISIBLE else View.GONE
+            setaDiag.text = if (diagExpandido) "⌃" else "⌄"
         }
+        content.addView(diagCard)
+    }
 
-        content.addView(diagnosticoBox)
+    // ============================================================
+    // 9. CONFIGURAÇÕES
+    // ============================================================
 
-        // Aviso final
+    private fun telaConfig() {
+        content.addView(txt("Configurações", 20f, white, true))
+
         content.addView(
             txt(
-                if (usadosAtivo >= limiteSim) {
-                    "Limite atingido. Seleccione o outro SIM para continuar."
-                } else {
-                    "SIM seleccionado: $simSelecionado · Restam $restantes transferências."
-                },
+                "Personaliza e controla o funcionamento do aplicativo.",
                 12f,
-                if (usadosAtivo >= limiteSim) yellow else lightBlue
-            ).apply {
-                setPadding(0, dp(12), 0, dp(16))
+                lightBlue
+            ).apply { setPadding(0, 0, 0, dp(12)) }
+        )
+
+        fun adicionarSecao(
+            nome: String,
+            estadoTexto: String,
+            conteudo: LinearLayout,
+            corEstado: Int = yellow
+        ) {
+            val cartao = cardBox(cardDark, borderBlue)
+            var expandida = true
+
+            val titulo = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            titulo.addView(txt("☷", 23f, green, true))
+
+            val tituloTexto = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), 0, 0, 0)
+            }
+
+            tituloTexto.addView(txt(nome, 16f, white, true))
+            tituloTexto.addView(txt(estadoTexto, 13f, corEstado))
+
+            titulo.addView(tituloTexto, LinearLayout.LayoutParams(0, -2, 1f))
+
+            val seta = txt("⌃", 22f, lightBlue, true)
+            titulo.addView(seta)
+
+            cartao.addView(titulo)
+
+            val area = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(15), 0, 0)
+            }
+
+            area.addView(conteudo)
+            cartao.addView(area)
+
+            titulo.setOnClickListener {
+                expandida = !expandida
+                area.visibility = if (expandida) View.VISIBLE else View.GONE
+                seta.text = if (expandida) "⌃" else "⌄"
+            }
+
+            val parametros = LinearLayout.LayoutParams(-1, -2)
+            parametros.bottomMargin = dp(10)
+            content.addView(cartao, parametros)
+        }
+
+        val conteudoUssd = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(txt("Serviço de Acessibilidade USSD", 15f, white, true))
+            addView(
+                txt(
+                    "Toque aqui para abrir as definições de acessibilidade do aparelho.",
+                    12f,
+                    lightBlue
+                )
+            )
+            setOnClickListener { abrirDefinicoesAcessibilidade() }
+        }
+        adicionarSecao("Motor USSD e Acessibilidade", "● Ajustes do executor", conteudoUssd)
+
+        val conteudoConfirmacao = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(txt("Confirmação de transferências", 15f, white, true))
+            addView(
+                txt(
+                    "O aplicativo não deve marcar megas como entregues sem confirmação real da Vodacom.",
+                    12f,
+                    lightBlue
+                )
+            )
+        }
+        adicionarSecao("Confirmação de transferências", "● Verificação de sucesso", conteudoConfirmacao)
+
+        val conteudoMeta = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(txt("Meta diária atual", 15f, white, true))
+            addView(txt("$metaGb GB", 17f, cyan, true))
+        }
+        adicionarSecao("Meta diária", "● Meta atual: $metaGb GB", conteudoMeta)
+
+        var numeroSync = prefsSmsSync.getString("numero_outro_telemovel", "") ?: ""
+        var enviarAuto = prefsSmsSync.getBoolean("enviar_dados_auto", false)
+        var receberAuto = prefsSmsSync.getBoolean("receber_dados_auto", true)
+        var erroSync = prefsSmsSync.getBoolean("erro_sync", false)
+
+        val totalEnviados = prefsSmsSync.getInt("sms_total_enviados", 0)
+        val totalRecebidos = prefsSmsSync.getInt("sms_total_recebidos", 0)
+        val ultimaSync = prefsSmsSync.getLong("ultima_sync", 0L)
+
+        fun obterEstadoSyncTexto(): String {
+            return when {
+                erroSync -> "● Estado da sincronização: Erro"
+                normalizarNumeroMocambique(numeroSync).length < 9 -> "● Estado da sincronização: Aguardando configuração"
+                enviarAuto || receberAuto -> "● Estado da sincronização: Ativa"
+                else -> "● Estado da sincronização: Aguardando configuração"
+            }
+        }
+
+        fun obterCorEstadoSync(): Int {
+            return when {
+                erroSync -> red
+                normalizarNumeroMocambique(numeroSync).length < 9 -> yellow
+                enviarAuto || receberAuto -> green
+                else -> yellow
+            }
+        }
+
+        fun formatarUltimaSync(): String {
+            return if (ultimaSync > 0L) {
+                SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale.getDefault()).format(Date(ultimaSync))
+            } else {
+                "Ainda não realizada"
+            }
+        }
+
+        val conteudoSms = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        val modoLabel = txt(
+            "Estado: ${if (enviarAuto || receberAuto) "Automática" else "Desativada"}",
+            13f,
+            if (enviarAuto || receberAuto) cyan else lightBlue,
+            true
+        ).apply { setPadding(0, 0, 0, dp(10)) }
+        conteudoSms.addView(modoLabel)
+
+        conteudoSms.addView(
+            txt("Número do outro telemóvel", 13f, lightBlue, true).apply {
+                setPadding(0, 0, 0, dp(6))
             }
         )
-    }
-  
-// ============================================================
-// 9. CONFIGURAÇÕES
-// ============================================================
 
-private fun telaConfig() {
-
-    content.addView(
-        txt("Configurações", 20f, white, true)
-    )
-
-    content.addView(
-        txt(
-            "Personaliza e controla o funcionamento do aplicativo.",
-            12f,
-            lightBlue
-        ).apply {
-            setPadding(0, 0, 0, dp(12))
+        val linhaNumero = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-    )
 
-    // CRIAR SECÇÕES EXPANSÍVEIS
-    fun adicionarSecao(
-        nome: String,
-        estadoTexto: String,
-        conteudo: LinearLayout,
-        corEstado: Int = yellow
-    ) {
+        val campoNumero = EditText(this).apply {
+            setText(numeroSync)
+            hint = "+258 84 xxxxxxx"
+            inputType = InputType.TYPE_CLASS_PHONE
+            setTextColor(white)
+            setHintTextColor(lightBlue)
+            textSize = 14f
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundRect(cardDark, borderBlue, 8)
+        }
+        linhaNumero.addView(campoNumero, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val estadoSyncLabel = txt(
+            obterEstadoSyncTexto(),
+            12f,
+            obterCorEstadoSync(),
+            true
+        ).apply { setPadding(0, dp(12), 0, dp(8)) }
+
+        fun atualizarEstadoVisualSync() {
+            val ativa = enviarAuto || receberAuto
+            modoLabel.text = "Estado: ${if (ativa) "Automática" else "Desativada"}"
+            modoLabel.setTextColor(if (ativa) cyan else lightBlue)
+            estadoSyncLabel.text = obterEstadoSyncTexto()
+            estadoSyncLabel.setTextColor(obterCorEstadoSync())
+        }
+
+        val btnGuardarNumero = Button(this).apply {
+            text = "Guardar"
+            textSize = 13f
+            setTextColor(cardDark)
+            setBackgroundColor(cyan)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+
+            setOnClickListener {
+                val digitado = campoNumero.text.toString().trim()
+                val digitos = normalizarNumeroMocambique(digitado)
+
+                if (digitos.length < 9) {
+                    erroSync = true
+                    prefsSmsSync.edit().putBoolean("erro_sync", true).apply()
+                    atualizarEstadoVisualSync()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Número inválido. Verifica o número.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setOnClickListener
+                }
+
+                numeroSync = digitos
+                erroSync = false
+
+                prefsSmsSync.edit()
+                    .putString("numero_outro_telemovel", numeroSync)
+                    .putBoolean("erro_sync", false)
+                    .apply()
+
+                atualizarEstadoVisualSync()
+                Toast.makeText(this@MainActivity, "Número guardado com sucesso.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        linhaNumero.addView(
+            btnGuardarNumero,
+            LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) }
+        )
+        conteudoSms.addView(linhaNumero)
+
+        val switchEnviar = Switch(this).apply {
+            text = "Enviar dados automaticamente"
+            isChecked = enviarAuto
+            setTextColor(white)
+            textSize = 14f
+            setPadding(0, dp(12), 0, dp(8))
+            setOnCheckedChangeListener { _, marcado ->
+                enviarAuto = marcado
+                prefsSmsSync.edit().putBoolean("enviar_dados_auto", marcado).apply()
+                atualizarEstadoVisualSync()
+            }
+        }
+        conteudoSms.addView(switchEnviar)
+
+        val switchReceber = Switch(this).apply {
+            text = "Receber dados automaticamente"
+            isChecked = receberAuto
+            setTextColor(white)
+            textSize = 14f
+            setPadding(0, dp(4), 0, dp(12))
+            setOnCheckedChangeListener { _, marcado ->
+                receberAuto = marcado
+                prefsSmsSync.edit().putBoolean("receber_dados_auto", marcado).apply()
+                atualizarEstadoVisualSync()
+            }
+        }
+        conteudoSms.addView(switchReceber)
+
+        val caixaDados = cardBox(cardDark, borderBlue).apply {
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        caixaDados.addView(
+            txt("DADOS ENVIADOS / SINCRONIZAÇÃO", 13f, cyan, true).apply {
+                setPadding(0, 0, 0, dp(10))
+            }
+        )
+        caixaDados.addView(txt("SMS enviados: $totalEnviados", 13f, lightBlue))
+        caixaDados.addView(
+            txt("SMS recebidos: $totalRecebidos", 13f, lightBlue).apply {
+                setPadding(0, dp(6), 0, dp(6))
+            }
+        )
+        caixaDados.addView(txt("Última sincronização:", 12f, lightBlue, true))
+        caixaDados.addView(txt(formatarUltimaSync(), 13f, white))
+
+        conteudoSms.addView(caixaDados)
+        conteudoSms.addView(estadoSyncLabel)
+
+        val btnSincronizar = TextView(this).apply {
+            text = "⟳  SINCRONIZAR AGORA"
+            textSize = 15f
+            setTextColor(Color.BLACK)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(16))
+            background = roundRect(green, green, 14)
+
+            setOnClickListener {
+                val destinoLimpo = normalizarNumeroMocambique(campoNumero.text.toString().trim())
+                when {
+                    destinoLimpo.length < 9 -> {
+                        erroSync = true
+                        prefsSmsSync.edit().putBoolean("erro_sync", true).apply()
+                        atualizarEstadoVisualSync()
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Guarda primeiro um número válido do outro telemóvel.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+
+                    !enviarAuto && !receberAuto -> {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Ativa o envio ou a receção automática.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+
+                    else -> {
+                        numeroSync = destinoLimpo
+                        prefsSmsSync.edit().putString("numero_outro_telemovel", numeroSync).apply()
+
+                        val idSync = System.currentTimeMillis().toString()
+                        val enviado = enviarSmsSync(
+                            "NGSYNC|SEND|$idSync|841234567|100|$simSelecionado",
+                            numeroSync
+                        )
+                        erroSync = !enviado
+                        atualizarEstadoVisualSync()
+
+                        if (enviado) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Ping de sincronização enviado para $numeroSync.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            navegarPara("Config")
+                        }
+                    }
+                }
+            }
+        }
+
+        val margemBotao = LinearLayout.LayoutParams(-1, -2)
+        margemBotao.topMargin = dp(12)
+        conteudoSms.addView(btnSincronizar, margemBotao)
+
+        adicionarSecao(
+            "SINCRONIZAÇÃO POR SMS",
+            if (enviarAuto || receberAuto) "● Automática" else "● Desativada",
+            conteudoSms,
+            if (enviarAuto || receberAuto) cyan else lightBlue
+        )
+    }
+
+    // ============================================================
+    // TABELA DE PREÇOS
+    // ============================================================
+
+    private fun telaTabela() {
+        val prefs = preferencias
+        val pacotes = mutableListOf<Pair<Int, Int>>()
+        val dadosGuardados = prefs.getString("tabela_pacotes", "") ?: ""
+
+        if (dadosGuardados.isNotBlank()) {
+            dadosGuardados.split(";").forEach { item ->
+                val partes = item.split(":")
+                if (partes.size == 2) {
+                    val preco = partes[0].toIntOrNull()
+                    val mb = partes[1].toIntOrNull()
+                    if (preco != null && mb != null) {
+                        pacotes.add(preco to mb)
+                    }
+                }
+            }
+        }
+
+        fun guardarPacotes() {
+            val dados = pacotes.joinToString(";") { "${it.first}:${it.second}" }
+            prefs.edit().putString("tabela_pacotes", dados).apply()
+        }
+
+        fun campo(hintTexto: String, valor: String = ""): EditText {
+            return EditText(this).apply {
+                hint = hintTexto
+                setText(valor)
+                setTextColor(white)
+                setHintTextColor(lightBlue)
+                textSize = 15f
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(bgTop, borderBlue, 12)
+                inputType = InputType.TYPE_CLASS_NUMBER
+            }
+        }
+
+        content.addView(txt("Tabela de preços", 20f, white, true))
+        content.addView(txt("Pacotes e custos de venda", 12f, lightBlue))
 
         val cartao = cardBox(cardDark, borderBlue)
         var expandida = true
@@ -1815,27 +2518,204 @@ private fun telaConfig() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, 0, 0)
         }
+        tituloTexto.addView(txt("Tabela de preços", 17f, white, true))
 
-        tituloTexto.addView(txt(nome, 16f, white, true))
-        tituloTexto.addView(txt(estadoTexto, 13f, corEstado))
-
-        titulo.addView(
-            tituloTexto,
-            LinearLayout.LayoutParams(0, -2, 1f)
+        val estado = txt(
+            if (pacotes.isEmpty()) "● Sem pacotes" else "● ${pacotes.size} pacotes",
+            13f,
+            yellow
         )
+        tituloTexto.addView(estado)
+        titulo.addView(tituloTexto, LinearLayout.LayoutParams(0, -2, 1f))
 
         val seta = txt("⌃", 22f, lightBlue, true)
         titulo.addView(seta)
-
         cartao.addView(titulo)
 
         val area = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(15), 0, 0)
         }
-
-        area.addView(conteudo)
         cartao.addView(area)
+        var abrirEditor: ((Int?) -> Unit)? = null
+
+        fun atualizarLista() {
+            area.removeAllViews()
+            estado.text = if (pacotes.isEmpty()) "● Sem pacotes" else "● ${pacotes.size} pacotes"
+
+            if (pacotes.isEmpty()) {
+                area.addView(
+                    txt("Nenhum pacote. Importa uma tabela ou adiciona um pacote.", 13f, lightBlue)
+                )
+            }
+
+            pacotes.forEachIndexed { indice, pacote ->
+                val linha = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    background = roundRect(cardNavy, borderBlue, 10)
+                }
+
+                val informacao = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(txt("${pacote.first} MT", 16f, white, true))
+                    addView(txt("${pacote.second} MB", 13f, green))
+                }
+                linha.addView(informacao, LinearLayout.LayoutParams(0, -2, 1f))
+
+                linha.addView(
+                    smallActionBtn("Editar", cyan) { abrirEditor?.invoke(indice) }
+                )
+                linha.addView(
+                    smallActionBtn(" X ", red) {
+                        pacotes.removeAt(indice)
+                        guardarPacotes()
+                        atualizarLista()
+                    }
+                )
+
+                val params = LinearLayout.LayoutParams(-1, -2)
+                params.bottomMargin = dp(7)
+                area.addView(linha, params)
+            }
+
+            val importar = TextView(this).apply {
+                text = "Importar tabela"
+                textSize = 16f
+                setTextColor(Color.BLACK)
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(17), 0, dp(17))
+                background = roundRect(green, green, 18)
+                setOnClickListener {
+                    val entrada = EditText(this@MainActivity).apply {
+                        hint = "Exemplo:\n10=450\n15=650\n20=900"
+                        setTextColor(white)
+                        setHintTextColor(lightBlue)
+                        minLines = 5
+                        gravity = Gravity.TOP
+                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    }
+
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Importar pacotes")
+                        .setMessage("Um pacote por linha: preço=MB")
+                        .setView(entrada)
+                        .setNegativeButton("Cancelar", null)
+                        .setPositiveButton("Importar") { _, _ ->
+                            var quantidade = 0
+                            entrada.text.toString().lines().forEach { texto ->
+                                val partes = texto.trim().split("=")
+                                if (partes.size == 2) {
+                                    val preco = partes[0].trim().toIntOrNull()
+                                    val mb = partes[1].trim().toIntOrNull()
+                                    if (preco != null && mb != null && preco > 0 && mb > 0) {
+                                        pacotes.removeAll { it.first == preco }
+                                        pacotes.add(preco to mb)
+                                        quantidade++
+                                    }
+                                }
+                            }
+                            guardarPacotes()
+                            atualizarLista()
+                            Toast.makeText(this@MainActivity, "$quantidade pacotes importados", Toast.LENGTH_SHORT).show()
+                        }
+                        .show()
+                }
+            }
+            area.addView(importar)
+
+            val adicionar = TextView(this).apply {
+                text = "+  Adicionar pacote manualmente"
+                textSize = 15f
+                setTextColor(green)
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(17), 0, dp(17))
+                background = roundRect(bgTop, green, 18)
+                setOnClickListener { abrirEditor?.invoke(null) }
+            }
+            area.addView(adicionar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+            area.addView(
+                txt("Custo por pacote (um por linha: preço=custo, ex.: 10=7)", 12f, lightBlue).apply {
+                    setPadding(0, dp(15), 0, dp(6))
+                }
+            )
+
+            val custos = EditText(this).apply {
+                hint = "Ex: 10=7\n177=140"
+                setTextColor(white)
+                setHintTextColor(lightBlue)
+                setText(prefs.getString("tabela_custos", "") ?: "")
+                minLines = 4
+                gravity = Gravity.TOP
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = roundRect(bgTop, borderBlue, 12)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        prefs.edit().putString("tabela_custos", s.toString()).apply()
+                    }
+                    override fun afterTextChanged(s: Editable?) {}
+                })
+            }
+            area.addView(custos)
+
+            area.addView(
+                txt("Custo por GB para os pacotes que não estão acima (MT)", 12f, lightBlue).apply {
+                    setPadding(0, dp(15), 0, dp(6))
+                }
+            )
+
+            val custoGb = campo("Ex: 12", prefs.getString("tabela_custo_gb", "") ?: "")
+            custoGb.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    prefs.edit().putString("tabela_custo_gb", s.toString()).apply()
+                }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+            area.addView(custoGb)
+        }
+
+        abrirEditor = { indice ->
+            val precoCampo = campo("Preço em MT")
+            val mbCampo = campo("Quantidade em MB")
+            if (indice != null) {
+                precoCampo.setText(pacotes[indice].first.toString())
+                mbCampo.setText(pacotes[indice].second.toString())
+            }
+            val formulario = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(8), dp(20), dp(8))
+                addView(precoCampo)
+                addView(mbCampo)
+            }
+            android.app.AlertDialog.Builder(this)
+                .setTitle(if (indice == null) "Adicionar pacote" else "Editar pacote")
+                .setView(formulario)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar") { _, _ ->
+                    val preco = precoCampo.text.toString().toIntOrNull()
+                    val mb = mbCampo.text.toString().toIntOrNull()
+                    if (preco != null && mb != null && preco > 0 && mb > 0) {
+                        if (indice == null) pacotes.add(preco to mb) else pacotes[indice] = preco to mb
+                        guardarPacotes()
+                        atualizarLista()
+                    } else {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Introduz um preço e uma quantidade de MB válidos.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+                .show()
+        }
 
         titulo.setOnClickListener {
             expandida = !expandida
@@ -1843,790 +2723,12 @@ private fun telaConfig() {
             seta.text = if (expandida) "⌃" else "⌄"
         }
 
-        val parametros = LinearLayout.LayoutParams(-1, -2)
-        parametros.bottomMargin = dp(10)
-        content.addView(cartao, parametros)
+        atualizarLista()
+        content.addView(cartao)
     }
-
-    // ========================================================
-    // 1. MOTOR USSD E ACESSIBILIDADE
-    // ========================================================
-
-    val conteudoUssd = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-    }
-
-    conteudoUssd.addView(
-        txt("Serviço de Acessibilidade USSD", 15f, white, true)
-    )
-
-    conteudoUssd.addView(
-        txt(
-            "Toque aqui para abrir as definições de acessibilidade do aparelho.",
-            12f,
-            lightBlue
-        )
-    )
-
-    conteudoUssd.setOnClickListener {
-        abrirDefinicoesAcessibilidade()
-    }
-
-    adicionarSecao(
-        "Motor USSD e Acessibilidade",
-        "● Ajustes do executor",
-        conteudoUssd
-    )
-
-    // ========================================================
-    // 2. CONFIRMAÇÃO DE TRANSFERÊNCIAS
-    // ========================================================
-
-    val conteudoConfirmacao = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-    }
-
-    conteudoConfirmacao.addView(
-        txt("Confirmação de transferências", 15f, white, true)
-    )
-
-    conteudoConfirmacao.addView(
-        txt(
-            "O aplicativo não deve marcar megas como entregues sem confirmação real da Vodacom.",
-            12f,
-            lightBlue
-        )
-    )
-
-    adicionarSecao(
-        "Confirmação de transferências",
-        "● Verificação de sucesso",
-        conteudoConfirmacao
-    )
-
-    // ========================================================
-    // 3. META DIÁRIA
-    // ========================================================
-
-    val conteudoMeta = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-    }
-
-    conteudoMeta.addView(
-        txt("Meta diária atual", 15f, white, true)
-    )
-
-    conteudoMeta.addView(
-        txt("$metaGb GB", 17f, cyan, true)
-    )
-
-    adicionarSecao(
-        "Meta diária",
-        "● Meta atual: $metaGb GB",
-        conteudoMeta
-    )
-
-    // ========================================================
-    // 4. SINCRONIZAÇÃO POR SMS
-    // ========================================================
-
-    val prefsSms = getSharedPreferences(
-        "nguiraze_sms_sync",
-        MODE_PRIVATE
-    )
-
-    var numeroSync = prefsSms.getString(
-        "numero_outro_telemovel", ""
-    ) ?: ""
-
-    var enviarAuto = prefsSms.getBoolean(
-        "enviar_dados_auto", true
-    )
-
-    var receberAuto = prefsSms.getBoolean(
-        "receber_dados_auto", true
-    )
-
-    var erroSync = prefsSms.getBoolean("erro_sync", false)
-
-    val totalEnviados = prefsSms.getInt("sms_total_enviados", 0)
-    val totalRecebidos = prefsSms.getInt("sms_total_recebidos", 0)
-    val ultimaSync = prefsSms.getLong("ultima_sync", 0L)
-
-    fun obterEstadoSyncTexto(): String {
-        return when {
-            erroSync -> "● Estado: erro"
-            numeroSync.isBlank() -> "● Aguardando configuração"
-            else -> "● Configuração guardada"
-        }
-    }
-
-    fun obterCorEstadoSync(): Int {
-        return when {
-            erroSync -> red
-            numeroSync.isBlank() -> yellow
-            else -> green
-        }
-    }
-
-    fun formatarUltimaSync(): String {
-        return if (ultimaSync > 0L) {
-            java.text.SimpleDateFormat(
-                "dd/MM/yyyy • HH:mm",
-                java.util.Locale.getDefault()
-            ).format(java.util.Date(ultimaSync))
-        } else {
-            "Ainda não realizada"
-        }
-    }
-
-    val conteudoSms = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-    }
-
-    val modoLabel = txt(
-        "Estado: ${if (enviarAuto || receberAuto) "Automática" else "Desativada"}",
-        13f,
-        if (enviarAuto || receberAuto) cyan else lightBlue,
-        true
-    ).apply {
-        setPadding(0, 0, 0, dp(10))
-    }
-
-    conteudoSms.addView(modoLabel)
-
-    conteudoSms.addView(
-        txt("Número do outro telemóvel", 13f, lightBlue, true).apply {
-            setPadding(0, 0, 0, dp(6))
-        }
-    )
-
-    val linhaNumero = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-    }
-
-    val campoNumero = android.widget.EditText(this).apply {
-        setText(numeroSync)
-        hint = "+258 84 xxxxxxx"
-        inputType = android.text.InputType.TYPE_CLASS_PHONE
-        setTextColor(white)
-        setHintTextColor(lightBlue)
-        textSize = 14f
-        setPadding(dp(12), dp(10), dp(12), dp(10))
-
-        background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(cardDark)
-            cornerRadius = dp(8).toFloat()
-            setStroke(dp(1), borderBlue)
-        }
-    }
-
-    linhaNumero.addView(
-        campoNumero,
-        LinearLayout.LayoutParams(0, -2, 1f)
-    )
-
-    val estadoSyncLabel = txt(
-        obterEstadoSyncTexto(),
-        12f,
-        obterCorEstadoSync(),
-        true
-    ).apply {
-        setPadding(0, dp(12), 0, dp(8))
-    }
-
-    val btnGuardarNumero = android.widget.Button(this).apply {
-        text = "Guardar"
-        textSize = 13f
-        setTextColor(cardDark)
-        setBackgroundColor(cyan)
-        setPadding(dp(14), dp(8), dp(14), dp(8))
-
-        setOnClickListener {
-            val digitado = campoNumero.text.toString().trim()
-            val digitos = digitado.filter { it.isDigit() }
-
-            if (digitado.isNotEmpty() && digitos.length < 9) {
-                erroSync = true
-
-                prefsSms.edit()
-                    .putBoolean("erro_sync", true)
-                    .apply()
-
-                estadoSyncLabel.text = obterEstadoSyncTexto()
-                estadoSyncLabel.setTextColor(obterCorEstadoSync())
-
-                Toast.makeText(
-                    this@MainActivity,
-                    "Número inválido. Verifica o número.",
-                    Toast.LENGTH_LONG
-                ).show()
-
-                return@setOnClickListener
-            }
-
-            numeroSync = digitado
-            erroSync = false
-
-            prefsSms.edit()
-                .putString("numero_outro_telemovel", numeroSync)
-                .putBoolean("erro_sync", false)
-                .apply()
-
-            estadoSyncLabel.text = obterEstadoSyncTexto()
-            estadoSyncLabel.setTextColor(obterCorEstadoSync())
-
-            Toast.makeText(
-                this@MainActivity,
-                "Número guardado com sucesso.",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    linhaNumero.addView(
-        btnGuardarNumero,
-        LinearLayout.LayoutParams(-2, -2).apply {
-            leftMargin = dp(8)
-        }
-    )
-
-    conteudoSms.addView(linhaNumero)
-
-    fun atualizarModoVisual() {
-        val ativa = enviarAuto || receberAuto
-
-        modoLabel.text =
-            "Estado: ${if (ativa) "Automática" else "Desativada"}"
-
-        modoLabel.setTextColor(if (ativa) cyan else lightBlue)
-    }
-
-    val switchEnviar = android.widget.Switch(this).apply {
-        text = "Enviar dados automaticamente"
-        isChecked = enviarAuto
-        setTextColor(white)
-        textSize = 14f
-        setPadding(0, dp(12), 0, dp(8))
-
-        setOnCheckedChangeListener { _, marcado ->
-            enviarAuto = marcado
-
-            prefsSms.edit()
-                .putBoolean("enviar_dados_auto", marcado)
-                .apply()
-
-            atualizarModoVisual()
-        }
-    }
-
-    conteudoSms.addView(switchEnviar)
-
-    val switchReceber = android.widget.Switch(this).apply {
-        text = "Receber dados automaticamente"
-        isChecked = receberAuto
-        setTextColor(white)
-        textSize = 14f
-        setPadding(0, dp(4), 0, dp(12))
-
-        setOnCheckedChangeListener { _, marcado ->
-            receberAuto = marcado
-
-            prefsSms.edit()
-                .putBoolean("receber_dados_auto", marcado)
-                .apply()
-
-            atualizarModoVisual()
-        }
-    }
-
-    conteudoSms.addView(switchReceber)
-
-    // RESUMO DOS DADOS
-
-    val caixaDados = cardBox(cardDark, borderBlue).apply {
-        setPadding(dp(12), dp(12), dp(12), dp(12))
-    }
-
-    caixaDados.addView(
-        txt("RESUMO DA SINCRONIZAÇÃO", 13f, cyan, true).apply {
-            setPadding(0, 0, 0, dp(10))
-        }
-    )
-
-    caixaDados.addView(
-        txt("SMS enviados: $totalEnviados", 13f, lightBlue)
-    )
-
-    caixaDados.addView(
-        txt("SMS recebidos: $totalRecebidos", 13f, lightBlue).apply {
-            setPadding(0, dp(6), 0, dp(6))
-        }
-    )
-
-    caixaDados.addView(
-        txt("Última sincronização:", 12f, lightBlue, true)
-    )
-
-    caixaDados.addView(
-        txt(formatarUltimaSync(), 13f, white)
-    )
-
-    conteudoSms.addView(caixaDados)
-    conteudoSms.addView(estadoSyncLabel)
-
-    // BOTÃO SINCRONIZAR AGORA
-
-    val btnSincronizar = android.widget.TextView(this).apply {
-        text = "⟳  SINCRONIZAR AGORA"
-        textSize = 15f
-        setTextColor(Color.BLACK)
-        setTypeface(null, Typeface.BOLD)
-        gravity = Gravity.CENTER
-        setPadding(0, dp(16), 0, dp(16))
-        background = roundRect(green, green, 14)
-
-        setOnClickListener {
-            when {
-                numeroSync.isBlank() -> {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Guarda primeiro o número do outro telemóvel.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-
-                !enviarAuto && !receberAuto -> {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Ativa o envio ou a receção automática.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-
-                else -> {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Interface pronta. O motor de sincronização SMS ainda precisa de ser ligado.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
-        }
-    }
-
-    val margemBotao = LinearLayout.LayoutParams(-1, -2)
-    margemBotao.topMargin = dp(12)
-    conteudoSms.addView(btnSincronizar, margemBotao)
-
-    adicionarSecao(
-        "SINCRONIZAÇÃO POR SMS",
-        if (enviarAuto || receberAuto) "● Automática" else "● Desativada",
-        conteudoSms,
-        if (enviarAuto || receberAuto) cyan else lightBlue
-    )
-}
-
-
-
 
     // ============================================================
-// TABELA DE PREÇOS
-// ============================================================
-
-private fun telaTabela() {
-
-    val prefs = preferencias
-
-    // Carregar pacotes guardados
-    val pacotes = mutableListOf<Pair<Int, Int>>()
-
-    val dadosGuardados = prefs.getString("tabela_pacotes", "") ?: ""
-
-    if (dadosGuardados.isNotBlank()) {
-        dadosGuardados.split(";").forEach { item ->
-            val partes = item.split(":")
-            if (partes.size == 2) {
-                val preco = partes[0].toIntOrNull()
-                val mb = partes[1].toIntOrNull()
-
-                if (preco != null && mb != null) {
-                    pacotes.add(preco to mb)
-                }
-            }
-        }
-    }
-
-    fun guardarPacotes() {
-        val dados = pacotes.joinToString(";") {
-            "${it.first}:${it.second}"
-        }
-        prefs.edit().putString("tabela_pacotes", dados).apply()
-    }
-
-    fun campo(hintTexto: String, valor: String = ""): EditText {
-        return EditText(this).apply {
-            hint = hintTexto
-            setText(valor)
-            setTextColor(white)
-            setHintTextColor(lightBlue)
-            textSize = 15f
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = roundRect(bgTop, borderBlue, 12)
-            inputType = InputType.TYPE_CLASS_NUMBER
-        }
-    }
-
-    // CABEÇALHO
-    content.addView(
-        txt("Tabela de preços", 20f, white, true)
-    )
-
-    content.addView(
-        txt("Pacotes e custos de venda", 12f, lightBlue)
-    )
-
-    // CARTÃO PRINCIPAL
-    val cartao = cardBox(cardDark, borderBlue)
-
-    var expandida = true
-
-    val titulo = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-    }
-
-    titulo.addView(
-        txt("☷", 23f, green, true)
-    )
-
-    val tituloTexto = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(12), 0, 0, 0)
-    }
-
-    tituloTexto.addView(
-        txt("Tabela de preços", 17f, white, true)
-    )
-
-    val estado = txt(
-        if (pacotes.isEmpty()) "● Sem pacotes"
-        else "● ${pacotes.size} pacotes",
-        13f,
-        yellow
-    )
-
-    tituloTexto.addView(estado)
-
-    titulo.addView(
-        tituloTexto,
-        LinearLayout.LayoutParams(0, -2, 1f)
-    )
-
-    val seta = txt("⌃", 22f, lightBlue, true)
-    titulo.addView(seta)
-
-    cartao.addView(titulo)
-
-    val area = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(0, dp(15), 0, 0)
-    }
-
-    cartao.addView(area)
-    var abrirEditor: ((Int?) -> Unit)? = null
-    fun atualizarLista() {
-        area.removeAllViews()
-
-        estado.text = if (pacotes.isEmpty()) {
-            "● Sem pacotes"
-        } else {
-            "● ${pacotes.size} pacotes"
-        }
-
-        if (pacotes.isEmpty()) {
-            area.addView(
-                txt(
-                    "Nenhum pacote. Importa uma tabela ou adiciona um pacote.",
-                    13f,
-                    lightBlue
-                )
-            )
-        }
-
-        pacotes.forEachIndexed { indice, pacote ->
-
-            val linha = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                background = roundRect(cardNavy, borderBlue, 10)
-            }
-
-            val informacao = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-            }
-
-            informacao.addView(
-                txt("${pacote.first} MT", 16f, white, true)
-            )
-
-            informacao.addView(
-                txt("${pacote.second} MB", 13f, green)
-            )
-
-            linha.addView(
-                informacao,
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
-
-            linha.addView(
-                smallActionBtn("Editar", cyan) {
-                    abrirEditor?.invoke(indice)
-                }
-            )
-
-            linha.addView(
-                smallActionBtn(" X ", red) {
-                    pacotes.removeAt(indice)
-                    guardarPacotes()
-                    atualizarLista()
-                }
-            )
-
-            val params = LinearLayout.LayoutParams(-1, -2)
-            params.bottomMargin = dp(7)
-            area.addView(linha, params)
-        }
-
-        // BOTÃO IMPORTAR
-        val importar = TextView(this).apply {
-            text = "Importar tabela"
-            textSize = 16f
-            setTextColor(Color.BLACK)
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(17), 0, dp(17))
-            background = roundRect(green, green, 18)
-            setOnClickListener {
-                val entrada = EditText(this@MainActivity).apply {
-                    hint = "Exemplo:\n10=450\n15=650\n20=900"
-                    setTextColor(white)
-                    setHintTextColor(lightBlue)
-                    minLines = 5
-                    gravity = Gravity.TOP
-                    inputType = InputType.TYPE_CLASS_TEXT or
-                        InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                }
-
-                android.app.AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Importar pacotes")
-                    .setMessage("Um pacote por linha: preço=MB")
-                    .setView(entrada)
-                    .setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Importar") { _, _ ->
-
-                        var quantidade = 0
-
-                        entrada.text.toString().lines().forEach { texto ->
-                            val partes = texto.trim().split("=")
-
-                            if (partes.size == 2) {
-                                val preco = partes[0].trim().toIntOrNull()
-                                val mb = partes[1].trim().toIntOrNull()
-
-                                if (preco != null && mb != null &&
-                                    preco > 0 && mb > 0
-                                ) {
-                                    pacotes.removeAll { it.first == preco }
-                                    pacotes.add(preco to mb)
-                                    quantidade++
-                                }
-                            }
-                        }
-
-                        guardarPacotes()
-                        atualizarLista()
-
-                        Toast.makeText(
-                            this@MainActivity,
-                            "$quantidade pacotes importados",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    .show()
-            }
-        }
-
-        area.addView(importar)
-
-        // ADICIONAR MANUALMENTE
-        val adicionar = TextView(this).apply {
-            text = "+  Adicionar pacote manualmente"
-            textSize = 15f
-            setTextColor(green)
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(17), 0, dp(17))
-            background = roundRect(bgTop, green, 18)
-
-            setOnClickListener {
-                abrirEditor?.invoke(null)
-            }
-        }
-
-        val margem = LinearLayout.LayoutParams(-1, -2)
-        margem.topMargin = dp(10)
-        area.addView(adicionar, margem)
-
-        // CUSTO POR PACOTE
-        area.addView(
-            txt(
-                "Custo por pacote (um por linha: preço=custo, ex.: 10=7)",
-                12f,
-                lightBlue
-            ).apply {
-                setPadding(0, dp(15), 0, dp(6))
-            }
-        )
-
-        val custos = EditText(this).apply {
-            hint = "Ex: 10=7\n177=140"
-            setTextColor(white)
-            setHintTextColor(lightBlue)
-            setText(prefs.getString("tabela_custos", "") ?: "")
-            minLines = 4
-            gravity = Gravity.TOP
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = roundRect(bgTop, borderBlue, 12)
-            inputType = InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_FLAG_MULTI_LINE
-
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(
-                    s: CharSequence?, start: Int, count: Int, after: Int
-                ) {}
-
-                override fun onTextChanged(
-                    s: CharSequence?, start: Int, before: Int, count: Int
-                ) {
-                    prefs.edit().putString(
-                        "tabela_custos",
-                        s.toString()
-                    ).apply()
-                }
-
-                override fun afterTextChanged(
-                    s: android.text.Editable?
-                ) {}
-            })
-        }
-
-        area.addView(custos)
-
-        // CUSTO POR GB
-        area.addView(
-            txt(
-                "Custo por GB para os pacotes que não estão acima (MT)",
-                12f,
-                lightBlue
-            ).apply {
-                setPadding(0, dp(15), 0, dp(6))
-            }
-        )
-
-        val custoGb = campo(
-            "Ex: 12",
-            prefs.getString("tabela_custo_gb", "") ?: ""
-        )
-
-        custoGb.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(
-                s: CharSequence?, start: Int, count: Int, after: Int
-            ) {}
-
-            override fun onTextChanged(
-                s: CharSequence?, start: Int, before: Int, count: Int
-            ) {
-                prefs.edit().putString(
-                    "tabela_custo_gb",
-                    s.toString()
-                ).apply()
-            }
-
-            override fun afterTextChanged(
-                s: android.text.Editable?
-            ) {}
-        })
-
-        area.addView(custoGb)
-    }
-
-    // EDITAR OU ADICIONAR PACOTE
-    abrirEditor = { indice ->
-
-        val precoCampo = campo("Preço em MT")
-        val mbCampo = campo("Quantidade em MB")
-
-        if (indice != null) {
-            precoCampo.setText(pacotes[indice].first.toString())
-            mbCampo.setText(pacotes[indice].second.toString())
-        }
-
-        val formulario = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(8))
-            addView(precoCampo)
-            addView(mbCampo)
-        }
-
-        android.app.AlertDialog.Builder(this)
-            .setTitle(
-                if (indice == null) "Adicionar pacote"
-                else "Editar pacote"
-            )
-            .setView(formulario)
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Guardar") { _, _ ->
-
-                val preco = precoCampo.text.toString().toIntOrNull()
-                val mb = mbCampo.text.toString().toIntOrNull()
-
-                if (preco != null && mb != null && preco > 0 && mb > 0) {
-
-                    if (indice == null) {
-                        pacotes.add(preco to mb)
-                    } else {
-                        pacotes[indice] = preco to mb
-                    }
-
-                    guardarPacotes()
-                    atualizarLista()
-
-                } else {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Introduz um preço e uma quantidade de MB válidos.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
-            .show()
-    }
-
-    titulo.setOnClickListener {
-        expandida = !expandida
-        area.visibility = if (expandida) View.VISIBLE else View.GONE
-        seta.text = if (expandida) "⌃" else "⌄"
-    }
-
-    atualizarLista()
-    content.addView(cartao)
-}
-
-    // ============================================================
-    // TELA DE PAGAMENTOS (RESUMO & HISTÓRICO / CONFIGURAÇÕES)
+    // TELA DE PAGAMENTOS
     // ============================================================
 
     private fun telaPagamentos() {
@@ -2634,20 +2736,20 @@ private fun telaTabela() {
         var abaPagamentos = "Resumo & Histórico"
 
         fun decodificarPag(texto: String): String = try {
-            String(android.util.Base64.decode(texto, android.util.Base64.DEFAULT), Charsets.UTF_8)
+            String(Base64.decode(texto, Base64.DEFAULT), Charsets.UTF_8)
         } catch (_: Exception) { "" }
 
         fun codificarPag(texto: String): String =
-            android.util.Base64.encodeToString(texto.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+            Base64.encodeToString(texto.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
 
         fun eMpesaPag(nome: String): Boolean =
-            nome.lowercase().let { it.contains("mpesa") || it.contains("m-pesa") }
+            nome.lowercase(Locale.ROOT).let { it.contains("mpesa") || it.contains("m-pesa") }
 
         fun eEmolaPag(nome: String): Boolean =
-            nome.lowercase().let { it.contains("e-mola") || it.contains("emola") }
+            nome.lowercase(Locale.ROOT).let { it.contains("e-mola") || it.contains("emola") }
 
         fun estadoConfirmadoPag(estado: String): Boolean =
-            estado.uppercase() in listOf("CONFIRMADO", "CONFIRMADA", "RECEBIDO", "VERIFICADO", "PAGO")
+            estado.uppercase(Locale.ROOT) in listOf("CONFIRMADO", "CONFIRMADA", "RECEBIDO", "VERIFICADO", "PAGO")
 
         fun extrairNumeroPag(operadora: String, sms: String): String {
             if (sms.isBlank()) return ""
@@ -2693,14 +2795,13 @@ private fun telaTabela() {
                 if (p.size == 2) {
                     val preco = p[0].toDoubleOrNull()
                     val megas = p[1].toIntOrNull()
-                    if (preco != null && megas != null && kotlin.math.abs(preco - montante) < 0.01) {
+                    if (preco != null && megas != null && abs(preco - montante) < 0.01) {
                         return megas
                     }
                 }
             }
             return 0
         }
-
 
         fun abrirModalNovoComprovativo(onSalvo: () -> Unit) {
             val opCampo = EditText(this).apply {
@@ -2784,7 +2885,6 @@ private fun telaTabela() {
                 .show()
         }
 
-        // CABEÇALHO SUPERIOR
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2827,7 +2927,6 @@ private fun telaTabela() {
         )
         content.addView(topBar)
 
-        // FAIXA MAPA DE DADOS DO CLIENTE (1 -> 6)
         if (mapaClienteAtivo) {
             val mapaCard = cardBox(cardDark, borderBlue).apply {
                 setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -2890,7 +2989,6 @@ private fun telaTabela() {
             content.addView(mapaCard)
         }
 
-        // DOIS SEPARADORES: RESUMO & HISTÓRICO | CONFIGURAÇÕES
         val tabsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(4), 0, dp(12))
@@ -2916,9 +3014,7 @@ private fun telaTabela() {
         tabsRow.addView(btnConfigTab, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
         content.addView(tabsRow)
 
-        val containerAba = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        val containerAba = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(containerAba)
 
         fun atualizarEstiloTabs() {
@@ -2983,10 +3079,7 @@ private fun telaTabela() {
             val topoDados = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(
-                    txt("DADOS DAS OPERADORAS", 14f, white, true),
-                    LinearLayout.LayoutParams(0, -2, 1f)
-                )
+                addView(txt("DADOS DAS OPERADORAS", 14f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
                 addView(
                     smallActionBtn("Guardar", green) {
                         prefs.edit()
@@ -3099,7 +3192,7 @@ private fun telaTabela() {
                     addView(txt(desc, 11f, lightBlue))
                 }
                 row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(android.widget.Switch(this).apply {
+                row.addView(Switch(this).apply {
                     isChecked = prefs.getBoolean(chave, false)
                     setOnCheckedChangeListener { _, marcado ->
                         prefs.edit().putBoolean(chave, marcado).apply()
@@ -3112,277 +3205,6 @@ private fun telaTabela() {
             addSwitchOpt("Processar E-Mola pelo conteúdo", "Ler número destino no conteúdo do SMS.", "pag_emola_conteudo")
             addSwitchOpt("SMS de recuperação", "Usar SMS quando não houver confirmação.", "pag_sms_resgate")
             containerAba.addView(optCard)
-
-            
-            // =========================================
-            // SINCRONIZAÇÃO POR SMS
-            // =========================================
-
-            val prefsSms = getSharedPreferences(
-                "nguiraze_sms_sync",
-                MODE_PRIVATE
-            )
-
-            var numeroSync = prefsSms.getString(
-                "numero_outro_telemovel", ""
-            ) ?: ""
-
-            var enviarAuto = prefsSms.getBoolean(
-                "enviar_dados_auto", true
-            )
-
-            var receberAuto = prefsSms.getBoolean(
-                "receber_dados_auto", true
-            )
-
-            var erroSync = prefsSms.getBoolean("erro_sync", false)
-
-            val totalEnviados = prefsSms.getInt("sms_total_enviados", 0)
-            val totalRecebidos = prefsSms.getInt("sms_total_recebidos", 0)
-            val ultimaSync = prefsSms.getLong("ultima_sync", 0L)
-
-            fun estadoSync(): String {
-                return when {
-                    erroSync -> "● Estado: erro"
-                    numeroSync.isBlank() -> "● Aguardando configuração"
-                    else -> "● Configuração guardada"
-                }
-            }
-
-            fun corEstadoSync(): Int {
-                return when {
-                    erroSync -> red
-                    numeroSync.isBlank() -> yellow
-                    else -> green
-                }
-            }
-
-            val syncCard = cardBox(cardDark, borderBlue)
-
-            syncCard.addView(
-                txt("SINCRONIZAÇÃO POR SMS", 14f, cyan, true)
-            )
-
-            syncCard.addView(
-                txt(
-                    "Liga este telemóvel ao outro para sincronizar os pagamentos.",
-                    12f,
-                    lightBlue
-                ).apply {
-                    setPadding(0, dp(4), 0, dp(12))
-                }
-            )
-
-            val estadoSyncLabel = txt(
-                estadoSync(),
-                12f,
-                corEstadoSync(),
-                true
-            ).apply {
-                setPadding(0, 0, 0, dp(10))
-            }
-
-            syncCard.addView(estadoSyncLabel)
-
-            syncCard.addView(
-                txt("Número do outro telemóvel", 13f, white, true)
-                    .apply { setPadding(0, 0, 0, dp(6)) }
-            )
-
-            val linhaNumeroSync = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-
-            val campoNumeroSync = EditText(this).apply {
-                setText(numeroSync)
-                hint = "+258 84xxxxxxx"
-                inputType = InputType.TYPE_CLASS_PHONE
-                setTextColor(white)
-                setHintTextColor(lightBlue)
-                textSize = 14f
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = roundRect(bgTop, borderBlue, 10)
-            }
-
-            linhaNumeroSync.addView(
-                campoNumeroSync,
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
-
-            linhaNumeroSync.addView(
-                smallActionBtn("Guardar", green) {
-                    val digitado = campoNumeroSync.text.toString().trim()
-                    val digitos = digitado.filter { it.isDigit() }
-
-                    if (digitos.length < 9) {
-                        erroSync = true
-                        prefsSms.edit()
-                            .putBoolean("erro_sync", true)
-                            .apply()
-
-                        estadoSyncLabel.text = estadoSync()
-                        estadoSyncLabel.setTextColor(corEstadoSync())
-
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Número inválido. Verifica o número.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } else {
-                        numeroSync = digitado
-                        erroSync = false
-
-                        prefsSms.edit()
-                            .putString("numero_outro_telemovel", numeroSync)
-                            .putBoolean("erro_sync", false)
-                            .apply()
-
-                        estadoSyncLabel.text = estadoSync()
-                        estadoSyncLabel.setTextColor(corEstadoSync())
-
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Número guardado com sucesso.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                LinearLayout.LayoutParams(dp(88), dp(36)).apply {
-                    leftMargin = dp(8)
-                }
-            )
-
-            syncCard.addView(linhaNumeroSync)
-
-            val modoSyncLabel = txt(
-                "Estado: ${if (enviarAuto || receberAuto) "Automática" else "Desativada"}",
-                12f,
-                if (enviarAuto || receberAuto) cyan else lightBlue,
-                true
-            ).apply {
-                setPadding(0, dp(12), 0, dp(6))
-            }
-
-            syncCard.addView(modoSyncLabel)
-
-            fun atualizarModoSync() {
-                val ativa = enviarAuto || receberAuto
-                modoSyncLabel.text =
-                    "Estado: ${if (ativa) "Automática" else "Desativada"}"
-                modoSyncLabel.setTextColor(if (ativa) cyan else lightBlue)
-            }
-
-            syncCard.addView(
-                android.widget.Switch(this).apply {
-                    text = "Enviar dados automaticamente"
-                    isChecked = enviarAuto
-                    setTextColor(white)
-                    textSize = 13f
-                    setOnCheckedChangeListener { _, marcado ->
-                        enviarAuto = marcado
-                        prefsSms.edit()
-                            .putBoolean("enviar_dados_auto", marcado)
-                            .apply()
-                        atualizarModoSync()
-                    }
-                }
-            )
-
-            syncCard.addView(
-                android.widget.Switch(this).apply {
-                    text = "Receber dados automaticamente"
-                    isChecked = receberAuto
-                    setTextColor(white)
-                    textSize = 13f
-                    setOnCheckedChangeListener { _, marcado ->
-                        receberAuto = marcado
-                        prefsSms.edit()
-                            .putBoolean("receber_dados_auto", marcado)
-                            .apply()
-                        atualizarModoSync()
-                    }
-                }
-            )
-
-            val resumoSync = cardBox(cardNavy, borderBlue).apply {
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-            }
-
-            resumoSync.addView(
-                txt("RESUMO DA SINCRONIZAÇÃO", 12f, cyan, true)
-            )
-
-            resumoSync.addView(
-                txt("SMS enviados: $totalEnviados", 12f, lightBlue)
-                    .apply { setPadding(0, dp(8), 0, dp(4)) }
-            )
-
-            resumoSync.addView(
-                txt("SMS recebidos: $totalRecebidos", 12f, lightBlue)
-            )
-
-            val dataSync = if (ultimaSync > 0L) {
-                java.text.SimpleDateFormat(
-                    "dd/MM/yyyy • HH:mm",
-                    java.util.Locale.getDefault()
-                ).format(java.util.Date(ultimaSync))
-            } else {
-                "Ainda não realizada"
-            }
-
-            resumoSync.addView(
-                txt("Última sincronização: $dataSync", 12f, lightBlue)
-                    .apply { setPadding(0, dp(6), 0, 0) }
-            )
-
-            syncCard.addView(
-                resumoSync,
-                LinearLayout.LayoutParams(-1, -2).apply {
-                    topMargin = dp(12)
-                }
-            )
-
-            syncCard.addView(
-                smallActionBtn("⟳  SINCRONIZAR AGORA", green) {
-                    when {
-                        numeroSync.isBlank() -> {
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Guarda primeiro o número do outro telemóvel.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-
-                        !enviarAuto && !receberAuto -> {
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Ativa o envio ou a receção automática.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-
-                        else -> {
-                            Toast.makeText(
-                                this@MainActivity,
-                                "O motor de sincronização ainda será ligado.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
-                },
-                LinearLayout.LayoutParams(-1, dp(42)).apply {
-                    topMargin = dp(12)
-                }
-            )
-
-            containerAba.addView(
-                syncCard,
-                LinearLayout.LayoutParams(-1, -2).apply {
-                    topMargin = dp(12)
-                }
-            )
-
         }
 
         fun renderizarAbaResumoHistorico() {
@@ -3401,7 +3223,7 @@ private fun telaTabela() {
                 val p = reg.split("|")
                 if (p.size >= 6) {
                     val valNum = p[2].replace(",", ".").toDoubleOrNull() ?: 0.0
-                    val est = p[5].uppercase()
+                    val est = p[5].uppercase(Locale.ROOT)
                     if (estadoConfirmadoPag(est) || est == "RESOLVIDO") {
                         totalConfirmado += valNum
                         if (eMpesaPag(p[1])) totalMpesa += valNum
@@ -3428,9 +3250,7 @@ private fun telaTabela() {
                     )
                     addView(txt(titulo, 11f, lightBlue))
                     addView(
-                        txt(valorStr, 15f, corValor, true).apply {
-                            setPadding(0, dp(4), 0, 0)
-                        }
+                        txt(valorStr, 15f, corValor, true).apply { setPadding(0, dp(4), 0, 0) }
                     )
                 }
             }
@@ -3478,7 +3298,7 @@ private fun telaTabela() {
                     )
                 }
 
-                val q = campoBusca.text.toString().trim().lowercase()
+                val q = campoBusca.text.toString().trim().lowercase(Locale.ROOT)
                 val filtrados = registos.filter { reg ->
                     val p = reg.split("|")
                     if (p.size < 6) false
@@ -3495,12 +3315,12 @@ private fun telaTabela() {
                             else -> true
                         }
                         val okB = q.isBlank() ||
-                            pessoa.lowercase().contains(q) ||
-                            op.lowercase().contains(q) ||
-                            sms.lowercase().contains(q) ||
-                            p[2].lowercase().contains(q) ||
+                            pessoa.lowercase(Locale.ROOT).contains(q) ||
+                            op.lowercase(Locale.ROOT).contains(q) ||
+                            sms.lowercase(Locale.ROOT).contains(q) ||
+                            p[2].lowercase(Locale.ROOT).contains(q) ||
                             num.contains(q) ||
-                            ref.lowercase().contains(q)
+                            ref.lowercase(Locale.ROOT).contains(q)
                         okF && okB
                     }
                 }
@@ -3554,7 +3374,7 @@ private fun telaTabela() {
                         val valStr = p[2]
                         val pessoa = decodificarPag(p[3])
                         val sms = decodificarPag(p[4])
-                        val est = p[5].uppercase()
+                        val est = p[5].uppercase(Locale.ROOT)
                         val num = extrairNumeroPag(op, sms).ifBlank {
                             pessoa.filter { it.isDigit() }.takeIf { it.length >= 9 } ?: ""
                         }
@@ -3563,7 +3383,12 @@ private fun telaTabela() {
 
                         val cardItem = cardBox(cardNavy, borderBlue)
                         cardItem.addView(
-                            txt("${op.uppercase()} · $valStr MT · $est", 13f, if (estadoConfirmadoPag(est)) green else yellow, true)
+                            txt(
+                                "${op.uppercase(Locale.ROOT)} · $valStr MT · $est",
+                                13f,
+                                if (estadoConfirmadoPag(est)) green else yellow,
+                                true
+                            )
                         )
                         cardItem.addView(txt("1 Nome: ${pessoa.ifBlank { "—" }} · 2 Nr: ${num.ifBlank { "—" }}", 11f, white))
                         cardItem.addView(txt("3 Pacote: ${if (mb > 0) "$mb MB" else "—"} · 4 Ref: ${ref.ifBlank { "—" }}", 11f, lightBlue))
@@ -3634,37 +3459,29 @@ private fun telaTabela() {
             containerAba.addView(buscaCard)
 
             val histCard = cardBox(cardDark, borderBlue)
- val histTopo = LinearLayout(this).apply {
-    orientation = LinearLayout.HORIZONTAL
-    gravity = Gravity.CENTER_VERTICAL
-}
+            val histTopo = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
 
-val hCol = LinearLayout(this).apply {
-    orientation = LinearLayout.VERTICAL
-    addView(txt("Histórico de Recebimentos", 15f, white, true))
-    addView(txt("${registos.size} comprovativos", 11f, lightBlue))
-}
+            val hCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(txt("Histórico de Recebimentos", 15f, white, true))
+                addView(txt("${registos.size} comprovativos", 11f, lightBlue))
+            }
+            histTopo.addView(hCol, LinearLayout.LayoutParams(0, -2, 1f))
 
-histTopo.addView(
-    hCol,
-    LinearLayout.LayoutParams(0, -2, 1f)
-)
+            histTopo.addView(
+                txt("⋮", 18f, lightBlue, true).apply {
+                    setPadding(dp(8), dp(4), dp(4), dp(4))
+                    setOnClickListener {
+                        prefs.edit().putString("pag_historico", "").apply()
+                        Toast.makeText(this@MainActivity, "Histórico limpo.", Toast.LENGTH_SHORT).show()
+                        renderizarAbaResumoHistorico()
+                    }
+                }
+            )
 
-histTopo.addView(
-    txt("⋮", 18f, lightBlue, true).apply {
-        setPadding(dp(8), dp(4), dp(4), dp(4))
-        setOnClickListener {
-            prefs.edit().putString("pag_historico", "").apply()
-            Toast.makeText(
-                this@MainActivity,
-                "Histórico limpo.",
-                Toast.LENGTH_SHORT
-            ).show()
-            renderizarAbaResumoHistorico()
-        }
-    }
-)
-                
             histCard.addView(histTopo)
             histCard.addView(listaItens)
 
@@ -3677,9 +3494,7 @@ histTopo.addView(
                 setPadding(dp(18), dp(13), dp(18), dp(13))
                 background = roundRect(green, green, 24)
                 setOnClickListener {
-                    abrirModalNovoComprovativo {
-                        renderizarAbaResumoHistorico()
-                    }
+                    abrirModalNovoComprovativo { renderizarAbaResumoHistorico() }
                 }
             }
             histCard.addView(
@@ -3691,12 +3506,12 @@ histTopo.addView(
             )
             containerAba.addView(histCard)
 
-            campoBusca.addTextChangedListener(object : android.text.TextWatcher {
+            campoBusca.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                     atualizarListaComprovativos()
                 }
-                override fun afterTextChanged(s: android.text.Editable?) {}
+                override fun afterTextChanged(s: Editable?) {}
             })
 
             atualizarListaComprovativos()
@@ -3718,7 +3533,6 @@ histTopo.addView(
         selecionarAbaPagamentos("Resumo & Histórico")
     }
 
-            
     // ============================================================
     // 10. BARRA DE NAVEGAÇÃO
     // ============================================================
@@ -3743,31 +3557,17 @@ histTopo.addView(
                 setPadding(dp(2), dp(4), dp(2), dp(4))
 
                 if (selecionada) {
-                    background = roundRect(
-                        Color.rgb(12, 46, 98),
-                        cyan,
-                        12
-                    )
+                    background = roundRect(Color.rgb(12, 46, 98), cyan, 12)
                 }
 
                 addView(
-                    txt(
-                        icone,
-                        16f,
-                        if (selecionada) cyan else lightBlue,
-                        true
-                    ).apply {
+                    txt(icone, 16f, if (selecionada) cyan else lightBlue, true).apply {
                         gravity = Gravity.CENTER
                     }
                 )
 
                 addView(
-                    txt(
-                        nome,
-                        10f,
-                        if (selecionada) cyan else lightBlue,
-                        selecionada
-                    ).apply {
+                    txt(nome, 10f, if (selecionada) cyan else lightBlue, selecionada).apply {
                         gravity = Gravity.CENTER
                     }
                 )
@@ -3834,15 +3634,8 @@ histTopo.addView(
             val meio = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(10), 0, 0, 0)
-
                 addView(txt(item.numeroCliente, 15f, white, true))
-                addView(
-                    txt(
-                        "Megas · ${item.hora} · ${item.simInfo}",
-                        11f,
-                        lightBlue
-                    )
-                )
+                addView(txt("Megas · ${item.hora} · ${item.simInfo}", 11f, lightBlue))
             }
 
             addView(meio, LinearLayout.LayoutParams(0, -2, 1f))
@@ -3850,16 +3643,8 @@ histTopo.addView(
             val direita = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.END
-
                 addView(txt("${item.megas} MB", 13f, cyan, true))
-                addView(
-                    pillBadge(
-                        statusText,
-                        corEstado,
-                        fundoEstado,
-                        corEstado
-                    )
-                )
+                addView(pillBadge(statusText, corEstado, fundoEstado, corEstado))
             }
 
             addView(direita)
@@ -3873,8 +3658,7 @@ histTopo.addView(
     private fun carregarContadores() {
         sim1Usados = preferencias.getInt("sim1_usados", 0)
         sim2Usados = preferencias.getInt("sim2_usados", 0)
-        simSelecionado = preferencias.getInt("sim_selecionado", 1)
-            .coerceIn(1, 2)
+        simSelecionado = preferencias.getInt("sim_selecionado", 1).coerceIn(1, 2)
     }
 
     private fun guardarContadores() {
@@ -3943,35 +3727,12 @@ histTopo.addView(
 
             val tamanho = width.coerceAtMost(height).toFloat()
             val padding = dp(12).toFloat()
-            val rect = RectF(
-                padding,
-                padding,
-                tamanho - padding,
-                tamanho - padding
-            )
+            val rect = RectF(padding, padding, tamanho - padding, tamanho - padding)
 
             canvas.drawArc(rect, 0f, 360f, false, paintFundo)
-            canvas.drawArc(
-                rect,
-                -90f,
-                360f * percentagem,
-                false,
-                paintProgresso
-            )
-
-            canvas.drawText(
-                valorPrincipal,
-                tamanho / 2f,
-                tamanho / 2f + dp(2),
-                paintValor
-            )
-
-            canvas.drawText(
-                textoInferior,
-                tamanho / 2f,
-                tamanho / 2f + dp(18),
-                paintTexto
-            )
+            canvas.drawArc(rect, -90f, 360f * percentagem, false, paintProgresso)
+            canvas.drawText(valorPrincipal, tamanho / 2f, tamanho / 2f + dp(2), paintValor)
+            canvas.drawText(textoInferior, tamanho / 2f, tamanho / 2f + dp(18), paintTexto)
         }
     }
 
@@ -3980,14 +3741,12 @@ histTopo.addView(
     // ============================================================
 
     private fun iniciarUssd(codigoUssd: String, slotSim: Int = simSelecionado) {
-        if (checkSelfPermission(android.Manifest.permission.CALL_PHONE)
-            != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(android.Manifest.permission.CALL_PHONE), 101)
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 101)
             return
         }
 
-        val uri = android.net.Uri.parse("tel:" + android.net.Uri.encode(codigoUssd))
+        val uri = Uri.parse("tel:" + Uri.encode(codigoUssd))
         val intent = Intent(Intent.ACTION_CALL, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val simIndex = (slotSim - 1).coerceAtLeast(0)
@@ -4054,29 +3813,16 @@ histTopo.addView(
             setPadding(0, dp(12), 0, dp(8))
 
             addView(
-                View(this@MainActivity).apply {
-                    setBackgroundColor(borderBlue)
-                },
-                LinearLayout.LayoutParams(dp(2), dp(14)).apply {
-                    rightMargin = dp(8)
-                }
+                View(this@MainActivity).apply { setBackgroundColor(borderBlue) },
+                LinearLayout.LayoutParams(dp(2), dp(14)).apply { rightMargin = dp(8) }
             )
-
-            addView(
-                txt(titulo, 11f, lightBlue, true),
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
+            addView(txt(titulo, 11f, lightBlue, true), LinearLayout.LayoutParams(0, -2, 1f))
 
             val badge = txt("$quantidade", 11f, white, true).apply {
                 gravity = Gravity.CENTER
                 background = oval(cardDark, borderBlue)
             }
-            addView(
-                badge,
-                LinearLayout.LayoutParams(dp(26), dp(26)).apply {
-                    rightMargin = dp(8)
-                }
-            )
+            addView(badge, LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(8) })
 
             val btnLixo = txt("🗑", 15f, lightBlue, true).apply {
                 gravity = Gravity.CENTER
@@ -4095,18 +3841,12 @@ histTopo.addView(
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = dp(10)
-            }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
             background = roundRect(corFundo, corBorda, 14)
         }
     }
 
-    private fun smallActionBtn(
-        texto: String,
-        cor: Int,
-        acao: () -> Unit
-    ): TextView {
+    private fun smallActionBtn(texto: String, cor: Int, acao: () -> Unit): TextView {
         return TextView(this).apply {
             text = texto
             textSize = 11f
@@ -4118,12 +3858,7 @@ histTopo.addView(
         }
     }
 
-    private fun pillBadge(
-        texto: String,
-        corTexto: Int,
-        corFundo: Int,
-        corBorda: Int
-    ): TextView {
+    private fun pillBadge(texto: String, corTexto: Int, corFundo: Int, corBorda: Int): TextView {
         return TextView(this).apply {
             this.text = texto
             textSize = 10f
@@ -4134,11 +3869,7 @@ histTopo.addView(
         }
     }
 
-    private fun roundRect(
-        corFundo: Int,
-        corBorda: Int,
-        raioDp: Int
-    ): GradientDrawable {
+    private fun roundRect(corFundo: Int, corBorda: Int, raioDp: Int): GradientDrawable {
         return GradientDrawable().apply {
             setColor(corFundo)
             cornerRadius = dp(raioDp).toFloat()
@@ -4154,12 +3885,7 @@ histTopo.addView(
         }
     }
 
-    private fun txt(
-        texto: String,
-        tamanho: Float,
-        cor: Int,
-        negrito: Boolean = false
-    ): TextView {
+    private fun txt(texto: String, tamanho: Float, cor: Int, negrito: Boolean = false): TextView {
         return TextView(this).apply {
             text = texto
             textSize = tamanho
