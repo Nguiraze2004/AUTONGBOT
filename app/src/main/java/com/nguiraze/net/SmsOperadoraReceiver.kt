@@ -16,8 +16,9 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         private const val PREFS = "nguiraze_net_dados"
         private const val HISTORICO = "pag_historico"
         private const val TABELA = "tabela_pacotes"
+        private const val FILA_SMS = "pedidos_sms_pendentes"
     }
- 
+
     private fun normalizarNumeroSync(numero: String): String {
         val digitos = numero.filter { it.isDigit() }
         return when {
@@ -78,11 +79,10 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         val chaveBase = "sync_rx_$id"
         val chaveParte = "${chaveBase}_$indice"
 
-        val editor = syncPrefs.edit()
+        syncPrefs.edit()
             .putInt("${chaveBase}_total", total)
             .putString(chaveParte, conteudo)
-
-        editor.commit()
+            .commit()
 
         val recebido = (1..total).all { numero ->
             !syncPrefs.getString(
@@ -129,8 +129,6 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         val numeroRemetentePagamento = normalizarNumeroSync(
             dados.optString("numeroRemetente")
         )
-
-        val mb = dados.optInt("megas", 0)
 
         if (idRegisto.isBlank() ||
             (operador != "M-Pesa" && operador != "E-Mola") ||
@@ -238,7 +236,8 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         }.trim()
 
         if (textoCompleto.isBlank()) return
-                // RECEBER SINCRONIZAÇÃO NGUIRAZE NET
+
+        // RECEBER SINCRONIZAÇÃO NGUIRAZE NET
         if (textoCompleto.startsWith("NGSYNC1|")) {
             val remetente = mensagens.firstOrNull()
                 ?.originatingAddress ?: ""
@@ -257,19 +256,13 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         var referencia = ""
         var numeroDestino = ""
 
-        // =========================================
         // IDENTIFICAR M-PESA
-        // =========================================
-
         val mpesa = Regex(
             """Confirmado\s+([A-Z0-9]+)\.\s*Recebeste\s+([\d.,]+)\s*MT\s+de\s+(258(?:84|85)\d{7})\s*-\s*(.+?)\s+aos\s+\d{1,2}/\d{1,2}/\d{2,4}""",
             RegexOption.IGNORE_CASE
         ).find(textoCompleto)
 
-        // =========================================
         // IDENTIFICAR E-MOLA
-        // =========================================
-
         val emola = Regex(
             """ID\s+Trans:\s*([A-Z0-9.]+)\.\s*Recebeu\s+([\d.,]+)\s*MT\s+de\s+(\d{9})\s*,\s*(.+?)\s+as\s+\d{2}:\d{2}:\d{2}""",
             RegexOption.IGNORE_CASE
@@ -282,7 +275,6 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             montante = mpesa.groupValues[2].replace(",", ".")
             pessoa = mpesa.groupValues[4].trim()
 
-            // O número de quem pagou também é o destino
             numeroDestino = mpesa.groupValues[3].removePrefix("258")
 
         } else if (emola != null) {
@@ -292,7 +284,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             montante = emola.groupValues[2].replace(",", ".")
             pessoa = emola.groupValues[4].trim()
 
-            // Procurar o número no conteúdo da transação
+            // PROCURAR NÚMERO NO CONTEÚDO DA TRANSAÇÃO
             val conteudo = Regex(
                 """Conte[uú]do\s*:\s*(.*?)(?:\.?\s*(?:O seu novo saldo|Em caso de duvida|$))""",
                 RegexOption.IGNORE_CASE
@@ -326,7 +318,6 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 .distinct()
                 .toList()
 
-            // Só aceitar quando existe um único número válido
             numeroDestino = if (candidatos.size == 1) {
                 candidatos.first()
             } else {
@@ -338,10 +329,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             return
         }
 
-        // =========================================
         // VALIDAR VALOR
-        // =========================================
-
         val valor = montante.toDoubleOrNull()
 
         if (valor == null || valor <= 0) {
@@ -349,10 +337,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             return
         }
 
-        // =========================================
         // CONSULTAR TABELA DE PREÇOS
-        // =========================================
-
         val dadosTabela = prefs.getString(TABELA, "") ?: ""
 
         val precoInteiro = try {
@@ -395,10 +380,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             null
         }
 
-        // =========================================
         // VERIFICAR REFERÊNCIA DUPLICADA
-        // =========================================
-
         val historico = prefs.getString(HISTORICO, "") ?: ""
 
         val duplicado = if (referencia.isNotBlank()) {
@@ -437,10 +419,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             return
         }
 
-        // =========================================
         // PREPARAR DADOS PARA HISTÓRICO
-        // =========================================
-
         val textoSeguro = Base64.encodeToString(
             textoCompleto.toByteArray(Charsets.UTF_8),
             Base64.NO_WRAP
@@ -451,15 +430,12 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             Base64.NO_WRAP
         )
 
-        // Sem pacote correspondente: RESOLVIDO
-        // Com pacote correspondente: PENDENTE
         val estado = if (pacoteEncontrado == null) {
             "RESOLVIDO"
         } else {
             "PENDENTE"
         }
 
-        // Manter formato antigo de 6 campos
         val novo = listOf(
             System.currentTimeMillis().toString(),
             operadora,
@@ -475,10 +451,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             "$novo\n$historico"
         }
 
-        // =========================================
         // GUARDAR PAGAMENTO
-        // =========================================
-
         val guardado = prefs.edit()
             .putString(HISTORICO, atualizado)
             .commit()
@@ -498,6 +471,43 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 Estado: $estado
                 """.trimIndent()
             )
+
+            // ADICIONAR AUTOMATICAMENTE À FILA
+            if (
+                pacoteEncontrado != null &&
+                numeroDestino.length == 9 &&
+                (numeroDestino.startsWith("84") ||
+                 numeroDestino.startsWith("85"))
+            ) {
+                val filaAtual = prefs.getString(FILA_SMS, "") ?: ""
+
+                val novoPedido = "$numeroDestino|$pacoteEncontrado"
+
+                val filaAtualizada = if (filaAtual.isBlank()) {
+                    novoPedido
+                } else {
+                    "$filaAtual\n$novoPedido"
+                }
+
+                val filaGuardada = prefs.edit()
+                    .putString(FILA_SMS, filaAtualizada)
+                    .commit()
+
+                if (filaGuardada) {
+                    Log.i(
+                        TAG,
+                        "Pedido adicionado automaticamente à fila: $novoPedido"
+                    )
+                } else {
+                    Log.e(TAG, "Erro ao guardar pedido na fila")
+                }
+
+            } else {
+                Log.w(
+                    TAG,
+                    "Pedido não enviado à fila: número ou pacote inválido"
+                )
+            }
 
         } else {
             Log.e(TAG, "Erro ao guardar pagamento")
