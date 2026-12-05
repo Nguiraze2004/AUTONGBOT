@@ -858,7 +858,7 @@ verificarNovoDia()
                         gravity = Gravity.CENTER
                     }
                 )
-                addView(txt("TOTAL", 10f, green, true).apply {
+                addView(txt("PEDIDOS", 10f, green, true).apply {
                     gravity = Gravity.CENTER
                 })
                 addView(txt("ATENDIDOS", 10f, green, true).apply {
@@ -868,8 +868,8 @@ verificarNovoDia()
 
             addView(
                 pedidosCircle,
-                LinearLayout.LayoutParams(dp(140), dp(140)).apply {
-                    leftMargin = dp(140)
+                LinearLayout.LayoutParams(dp(124), dp(124)).apply {
+                    leftMargin = dp(142)
                 }
             )
         }
