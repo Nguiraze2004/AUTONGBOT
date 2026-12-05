@@ -176,11 +176,57 @@ class UssdAccessibilityService : AccessibilityService() {
                 normalizada.contains("transferencia com sucesso") ||
                 normalizada.contains("transferencia concluida")
 
-        val mensagemFalha =
-            normalizada.contains("transacao sem sucesso") ||
-                normalizada.contains("saldo insuficiente") ||
-                normalizada.contains("operacao falhou") ||
-                normalizada.contains("nao foi possivel transferir")
+    
+val frasesDeFalha = listOf(
+    "transacao sem sucesso",
+    "transacao falhou",
+    "transacao falhada",
+    "transferencia sem sucesso",
+    "transferencia falhou",
+    "transferencia falhada",
+    "transferencia nao concluida",
+    "transferencia nao realizada",
+    "transferencia nao foi realizada",
+    "transferencia nao foi possivel",
+    "nao foi possivel transferir",
+    "nao foi possivel concluir",
+    "nao foi possivel processar",
+    "nao foi possivel realizar",
+    "nao foi possivel efetuar",
+    "pedido nao processado",
+    "pedido nao foi processado",
+    "operacao falhou",
+    "operacao nao concluida",
+    "operacao nao foi concluida",
+    "falha na transferencia",
+    "erro ao transferir",
+    "erro ao efetuar transferencia",
+    "saldo insuficiente",
+    "saldo indisponivel",
+    "nao tens saldo suficiente",
+    "nao tem saldo suficiente",
+    "problema de ligacao",
+    "codigo mmi invalido",
+    "connection problem",
+    "invalid mmi code",
+    "ussd code running",
+    "numero invalido",
+    "numero do destinatario invalido",
+    "destinatario invalido",
+    "servico indisponivel",
+    "servico temporariamente indisponivel",
+    "limite diario atingido",
+    "limite excedido",
+    "quantidade invalida"
+)
+
+val mensagemFalha =
+    frasesDeFalha.any { normalizada.contains(it) } ||
+    (
+        normalizada.contains("msisdn") &&
+        normalizada.contains("is invalid")
+    )
+
 
         val pareceConfirmacao =
             normalizada.contains("deseja confirmar") ||
