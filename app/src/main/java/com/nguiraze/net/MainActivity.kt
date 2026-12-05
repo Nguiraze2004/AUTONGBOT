@@ -194,8 +194,9 @@ class MainActivity : Activity() {
         }
 
         inicializarExecutores()
-        carregarContadores()
-        verificarNovoDia()
+carregarContadores()
+carregarHistoricoTransferencias()
+verificarNovoDia()
 
         window.statusBarColor = bgTop
         window.navigationBarColor = bgBot
