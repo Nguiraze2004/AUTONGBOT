@@ -869,7 +869,7 @@ verificarNovoDia()
             addView(
                 pedidosCircle,
                 LinearLayout.LayoutParams(dp(140), dp(140)).apply {
-                    leftMargin = dp(24)
+                    leftMargin = dp(35)
                 }
             )
         }
