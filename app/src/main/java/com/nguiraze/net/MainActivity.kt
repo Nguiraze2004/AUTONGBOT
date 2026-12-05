@@ -252,6 +252,30 @@ verificarNovoDia()
         consumirNgsyncPendentes()
         navegarPara("Início")
     }
+    private fun carregarHistoricoTransferencias() {
+    val dados = preferencias.getString("historico_transferencias", "") ?: ""
+
+    concluidos.clear()
+
+    if (dados.isBlank()) return
+
+    dados.lines().forEach { linha ->
+        val partes = linha.split("|")
+
+        if (partes.size == 6) {
+            concluidos.add(
+                TransacaoConcluida(
+                    numeroCliente = partes[0],
+                    megas = partes[1].toIntOrNull() ?: 0,
+                    valorMT = partes[2].toIntOrNull() ?: 0,
+                    hora = partes[3],
+                    simInfo = partes[4],
+                    status = partes[5]
+                )
+            )
+        }
+    }
+    }
 
     override fun onResume() {
         super.onResume()
