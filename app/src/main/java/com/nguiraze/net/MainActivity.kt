@@ -2942,7 +2942,15 @@ verificarNovoDia()
                 )
                 addView(txt("No modal e no histórico", 10f, lightBlue))
             }
+            mapaCard.addView(mapaTopo)
 
+            val itensMapa = listOf(
+                "1" to "Nome",
+                "2" to "Nr",
+                "3" to "Pacote",
+                "4" to "Referência",
+                "5" to "Hora",
+                "6" to "Data"
             )
 
             for (linhaIdx in 0..1) {
