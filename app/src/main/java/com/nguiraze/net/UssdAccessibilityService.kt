@@ -32,6 +32,9 @@ class UssdAccessibilityService : AccessibilityService() {
     private val pedidoPrefs by lazy {
         getSharedPreferences("ussd_pedido_ativo", MODE_PRIVATE)
     }
+    private val simsPrefs by lazy {
+    getSharedPreferences("nguiraze_net_dados", MODE_PRIVATE)
+    }
 
     private val clipboard by lazy {
         getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
