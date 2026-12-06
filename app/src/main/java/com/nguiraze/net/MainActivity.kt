@@ -1326,20 +1326,23 @@ fun renderizarExecutores(filtro: String = "") {
         )
 
         // MANTER A ALTERNÂNCIA DE ESTADO
-        cardAgente.setOnClickListener {
-            if (agente.id == 1) {
-                executorLocalAtivo = !executorLocalAtivo
-                agente.online = executorLocalAtivo
+    cardAgente.setOnClickListener {
+    agente.online = !agente.online
 
-                if (executorLocalAtivo) {
-                    processarProximaFilaSePossivel()
-                }
-            } else {
-                agente.online = !agente.online
+    if (agente.id == 1) {
+        executorLocalAtivo = agente.online
+    }
+
+    preferencias.edit()
+        .putBoolean("executor_${agente.id}_online", agente.online)
+        .apply()
+
+    if (agente.id == 1 && agente.online) {
+        processarProximaFilaSePossivel()
+    }
+
+    navegarPara("Fila")
             }
-
-            navegarPara("Fila")
-        }
 
         linhaCartoes.addView(
             cardAgente,
