@@ -332,15 +332,44 @@ verificarNovoDia()
         )
     }
 
-    private fun sincronizarExecutoresComEstado() {
-        if (executores.size >= 1) {
-            executores[0].online = executorLocalAtivo
-            executores[0].vendas = sim1Usados
-        }
-        if (executores.size >= 2) {
-            executores[1].vendas = sim2Usados
-        }
+    private fun inicializarExecutores() {
+    if (executores.isNotEmpty()) return
+
+    val executor1Online = preferencias.getBoolean(
+        "executor_1_online",
+        executorLocalAtivo
+    )
+
+    val executor2Online = preferencias.getBoolean(
+        "executor_2_online",
+        true
+    )
+
+    executorLocalAtivo = executor1Online
+
+    executores.addAll(
+        listOf(
+            AgenteExecutor(
+                1, "CENTRAL", "A1",
+                executor1Online, sim1Usados, "SIM 1"
+            ),
+            AgenteExecutor(
+                2, "Agente Local 2", "A2",
+                executor2Online, sim2Usados, "SIM 2"
+            )
+        )
+    )
+}
+
+private fun sincronizarExecutoresComEstado() {
+    if (executores.size >= 1) {
+        executores[0].vendas = sim1Usados
     }
+
+    if (executores.size >= 2) {
+        executores[1].vendas = sim2Usados
+    }
+}
 
     private fun obterNumeroSim(slot: Int): String {
         val chave = if (slot == 1) "sim1_numero" else "sim2_numero"
