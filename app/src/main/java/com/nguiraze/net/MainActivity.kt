@@ -724,47 +724,60 @@ private fun sincronizarExecutoresComEstado() {
             else -> ((megas / 100.0) * 10.0).toInt().coerceAtLeast(10)
         }
     }
+      
+private fun despacharDoPagamento(numero: String, megas: Int) {
+    val limpo = normalizarNumeroMocambique(numero)
 
-    private fun despacharDoPagamento(numero: String, megas: Int) {
-        val limpo = normalizarNumeroMocambique(numero)
-
-        if (limpo.length < 9 || megas <= 0) {
-            Toast.makeText(this, "Dados insuficientes para enviar megas.", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-        val novoPedido = PedidoFila(
-            id = System.currentTimeMillis().toString(),
-            numeroCliente = limpo,
-            megas = megas,
-            hora = hora
-        )
-
-        if (prefsSmsSync.getBoolean("enviar_dados_auto", false)) {
-            enviarSmsSync("NGSYNC|SEND|${novoPedido.id}|${novoPedido.numeroCliente}|${novoPedido.megas}|$simSelecionado")
-        }
-
-        if (pedidoEmCurso == null && !filaPausada &&
-            (if (simSelecionado == 1) sim1Usados else sim2Usados) < limiteDiarioSim
-        ) {
-            pedidoEmCurso = novoPedido
-
-            ussdPedidoPrefs.edit()
-                .putBoolean("ativo", true)
-                .putString("numero", novoPedido.numeroCliente)
-                .putInt("megas", novoPedido.megas)
-                .putInt("sim", simSelecionado)
-                .putLong("timestamp", System.currentTimeMillis())
-                .apply()
-
-            iniciarUssd("*162#", simSelecionado)
-        } else {
-            filaEspera.add(novoPedido)
-            Toast.makeText(this, "Adicionado à fila: $limpo (${megas} MB).", Toast.LENGTH_SHORT).show()
-        }
+    if (limpo.length < 9 || megas <= 0) {
+        Toast.makeText(this, "Dados insuficientes para enviar megas.", Toast.LENGTH_SHORT).show()
+        return
     }
 
+    val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+    val novoPedido = PedidoFila(
+        id = System.currentTimeMillis().toString(),
+        numeroCliente = limpo,
+        megas = megas,
+        hora = hora
+    )
+
+    val podeIniciar = pedidoEmCurso == null && !filaPausada
+    val proximoSim = if (podeIniciar) selecionarProximoSimDisponivel() else null
+
+    if (proximoSim != null) {
+        simSelecionado = proximoSim
+    }
+
+    if (prefsSmsSync.getBoolean("enviar_dados_auto", false)) {
+        enviarSmsSync(
+            "NGSYNC|SEND|${novoPedido.id}|${novoPedido.numeroCliente}|${novoPedido.megas}|$simSelecionado"
+        )
+    }
+
+    if (proximoSim != null) {
+        pedidoEmCurso = novoPedido
+
+        ussdPedidoPrefs.edit()
+            .putBoolean("ativo", true)
+            .putString("numero", novoPedido.numeroCliente)
+            .putInt("megas", novoPedido.megas)
+            .putInt("sim", simSelecionado)
+            .putLong("timestamp", System.currentTimeMillis())
+            .apply()
+
+        iniciarUssd("*162#", simSelecionado)
+
+    } else {
+        filaEspera.add(novoPedido)
+
+        Toast.makeText(
+            this,
+            "Adicionado à fila: $limpo (${megas} MB).",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+}
 
     private fun selecionarProximoSimDisponivel(): Int? {
         return when {
