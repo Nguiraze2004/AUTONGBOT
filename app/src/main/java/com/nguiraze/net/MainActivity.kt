@@ -326,7 +326,7 @@ verificarNovoDia()
         if (executores.isNotEmpty()) return
         executores.addAll(
             listOf(
-                AgenteExecutor(1, "Agente Local 1", "A1", executorLocalAtivo, sim1Usados, "SIM 1"),
+                AgenteExecutor(1, "CENTRAL", "A1", executorLocalAtivo, sim1Usados, "SIM 1"),
                 AgenteExecutor(2, "Agente Local 2", "A2", true, sim2Usados, "SIM 2")
             )
         )
@@ -869,7 +869,7 @@ verificarNovoDia()
             addView(
                 pedidosCircle,
                 LinearLayout.LayoutParams(dp(124), dp(124)).apply {
-                    leftMargin = dp(146)
+                    leftMargin = dp(150)
                 }
             )
         }
