@@ -907,7 +907,7 @@ private fun processarProximaFilaSePossivel() {
             addView(
                 pedidosCircle,
                 LinearLayout.LayoutParams(dp(124), dp(124)).apply {
-                    leftMargin = dp(150)
+                    leftMargin = dp(140)
                 }
             )
         }
@@ -1619,7 +1619,7 @@ fun renderizarExecutores(filtro: String = "") {
                 addView(txt("Aguardando confirmação da operadora.", 11f, yellow))
             }
 
-            val btnPararCurso = smallActionBtn("⏹ Parar", red) {
+            val btnPararCurso = smallActionBtn("⏸️ Parar", red) {
                 val num = pedidoEmCurso!!.numeroCliente
                 pedidoEmCurso = null
                 ussdPedidoPrefs.edit().putBoolean("ativo", false).apply()
