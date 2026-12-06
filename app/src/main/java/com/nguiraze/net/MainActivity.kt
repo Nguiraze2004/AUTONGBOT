@@ -869,7 +869,7 @@ verificarNovoDia()
             addView(
                 pedidosCircle,
                 LinearLayout.LayoutParams(dp(124), dp(124)).apply {
-                    leftMargin = dp(142)
+                    leftMargin = dp(146)
                 }
             )
         }
@@ -3725,53 +3725,129 @@ verificarNovoDia()
     // 13. COMPONENTE DO CÍRCULO DE PROGRESSO
     // ============================================================
 
-    private inner class RingProgressView(
-        context: Context,
-        private val percentagem: Float,
-        private val valorPrincipal: String,
-        private val textoInferior: String
-    ) : View(context) {
+    
+private inner class RingProgressView(
+    context: Context,
+    private val percentagem: Float,
+    private val valorPrincipal: String,
+    private val textoInferior: String
+) : View(context) {
 
-        private val paintFundo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = dp(9).toFloat()
-            color = Color.rgb(14, 52, 118)
-        }
+    private val paintFundo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(9).toFloat()
+        color = Color.rgb(14, 52, 118)
+    }
 
-        private val paintProgresso = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = dp(9).toFloat()
-            strokeCap = Paint.Cap.ROUND
-            color = cyan
-        }
+    private val paintProgresso = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(9).toFloat()
+        strokeCap = Paint.Cap.ROUND
+        color = cyan
+    }
 
-        private val paintValor = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = white
-            textSize = dp(19).toFloat()
-            typeface = Typeface.DEFAULT_BOLD
-            textAlign = Paint.Align.CENTER
-        }
+    // Pequenos traços azuis exteriores
+    private val paintTracos = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(2).toFloat()
+        strokeCap = Paint.Cap.ROUND
+        color = cyan
+        pathEffect = android.graphics.DashPathEffect(
+            floatArrayOf(dp(2).toFloat(), dp(5).toFloat()),
+            0f
+        )
+    }
 
-        private val paintTexto = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = lightBlue
-            textSize = dp(11).toFloat()
-            textAlign = Paint.Align.CENTER
-        }
+    private val paintValor = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = white
+        textSize = dp(19).toFloat()
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
 
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
+    private val paintTexto = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = lightBlue
+        textSize = dp(11).toFloat()
+        textAlign = Paint.Align.CENTER
+    }
 
-            val tamanho = width.coerceAtMost(height).toFloat()
-            val padding = dp(12).toFloat()
-            val rect = RectF(padding, padding, tamanho - padding, tamanho - padding)
+    private var angulo = 0f
+    private var animacao: android.animation.ValueAnimator? = null
 
-            canvas.drawArc(rect, 0f, 360f, false, paintFundo)
-            canvas.drawArc(rect, -90f, 360f * percentagem, false, paintProgresso)
-            canvas.drawText(valorPrincipal, tamanho / 2f, tamanho / 2f + dp(2), paintValor)
-            canvas.drawText(textoInferior, tamanho / 2f, tamanho / 2f + dp(18), paintTexto)
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+
+        animacao = android.animation.ValueAnimator.ofFloat(0f, 360f).apply {
+            duration = 6000
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.LinearInterpolator()
+
+            addUpdateListener {
+                angulo = it.animatedValue as Float
+                invalidate()
+            }
+
+            start()
         }
     }
 
+    override fun onDetachedFromWindow() {
+        animacao?.cancel()
+        animacao = null
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+
+        val tamanho = width.coerceAtMost(height).toFloat()
+        val centro = tamanho / 2f
+
+        // Traços exteriores giratórios
+        val raioExterior = tamanho / 2f - dp(5).toFloat()
+
+        canvas.save()
+        canvas.rotate(angulo, centro, centro)
+
+        canvas.drawCircle(
+            centro,
+            centro,
+            raioExterior,
+            paintTracos
+        )
+
+        canvas.restore()
+
+        val padding = dp(12).toFloat()
+        val rect = RectF(
+            padding,
+            padding,
+            tamanho - padding,
+            tamanho - padding
+        )
+
+        // Anel principal permanece parado
+        canvas.drawArc(rect, 0f, 360f, false, paintFundo)
+        canvas.drawArc(rect, -90f, 360f * percentagem, false, paintProgresso)
+
+        // Textos permanecem parados
+        canvas.drawText(
+            valorPrincipal,
+            centro,
+            centro + dp(2),
+            paintValor
+        )
+
+        canvas.drawText(
+            textoInferior,
+            centro,
+            centro + dp(18),
+            paintTexto
+        )
+    }
+}
+
+    
     // ============================================================
     // 14. HELPERS VISUAIS E USSD
     // ============================================================
