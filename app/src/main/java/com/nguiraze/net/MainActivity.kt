@@ -1194,72 +1194,168 @@ verificarNovoDia()
 
         content.addView(indicadores)
 
-        fun renderizarExecutores(filtro: String = "") {
-            listaExecutoresContainer.removeAllViews()
-            val termo = filtro.trim().lowercase(Locale.ROOT)
-            val filtrados = executores.filter { agente ->
-                termo.isBlank() ||
-                    agente.nome.lowercase(Locale.ROOT).contains(termo) ||
-                    agente.simTag.lowercase(Locale.ROOT).contains(termo)
-            }
+fun renderizarExecutores(filtro: String = "") {
+    listaExecutoresContainer.removeAllViews()
 
-            if (filtrados.isEmpty()) {
-                listaExecutoresContainer.addView(emptyStateCard("Nenhum agente encontrado."))
-                return
-            }
+    val termo = filtro.trim().lowercase(Locale.ROOT)
 
-            filtrados.forEach { agente ->
-                val cardAgente = cardBox(cardDark, if (agente.online) borderBlue else red).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                }
+    val filtrados = executores.filter { agente ->
+        termo.isBlank() ||
+            agente.nome.lowercase(Locale.ROOT).contains(termo) ||
+            agente.simTag.lowercase(Locale.ROOT).contains(termo)
+    }
 
-                val badgeSigla = txt(agente.sigla, 13f, white, true).apply {
-                    gravity = Gravity.CENTER
-                    background = oval(
-                        if (agente.online) greenBg else Color.rgb(60, 18, 22),
-                        if (agente.online) green else red
-                    )
-                }
-                cardAgente.addView(badgeSigla, LinearLayout.LayoutParams(dp(38), dp(38)))
+    if (filtrados.isEmpty()) {
+        listaExecutoresContainer.addView(emptyStateCard("Nenhum agente encontrado."))
+        return
+    }
 
-                val infoAgente = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(10), 0, 0, 0)
-                    addView(txt(agente.nome, 13f, white, true))
-                    addView(
-                        txt(
-                            "${agente.simTag} · ${agente.vendas}/${limiteDiarioSim} hoje",
-                            11f,
-                            lightBlue
-                        )
-                    )
-                }
-                cardAgente.addView(infoAgente, LinearLayout.LayoutParams(0, -2, 1f))
+    val linhaCartoes = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.START
+    }
 
-                cardAgente.addView(
-                    smallActionBtn(
-                        if (agente.online) "Online" else "Offline",
-                        if (agente.online) green else yellow
-                    ) {
-                        if (agente.id == 1) {
-                            executorLocalAtivo = !executorLocalAtivo
-                            agente.online = executorLocalAtivo
-                            if (executorLocalAtivo) processarProximaFilaSePossivel()
-                        } else {
-                            agente.online = !agente.online
-                        }
-                        navegarPara("Fila")
-                    },
-                    LinearLayout.LayoutParams(dp(74), dp(32))
-                )
+    filtrados.forEachIndexed { idx, agente ->
 
-                listaExecutoresContainer.addView(cardAgente)
-            }
+        val onlineAgente = agente.online
+        val corEstado = if (onlineAgente) green else yellow
+        val fundoEstado = if (onlineAgente) greenBg else Color.rgb(55, 43, 12)
+
+        val cardAgente = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = roundRect(
+                cardDark,
+                if (onlineAgente) Color.rgb(48, 150, 105) else borderBlue,
+                18
+            )
         }
 
+        // TOPO: AVATAR + NOME
+        val topo = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val badgeSigla = txt(agente.sigla, 15f, white, true).apply {
+            gravity = Gravity.CENTER
+            background = oval(
+                if (onlineAgente) Color.rgb(14, 72, 52)
+                else Color.rgb(45, 36, 14),
+                corEstado
+            )
+        }
+
+        val colTit = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(9), 0, 0, 0)
+
+            addView(txt(agente.nome, 13f, white, true).apply {
+                maxLines = 1
+            })
+
+            addView(txt("#${agente.id}", 11f, lightBlue))
+        }
+
+        topo.addView(
+            badgeSigla,
+            LinearLayout.LayoutParams(dp(44), dp(44))
+        )
+
+        topo.addView(
+            colTit,
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+
+        cardAgente.addView(topo)
+
+        // ESTADO ONLINE
+        val pillEstado = pillBadge(
+            if (onlineAgente) "● Online" else "● Offline",
+            corEstado,
+            fundoEstado,
+            Color.TRANSPARENT
+        ).apply {
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+
+        cardAgente.addView(
+            pillEstado,
+            LinearLayout.LayoutParams(-2, -2).apply {
+                topMargin = dp(10)
+            }
+        )
+
+        // SEPARADOR
+        val separador = View(this).apply {
+            setBackgroundColor(borderBlue)
+        }
+
+        cardAgente.addView(
+            separador,
+            LinearLayout.LayoutParams(-1, dp(1)).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(8)
+            }
+        )
+
+        // VENDAS
+        cardAgente.addView(
+            txt("${agente.vendas}", 24f, corEstado, true)
+        )
+
+        val rodapeVendas = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        rodapeVendas.addView(
+            txt("vendas", 11f, lightBlue),
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+
+        rodapeVendas.addView(
+            txt("⌁", 17f, corEstado, true)
+        )
+
+        cardAgente.addView(
+            rodapeVendas,
+            LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(2)
+            }
+        )
+
+        // MANTER A ALTERNÂNCIA DE ESTADO
+        cardAgente.setOnClickListener {
+            if (agente.id == 1) {
+                executorLocalAtivo = !executorLocalAtivo
+                agente.online = executorLocalAtivo
+
+                if (executorLocalAtivo) {
+                    processarProximaFilaSePossivel()
+                }
+            } else {
+                agente.online = !agente.online
+            }
+
+            navegarPara("Fila")
+        }
+
+        linhaCartoes.addView(
+            cardAgente,
+            LinearLayout.LayoutParams(dp(182), -2).apply {
+                if (idx > 0) leftMargin = dp(10)
+            }
+        )
+    }
+
+    listaExecutoresContainer.addView(linhaCartoes)
+}
+
+        
+
         content.addView(
-            txt("⚡  EXECUTORES", 11f, lightBlue, true).apply {
+            txt("💻  EXECUTORES", 11f, lightBlue, true).apply {
                 setPadding(0, dp(12), 0, dp(6))
             }
         )
