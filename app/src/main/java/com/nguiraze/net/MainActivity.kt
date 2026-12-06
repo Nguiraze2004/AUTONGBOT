@@ -765,6 +765,15 @@ private fun sincronizarExecutoresComEstado() {
         }
     }
 
+
+    private fun selecionarProximoSimDisponivel(): Int? {
+        return when {
+            sim1Usados < limiteDiarioSim -> 1
+            sim2Usados < limiteDiarioSim -> 2
+            else -> null
+        }
+    }
+
     private fun processarProximaFilaSePossivel() {
         if (
             !executorLocalAtivo ||
