@@ -774,36 +774,47 @@ private fun sincronizarExecutoresComEstado() {
         }
     }
 
-    private fun processarProximaFilaSePossivel() {
-        if (
-            !executorLocalAtivo ||
-            pedidoEmCurso != null ||
-            filaPausada ||
-            filaEspera.isEmpty()
-        ) return
 
-        val usadosAtivo = if (simSelecionado == 1) sim1Usados else sim2Usados
-        if (usadosAtivo >= limiteDiarioSim) return
+private fun processarProximaFilaSePossivel() {
+    if (
+        !executorLocalAtivo ||
+        pedidoEmCurso != null ||
+        filaPausada ||
+        filaEspera.isEmpty()
+    ) return
 
-        val proximo = filaEspera.removeAt(0)
-        pedidoEmCurso = proximo
+    val proximoSim = selecionarProximoSimDisponivel()
 
-        ussdPedidoPrefs.edit()
-            .putBoolean("ativo", true)
-            .putString("numero", proximo.numeroCliente)
-            .putInt("megas", proximo.megas)
-            .putInt("sim", simSelecionado)
-            .putLong("timestamp", System.currentTimeMillis())
-            .apply()
-
+    if (proximoSim == null) {
         Toast.makeText(
             this,
-            "A iniciar próximo pedido da fila: ${proximo.numeroCliente} (${proximo.megas} MB)...",
-            Toast.LENGTH_SHORT
+            "Limite diário dos dois SIMs atingido!",
+            Toast.LENGTH_LONG
         ).show()
-
-        iniciarUssd("*162#", simSelecionado)
+        return
     }
+
+    simSelecionado = proximoSim
+
+    val proximo = filaEspera.removeAt(0)
+    pedidoEmCurso = proximo
+
+    ussdPedidoPrefs.edit()
+        .putBoolean("ativo", true)
+        .putString("numero", proximo.numeroCliente)
+        .putInt("megas", proximo.megas)
+        .putInt("sim", simSelecionado)
+        .putLong("timestamp", System.currentTimeMillis())
+        .apply()
+
+    Toast.makeText(
+        this,
+        "A iniciar pelo SIM $simSelecionado: ${proximo.numeroCliente} (${proximo.megas} MB)...",
+        Toast.LENGTH_SHORT
+    ).show()
+
+    iniciarUssd("*162#", simSelecionado)
+}
 
     // ============================================================
     // 5. TELA INICIAL
