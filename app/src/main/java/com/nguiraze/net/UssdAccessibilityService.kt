@@ -430,6 +430,31 @@ val mensagemFalha =
         }, ATRASO_ENVIAR_MS)
     }
 
+    private fun iniciarConsulta(
+    tipo: String,
+    sim: Int
+) {
+    if (pedidoPrefs.getBoolean("ativo", false)) {
+        Log.d(TAG, "Consulta recusada: existe uma transferência ativa.")
+        return
+    }
+
+    consultaPrefs.edit()
+        .putBoolean("ativa", true)
+        .putString("tipo", tipo)
+        .putInt("sim", sim.coerceIn(1, 2))
+        .putLong("timestamp", System.currentTimeMillis())
+        .apply()
+
+    modoConsulta = true
+    simConsulta = sim.coerceIn(1, 2)
+    tipoConsulta = tipo
+
+    passoAtual = 1
+    resultadoJaTratado = false
+
+    iniciarTentativas()
+    }
     private fun iniciarTentativas() {
         handler.removeCallbacks(repetirLeituraRunnable)
         tentativasLeitura = 0
