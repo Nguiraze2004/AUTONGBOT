@@ -45,6 +45,10 @@ class UssdAccessibilityService : AccessibilityService() {
     // 4 = Saldo de dados
     // 5 = Aguardar resultado final
     private var passoAtual = 1
+    // Modo da sessão USSD
+    private var modoConsulta = false
+    private var simConsulta = 1
+    private var tipoConsulta = ""
     private var tentativasLeitura = 0
     private var pacoteUltimaJanela = ""
 
