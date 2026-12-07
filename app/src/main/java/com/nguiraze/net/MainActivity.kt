@@ -730,54 +730,35 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
     val limpo = normalizarNumeroMocambique(numero)
 
     if (limpo.length < 9 || megas <= 0) {
-        Toast.makeText(this, "Dados insuficientes para enviar megas.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            this,
+            "Dados insuficientes para enviar megas.",
+            Toast.LENGTH_SHORT
+        ).show()
         return
     }
 
-    val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+    val hora = SimpleDateFormat(
+        "HH:mm",
+        Locale.getDefault()
+    ).format(Date())
 
     val novoPedido = PedidoFila(
-        id = System.currentTimeMillis().toString(),
+        id = java.util.UUID.randomUUID().toString(),
         numeroCliente = limpo,
         megas = megas,
         hora = hora
     )
 
-    val podeIniciar = pedidoEmCurso == null && !filaPausada
-    val proximoSim = if (podeIniciar) selecionarProximoSimDisponivel() else null
+    filaEspera.add(novoPedido)
 
-    if (proximoSim != null) {
-        simSelecionado = proximoSim
-    }
+    Toast.makeText(
+        this,
+        "Pedido adicionado à fila: $limpo (${megas} MB).",
+        Toast.LENGTH_SHORT
+    ).show()
 
-    if (prefsSmsSync.getBoolean("enviar_dados_auto", false)) {
-        enviarSmsSync(
-            "NGSYNC|SEND|${novoPedido.id}|${novoPedido.numeroCliente}|${novoPedido.megas}|$simSelecionado"
-        )
-    }
-
-    if (proximoSim != null) {
-        pedidoEmCurso = novoPedido
-
-        ussdPedidoPrefs.edit()
-            .putBoolean("ativo", true)
-            .putString("numero", novoPedido.numeroCliente)
-            .putInt("megas", novoPedido.megas)
-            .putInt("sim", simSelecionado)
-            .putLong("timestamp", System.currentTimeMillis())
-            .apply()
-
-        iniciarUssd("*162#", simSelecionado)
-
-    } else {
-        filaEspera.add(novoPedido)
-
-        Toast.makeText(
-            this,
-            "Adicionado à fila: $limpo (${megas} MB).",
-            Toast.LENGTH_SHORT
-        ).show()
-    }
+    processarProximaFilaSePossivel()
 }
 
     private fun selecionarProximoSimDisponivel(): Int? {
@@ -787,7 +768,6 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
             else -> null
         }
     }
-
 
 private fun processarProximaFilaSePossivel() {
     if (
