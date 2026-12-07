@@ -237,8 +237,79 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
 
         if (textoCompleto.isBlank()) return
 
-        // RECEBER SINCRONIZAÇÃO NGUIRAZE NET
+        // RECEBER COMANDOS ENTRE CELULARES
+        if (textoCompleto.startsWith("NGSYNC|")) {
+
+            val remetente = mensagens.firstOrNull()
+                ?.originatingAddress ?: ""
+
+            val syncPrefs = context.getSharedPreferences(
+                "nguiraze_sms_sync",
+                Context.MODE_PRIVATE
+            )
+
+            val parceiro = normalizarNumeroSync(
+                syncPrefs.getString("numero_outro_telemovel", "") ?: ""
+            )
+
+            val remetenteLimpo = normalizarNumeroSync(remetente)
+
+            if (
+                !syncPrefs.getBoolean("receber_dados_auto", true) ||
+                parceiro.isBlank() ||
+                remetenteLimpo != parceiro
+            ) {
+                Log.w(TAG, "Comando NGSYNC de número não autorizado")
+                return
+            }
+
+            val partes = textoCompleto.split("|")
+
+            if (partes.size < 6) {
+                Log.w(TAG, "Comando NGSYNC incompleto")
+                return
+            }
+
+            val acao = partes[1].uppercase()
+            val id = partes[2].trim()
+
+            if (
+                !id.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
+                acao !in listOf("SEND", "STATUS")
+            ) {
+                Log.w(TAG, "Comando NGSYNC inválido")
+                return
+            }
+
+            val pendentes = prefs.getString(
+                "ngsync_pendentes_sms",
+                ""
+            ) ?: ""
+
+            val novaLinha = "$remetenteLimpo::$textoCompleto"
+
+            val atualizado = if (pendentes.isBlank()) {
+                novaLinha
+            } else {
+                "$pendentes\n$novaLinha"
+            }
+
+            val guardado = prefs.edit()
+                .putString("ngsync_pendentes_sms", atualizado)
+                .commit()
+
+            if (guardado) {
+                Log.i(TAG, "Comando NGSYNC recebido e guardado: $acao")
+            } else {
+                Log.e(TAG, "Erro ao guardar comando NGSYNC")
+            }
+
+            return
+        }
+
+        // RECEBER SINCRONIZAÇÃO DE PAGAMENTOS
         if (textoCompleto.startsWith("NGSYNC1|")) {
+
             val remetente = mensagens.firstOrNull()
                 ?.originatingAddress ?: ""
 
@@ -247,8 +318,10 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 textoCompleto,
                 remetente
             )
+
             return
         }
+
 
         var operadora = ""
         var montante = ""
