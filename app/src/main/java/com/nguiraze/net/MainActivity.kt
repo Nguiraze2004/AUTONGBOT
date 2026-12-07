@@ -638,6 +638,7 @@ private fun sincronizarExecutoresComEstado() {
                     status = "Entregue"
                 )
             )
+            guardarHistoricoTransferencias()
 
             if (simDoPedido == 1) sim1Usados++ else sim2Usados++
             guardarContadores()
