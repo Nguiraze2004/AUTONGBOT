@@ -10,6 +10,7 @@
     <!-- Permissões para SMS -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Serviço em primeiro plano -->
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 
