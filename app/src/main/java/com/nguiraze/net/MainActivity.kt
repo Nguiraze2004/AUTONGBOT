@@ -530,8 +530,10 @@ private fun sincronizarExecutoresComEstado() {
 
         val acao = partes[1].uppercase(Locale.ROOT)
         val id = partes[2].trim()
-        if (jaProcessouSyncId(id)) return
-        marcarSyncIdVisto(id)
+        val chaveSync = "$acao:$id"
+
+if (jaProcessouSyncId(chaveSync)) return
+marcarSyncIdVisto(chaveSync)
         registarEventoSync(enviado = false)
 
         when (acao) {
