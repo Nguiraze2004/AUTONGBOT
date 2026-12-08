@@ -33,6 +33,20 @@
             </intent-filter>
 
         </receiver>
+        
+        <!-- Serviço de execução da fila -->
+        <service
+            android:name=".FilaExecutorService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Execução e acompanhamento da fila de pedidos NGUIRAZE NET" />
+
+        </service>
+
 
         <!-- Ecrã principal -->
         <activity
