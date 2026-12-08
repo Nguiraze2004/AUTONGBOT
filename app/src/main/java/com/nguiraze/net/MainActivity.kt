@@ -249,6 +249,19 @@ verificarNovoDia()
         )
 
         setContentView(root)
+        // INICIAR SERVIÇO DA FILA
+val servicoFila = Intent(
+    this,
+    FilaExecutorService::class.java
+).apply {
+    action = FilaExecutorService.ACTION_INICIAR
+}
+
+if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    startForegroundService(servicoFila)
+} else {
+    startService(servicoFila)
+}
         consumirNgsyncPendentes()
         navegarPara("Início")
     }
