@@ -170,13 +170,18 @@ class MainActivity : Activity() {
     // 3. INICIALIZAÇÃO
     // ============================================================
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        val permissoesSms = arrayOf(
-            Manifest.permission.RECEIVE_SMS,
-            Manifest.permission.SEND_SMS
-        )
+    val permissoesSms = if (Build.VERSION.SDK_INT >= 33) {
+    arrayOf(
+        Manifest.permission.RECEIVE_SMS,
+        Manifest.permission.SEND_SMS,
+        Manifest.permission.POST_NOTIFICATIONS
+    )
+} else {
+    arrayOf(
+        Manifest.permission.RECEIVE_SMS,
+        Manifest.permission.SEND_SMS
+    )
+    }
 
         val permissoesEmFalta = permissoesSms.filter { permissao ->
             ActivityCompat.checkSelfPermission(
