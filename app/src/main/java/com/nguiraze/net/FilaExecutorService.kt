@@ -1,6 +1,7 @@
 
 package com.nguiraze.net
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -8,6 +9,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -54,11 +57,8 @@ class FilaExecutorService : Service() {
 
                     Log.i(
                         TAG,
-                        "Novo aviso recebido. Existem comandos pendentes: ${pendentes.isNotBlank()}"
+                        "Novo aviso recebido. Comandos pendentes: ${pendentes.isNotBlank()}"
                     )
-
-                    // A próxima etapa vai ligar este aviso
-                    // ao processamento da fila.
                 }
 
                 ACTION_USSD_TERMINADO -> {
@@ -67,60 +67,78 @@ class FilaExecutorService : Service() {
                         TAG,
                         "Transferência USSD terminada. Serviço recebeu o aviso."
                     )
-
-                    // A próxima etapa vai tratar o resultado
-                    // e iniciar o pedido seguinte.
                 }
             }
         }
     }
 
+    // ============================================================
+    // INICIALIZAÇÃO DO SERVIÇO
+    // ============================================================
 
-// ============================================================
-// INICIALIZAÇÃO DO SERVIÇO
-// ============================================================
+    override fun onCreate() {
+        super.onCreate()
 
-override fun onCreate() {
-    super.onCreate()
+        criarCanalNotificacao()
+        registarReceptor()
 
-    criarCanalNotificacao()
-    registarReceptor()
-}
+        Log.i(TAG, "Serviço criado.")
+    }
 
-// ============================================================
-// INICIAR USSD PELO SERVIÇO
-// ============================================================
+    // ============================================================
+    // INICIAR USSD PELO SERVIÇO
+    // ============================================================
 
-private fun iniciarUssd(codigoUssd: String, slotSim: Int = 1) {
-
-    if (
-        checkSelfPermission(Manifest.permission.CALL_PHONE) !=
-        PackageManager.PERMISSION_GRANTED
+    private fun iniciarUssd(
+        codigoUssd: String,
+        slotSim: Int = 1
     ) {
-        Log.e(TAG, "Permissão CALL_PHONE não concedida")
-        return
+
+        if (
+            checkSelfPermission(Manifest.permission.CALL_PHONE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.e(TAG, "Permissão CALL_PHONE não concedida.")
+            return
+        }
+
+        val uri = Uri.parse(
+            "tel:" + Uri.encode(codigoUssd)
+        )
+
+        val intent = Intent(
+            Intent.ACTION_CALL,
+            uri
+        ).apply {
+
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+            val simIndex = (slotSim - 1).coerceAtLeast(0)
+
+            putExtra("com.android.phone.extra.slot", simIndex)
+            putExtra("simSlot", simIndex)
+            putExtra("slot", simIndex)
+            putExtra("subscription", simIndex)
+        }
+
+        try {
+
+            startActivity(intent)
+
+            Log.i(
+                TAG,
+                "USSD iniciado pelo SIM $slotSim: $codigoUssd"
+            )
+
+        } catch (e: Exception) {
+
+            Log.e(
+                TAG,
+                "Não foi possível iniciar o USSD.",
+                e
+            )
+        }
     }
-
-    val uri = Uri.parse("tel:" + Uri.encode(codigoUssd))
-
-    val intent = Intent(Intent.ACTION_CALL, uri).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-        val simIndex = (slotSim - 1).coerceAtLeast(0)
-
-        putExtra("com.android.phone.extra.slot", simIndex)
-        putExtra("simSlot", simIndex)
-        putExtra("slot", simIndex)
-        putExtra("subscription", simIndex)
-    }
-
-    try {
-        startActivity(intent)
-        Log.i(TAG, "USSD iniciado pelo SIM $slotSim: $codigoUssd")
-    } catch (e: Exception) {
-        Log.e(TAG, "Não foi possível iniciar o USSD", e)
-    }
-}
 
     // ============================================================
     // REGISTAR RECEIVER
