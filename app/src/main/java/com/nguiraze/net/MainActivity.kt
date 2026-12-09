@@ -636,6 +636,7 @@ marcarSyncIdVisto(chaveSync)
                     val usadosDoSim = if (sim == 1) sim1Usados else sim2Usados
                     if (executorLocalAtivo && pedidoEmCurso == null && !filaPausada && usadosDoSim < limiteDiarioSim) {
                         pedidoEmCurso = pedido
+                        guardarPedidoEmCurso()
                         ussdPedidoPrefs.edit()
                             .putBoolean("ativo", true)
                             .putString("numero", pedido.numeroCliente)
