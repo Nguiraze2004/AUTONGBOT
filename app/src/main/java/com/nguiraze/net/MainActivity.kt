@@ -155,6 +155,59 @@ private fun carregarFila() {
     }
 }
 
+ // ============================================================
+ // PEDIDO EM EXECUÇÃO - PERSISTÊNCIA
+ // ============================================================
+
+ private fun guardarPedidoEmCurso() {
+     val pedido = pedidoEmCurso
+
+     if (pedido == null) {
+         preferencias.edit()
+             .remove("pedido_em_curso")
+             .apply()
+         return
+     }
+
+     val json = org.json.JSONObject().apply {
+         put("id", pedido.id)
+         put("numero", pedido.numeroCliente)
+         put("megas", pedido.megas)
+         put("hora", pedido.hora)
+         put("origemRemota", pedido.origemRemota ?: "")
+     }
+
+     preferencias.edit()
+         .putString("pedido_em_curso", json.toString())
+         .apply()
+ }
+
+ private fun carregarPedidoEmCurso() {
+     val bruto = preferencias.getString("pedido_em_curso", "") ?: ""
+
+     if (bruto.isBlank()) {
+         pedidoEmCurso = null
+         return
+     }
+
+     try {
+         val json = org.json.JSONObject(bruto)
+
+         pedidoEmCurso = PedidoFila(
+             id = json.getString("id"),
+             numeroCliente = json.getString("numero"),
+             megas = json.getInt("megas"),
+             hora = json.getString("hora"),
+             origemRemota = json.optString("origemRemota").ifBlank { null }
+         )
+
+     } catch (e: Exception) {
+         android.util.Log.e("NGUIRAZE_FILA", "Erro ao recuperar pedido ativo", e)
+         pedidoEmCurso = null
+     }
+ }
+
+ 
     // -------------------- CONTROLO DOS SIMs --------------------
 
     private var simSelecionado = 1
