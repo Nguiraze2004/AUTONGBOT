@@ -870,8 +870,10 @@ private fun processarProximaFilaSePossivel() {
     simSelecionado = proximoSim
 
     val proximo = filaEspera.removeAt(0)
-    pedidoEmCurso = proximo
-    guardarFila()
+pedidoEmCurso = proximo
+
+guardarFila()
+guardarPedidoEmCurso()
 
     ussdPedidoPrefs.edit()
         .putBoolean("ativo", true)
