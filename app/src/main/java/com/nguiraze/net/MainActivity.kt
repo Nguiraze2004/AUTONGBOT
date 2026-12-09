@@ -790,10 +790,12 @@ marcarSyncIdVisto(chaveSync)
                 .apply()
 
             pedidoEmCurso = null
+            guardarPedidoEmCurso()
         } else if (!ativoNoServico && pedidoEmCurso != null) {
             val timestampPedido = ussdPedidoPrefs.getLong("timestamp", 0L)
             if (timestampPedido > 0L && System.currentTimeMillis() - timestampPedido > 2_000L) {
                 pedidoEmCurso = null
+                guardarPedidoEmCurso()
             }
         }
     }
