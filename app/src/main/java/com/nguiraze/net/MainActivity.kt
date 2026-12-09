@@ -151,22 +151,27 @@ class MainActivity : Activity() {
         getSharedPreferences("ussd_pedido_ativo", Context.MODE_PRIVATE)
     }
 
-    // AVISO DE TRANSFERÊNCIA TERMINADA
+    // AVISO DE TRANSFERÊNCIA TERMINADA 
     private val ussdTerminadoReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != "com.nguiraze.net.USSD_TERMINADO") return
+    override fun onReceive(context: Context?, intent: Intent?) {
 
-            consumirNgsyncPendentes()
-            sincronizarEstadoUssd()
-            processarProximaFilaSePossivel()
+        val acao = intent?.action
 
-            if (::content.isInitialized) {
-                navegarPara(abaAtual)
-            }
+        if (
+            acao != "com.nguiraze.net.USSD_TERMINADO" &&
+            acao != "com.nguiraze.net.NOVO_PEDIDO_SMS"
+        ) return
+
+        consumirNgsyncPendentes()
+        sincronizarEstadoUssd()
+        processarProximaFilaSePossivel()
+
+        if (::content.isInitialized) {
+            navegarPara(abaAtual)
         }
     }
-
-    
+}
+   
     // ============================================================
     // 3. INICIALIZAÇÃO
     // ============================================================
