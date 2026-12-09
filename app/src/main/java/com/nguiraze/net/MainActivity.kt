@@ -828,6 +828,7 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
     )
 
     filaEspera.add(novoPedido)
+    guardarFila()
 
     Toast.makeText(
         this,
