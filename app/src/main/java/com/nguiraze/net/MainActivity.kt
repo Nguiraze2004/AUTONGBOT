@@ -324,6 +324,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
     startService(servicoFila)
 }
         carregarFila()
+carregarPedidoEmCurso()
 consumirNgsyncPendentes()
 navegarPara("Início")
     }
