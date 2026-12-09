@@ -108,6 +108,53 @@ class MainActivity : Activity() {
 
     private var pedidoEmCurso: PedidoFila? = null
 
+    
+private fun guardarFila() {
+    val json = org.json.JSONArray()
+
+    filaEspera.forEach { pedido ->
+        val item = org.json.JSONObject().apply {
+            put("id", pedido.id)
+            put("numero", pedido.numeroCliente)
+            put("megas", pedido.megas)
+            put("hora", pedido.hora)
+            put("origemRemota", pedido.origemRemota ?: "")
+        }
+        json.put(item)
+    }
+
+    preferencias.edit()
+        .putString("fila_pedidos", json.toString())
+        .apply()
+}
+
+private fun carregarFila() {
+    filaEspera.clear()
+
+    val bruto = preferencias.getString("fila_pedidos", "") ?: ""
+    if (bruto.isBlank()) return
+
+    try {
+        val json = org.json.JSONArray(bruto)
+
+        for (i in 0 until json.length()) {
+            val item = json.getJSONObject(i)
+
+            filaEspera.add(
+                PedidoFila(
+                    id = item.getString("id"),
+                    numeroCliente = item.getString("numero"),
+                    megas = item.getInt("megas"),
+                    hora = item.getString("hora"),
+                    origemRemota = item.optString("origemRemota").ifBlank { null }
+                )
+            )
+        }
+    } catch (e: Exception) {
+        android.util.Log.e("NGUIRAZE_FILA", "Erro ao carregar fila", e)
+    }
+}
+
     // -------------------- CONTROLO DOS SIMs --------------------
 
     private var simSelecionado = 1
