@@ -330,9 +330,13 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 .commit()
 
             if (guardado) {
-                Log.i(TAG, "Comando NGSYNC recebido e guardado: $acao")
-            } else {
-                Log.e(TAG, "Erro ao guardar comando NGSYNC")
+    Log.i(TAG, "Comando NGSYNC recebido e guardado: $acao")
+
+    // AVISAR QUE EXISTE UM PEDIDO PENDENTE
+    mostrarNotificacaoPendente(context)
+
+} else {
+    Log.e(TAG, "Erro ao guardar comando NGSYNC")
             }
 
             return
