@@ -75,16 +75,52 @@ class FilaExecutorService : Service() {
         }
     }
 
-    // ============================================================
-    // INICIALIZAÇÃO DO SERVIÇO
-    // ============================================================
 
-    override fun onCreate() {
-        super.onCreate()
+// ============================================================
+// INICIALIZAÇÃO DO SERVIÇO
+// ============================================================
 
-        criarCanalNotificacao()
-        registarReceptor()
+override fun onCreate() {
+    super.onCreate()
+
+    criarCanalNotificacao()
+    registarReceptor()
+}
+
+// ============================================================
+// INICIAR USSD PELO SERVIÇO
+// ============================================================
+
+private fun iniciarUssd(codigoUssd: String, slotSim: Int = 1) {
+
+    if (
+        checkSelfPermission(Manifest.permission.CALL_PHONE) !=
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        Log.e(TAG, "Permissão CALL_PHONE não concedida")
+        return
     }
+
+    val uri = Uri.parse("tel:" + Uri.encode(codigoUssd))
+
+    val intent = Intent(Intent.ACTION_CALL, uri).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        val simIndex = (slotSim - 1).coerceAtLeast(0)
+
+        putExtra("com.android.phone.extra.slot", simIndex)
+        putExtra("simSlot", simIndex)
+        putExtra("slot", simIndex)
+        putExtra("subscription", simIndex)
+    }
+
+    try {
+        startActivity(intent)
+        Log.i(TAG, "USSD iniciado pelo SIM $slotSim: $codigoUssd")
+    } catch (e: Exception) {
+        Log.e(TAG, "Não foi possível iniciar o USSD", e)
+    }
+}
 
     // ============================================================
     // REGISTAR RECEIVER
