@@ -363,7 +363,12 @@ verificarNovoDia()
         )
 
         setContentView(root)
-        // INICIAR SERVIÇO DA FILA
+        
+// RECUPERAR ESTADO DA FILA
+carregarFila()
+carregarPedidoEmCurso()
+
+// INICIAR SERVIÇO DA FILA
 val servicoFila = Intent(
     this,
     FilaExecutorService::class.java
@@ -376,10 +381,12 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
 } else {
     startService(servicoFila)
 }
-        carregarFila()
-carregarPedidoEmCurso()
+
+// PROCESSAR SMS PENDENTES
 consumirNgsyncPendentes()
+
 navegarPara("Início")
+
     }
     private fun carregarHistoricoTransferencias() {
     val dados = preferencias.getString("historico_transferencias", "") ?: ""
