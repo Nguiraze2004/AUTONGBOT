@@ -20,6 +20,9 @@ class FilaExecutorService : Service() {
         const val ACTION_PARAR = "com.nguiraze.net.PARAR_FILA"
         const val ACTION_NOVO_PEDIDO = "com.nguiraze.net.NOVO_PEDIDO_SMS"
 
+        const val ACTION_USSD_TERMINADO =
+            "com.nguiraze.net.USSD_TERMINADO"
+
         private const val TAG = "NGUIRAZE_FILA"
         private const val CHANNEL_ID = "nguiraze_executor"
         private const val NOTIFICATION_ID = 2001
@@ -27,29 +30,54 @@ class FilaExecutorService : Service() {
 
     private var receptorRegistado = false
 
+    // ============================================================
+    // RECEBER AVISOS DA FILA E DO USSD
+    // ============================================================
+
     private val novoPedidoReceiver = object : BroadcastReceiver() {
+
         override fun onReceive(context: Context?, intent: Intent?) {
 
-            if (intent?.action != ACTION_NOVO_PEDIDO) return
+            when (intent?.action) {
 
-            val prefs = getSharedPreferences(
-                "nguiraze_net_dados",
-                Context.MODE_PRIVATE
-            )
+                ACTION_NOVO_PEDIDO -> {
 
-            val pendentes = prefs.getString(
-                "ngsync_pendentes_sms",
-                ""
-            ) ?: ""
+                    val prefs = getSharedPreferences(
+                        "nguiraze_net_dados",
+                        Context.MODE_PRIVATE
+                    )
 
-            Log.i(
-                TAG,
-                "Aviso recebido pelo serviço. Existem comandos pendentes: ${pendentes.isNotBlank()}"
-            )
+                    val pendentes = prefs.getString(
+                        "ngsync_pendentes_sms",
+                        ""
+                    ) ?: ""
 
-            // A próxima etapa vai processar estes pedidos.
+                    Log.i(
+                        TAG,
+                        "Novo aviso recebido. Existem comandos pendentes: ${pendentes.isNotBlank()}"
+                    )
+
+                    // A próxima etapa vai ligar este aviso
+                    // ao processamento da fila.
+                }
+
+                ACTION_USSD_TERMINADO -> {
+
+                    Log.i(
+                        TAG,
+                        "Transferência USSD terminada. Serviço recebeu o aviso."
+                    )
+
+                    // A próxima etapa vai tratar o resultado
+                    // e iniciar o pedido seguinte.
+                }
+            }
         }
     }
+
+    // ============================================================
+    // INICIALIZAÇÃO DO SERVIÇO
+    // ============================================================
 
     override fun onCreate() {
         super.onCreate()
@@ -58,25 +86,46 @@ class FilaExecutorService : Service() {
         registarReceptor()
     }
 
+    // ============================================================
+    // REGISTAR RECEIVER
+    // ============================================================
+
     private fun registarReceptor() {
+
         if (receptorRegistado) return
 
-        val filtro = IntentFilter(ACTION_NOVO_PEDIDO)
+        val filtro = IntentFilter().apply {
+            addAction(ACTION_NOVO_PEDIDO)
+            addAction(ACTION_USSD_TERMINADO)
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+
             registerReceiver(
                 novoPedidoReceiver,
                 filtro,
                 Context.RECEIVER_NOT_EXPORTED
             )
+
         } else {
-            registerReceiver(novoPedidoReceiver, filtro)
+
+            registerReceiver(
+                novoPedidoReceiver,
+                filtro
+            )
         }
 
         receptorRegistado = true
 
-        Log.i(TAG, "Serviço preparado para receber novos pedidos")
+        Log.i(
+            TAG,
+            "Serviço preparado para receber pedidos e resultados USSD."
+        )
     }
+
+    // ============================================================
+    // INICIAR / PARAR SERVIÇO
+    // ============================================================
 
     override fun onStartCommand(
         intent: Intent?,
@@ -85,12 +134,17 @@ class FilaExecutorService : Service() {
     ): Int {
 
         if (intent?.action == ACTION_PARAR) {
+
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+
             return START_NOT_STICKY
         }
 
-        val notificacao = NotificationCompat.Builder(this, CHANNEL_ID)
+        val notificacao = NotificationCompat.Builder(
+            this,
+            CHANNEL_ID
+        )
             .setSmallIcon(android.R.drawable.stat_sys_phone_call)
             .setContentTitle("NGUIRAZE NET")
             .setContentText("Serviço de execução da fila ativo")
@@ -98,13 +152,24 @@ class FilaExecutorService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
-        startForeground(NOTIFICATION_ID, notificacao)
+        startForeground(
+            NOTIFICATION_ID,
+            notificacao
+        )
+
+        Log.i(TAG, "Serviço de execução iniciado.")
 
         return START_STICKY
     }
 
+    // ============================================================
+    // CANAL DE NOTIFICAÇÃO
+    // ============================================================
+
     private fun criarCanalNotificacao() {
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+
             val canal = NotificationChannel(
                 CHANNEL_ID,
                 "Executor NGUIRAZE NET",
@@ -119,11 +184,19 @@ class FilaExecutorService : Service() {
         }
     }
 
+    // ============================================================
+    // DESTRUIÇÃO DO SERVIÇO
+    // ============================================================
+
     override fun onDestroy() {
+
         if (receptorRegistado) {
+
             unregisterReceiver(novoPedidoReceiver)
             receptorRegistado = false
         }
+
+        Log.i(TAG, "Serviço de execução encerrado.")
 
         super.onDestroy()
     }
