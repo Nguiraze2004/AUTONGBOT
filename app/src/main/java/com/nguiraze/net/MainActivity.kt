@@ -323,8 +323,9 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
 } else {
     startService(servicoFila)
 }
-        consumirNgsyncPendentes()
-        navegarPara("Início")
+        carregarFila()
+consumirNgsyncPendentes()
+navegarPara("Início")
     }
     private fun carregarHistoricoTransferencias() {
     val dados = preferencias.getString("historico_transferencias", "") ?: ""
