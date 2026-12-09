@@ -328,6 +328,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         super.onStart()
 
         val filtro = IntentFilter("com.nguiraze.net.USSD_TERMINADO")
+filtro.addAction("com.nguiraze.net.NOVO_PEDIDO_SMS")
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(
