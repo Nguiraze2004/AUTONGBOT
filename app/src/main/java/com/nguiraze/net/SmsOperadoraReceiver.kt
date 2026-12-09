@@ -221,7 +221,34 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
 
         Log.i(TAG, "Pagamento sincronizado: $idRegisto")
     }
+    
+    private fun mostrarNotificacaoPendente(context: Context) {
+    val canalId = "nguiraze_pedidos"
 
+    val gestor = context.getSystemService(
+        Context.NOTIFICATION_SERVICE
+    ) as NotificationManager
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val canal = NotificationChannel(
+            canalId,
+            "Pedidos pendentes",
+            NotificationManager.IMPORTANCE_HIGH
+        )
+
+        gestor.createNotificationChannel(canal)
+    }
+
+    val notificacao = NotificationCompat.Builder(context, canalId)
+        .setSmallIcon(android.R.drawable.stat_sys_phone_call)
+        .setContentTitle("NGUIRAZE NET")
+        .setContentText("Tens pedidos à espera de execução.")
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setAutoCancel(true)
+        .build()
+
+    gestor.notify(3001, notificacao)
+    }
     override fun onReceive(context: Context, intent: Intent) {
 
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
