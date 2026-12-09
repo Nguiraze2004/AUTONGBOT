@@ -329,17 +329,22 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 .putString("ngsync_pendentes_sms", atualizado)
                 .commit()
 
-            if (guardado) {
+
+if (guardado) {
     Log.i(TAG, "Comando NGSYNC recebido e guardado: $acao")
 
-    // AVISAR QUE EXISTE UM PEDIDO PENDENTE
     mostrarNotificacaoPendente(context)
+
+    // AVISAR A MAINACTIVITY SOBRE O NOVO PEDIDO
+    val aviso = Intent("com.nguiraze.net.NOVO_PEDIDO_SMS")
+    aviso.setPackage(context.packageName)
+    context.sendBroadcast(aviso)
 
 } else {
     Log.e(TAG, "Erro ao guardar comando NGSYNC")
-            }
-
-            return
+}
+    
+        return
         }
 
         // RECEBER SINCRONIZAÇÃO DE PAGAMENTOS
