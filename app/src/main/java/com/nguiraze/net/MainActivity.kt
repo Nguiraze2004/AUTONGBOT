@@ -870,6 +870,7 @@ private fun processarProximaFilaSePossivel() {
 
     val proximo = filaEspera.removeAt(0)
     pedidoEmCurso = proximo
+    guardarFila()
 
     ussdPedidoPrefs.edit()
         .putBoolean("ativo", true)
