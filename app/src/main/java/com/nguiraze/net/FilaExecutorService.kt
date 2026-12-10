@@ -1,4 +1,3 @@
-
 package com.nguiraze.net
 
 import android.Manifest
@@ -13,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.telephony.SmsManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
@@ -39,6 +39,9 @@ class FilaExecutorService : Service() {
         const val ACTION_PROCESSAR_FILA =
             "com.nguiraze.net.PROCESSAR_FILA"
 
+        const val ACTION_ESTADO_ATUALIZADO =
+            "com.nguiraze.net.ESTADO_FILA_ATUALIZADO"
+
         private const val TAG = "NGUIRAZE_FILA"
         private const val CHANNEL_ID = "nguiraze_executor"
         private const val NOTIFICATION_ID = 2001
@@ -63,46 +66,35 @@ class FilaExecutorService : Service() {
     // ============================================================
     // RECEBER AVISOS
     // ============================================================
-    
+
     private val novoPedidoReceiver = object : BroadcastReceiver() {
+        override fun onReceive(
+            context: Context?,
+            intent: Intent?
+        ) {
+            when (intent?.action) {
+                ACTION_NOVO_PEDIDO -> {
+                    Log.i(TAG, "Novo pedido SMS recebido. A verificar fila.")
+                    notificarEstadoAtualizado()
+                    processarProximaFila()
+                }
 
-    override fun onReceive(
-        context: Context?,
-        intent: Intent?
-    ) {
-
-        when (intent?.action) {
-
-            ACTION_NOVO_PEDIDO -> {
-                Log.i(
-                    TAG,
-                    "Novo pedido SMS recebido. A verificar fila."
-                )
-
-                processarProximaFila()
-            }
-
-            ACTION_USSD_TERMINADO -> {
-                Log.i(
-                    TAG,
-                    "USSD terminado. A finalizar pedido."
-                )
-
-                finalizarPedidoEContinuar()
+                ACTION_USSD_TERMINADO -> {
+                    Log.i(TAG, "USSD terminado. A finalizar pedido.")
+                    finalizarPedidoEContinuar()
+                }
             }
         }
     }
-}
+
     // ============================================================
     // INICIALIZAÇÃO
     // ============================================================
 
     override fun onCreate() {
         super.onCreate()
-
         criarCanalNotificacao()
         registarReceptor()
-
         Log.i(TAG, "Serviço criado.")
     }
 
@@ -115,7 +107,6 @@ class FilaExecutorService : Service() {
         flags: Int,
         startId: Int
     ): Int {
-
         if (intent?.action == ACTION_PARAR) {
             stopForeground(true)
             stopSelf()
@@ -139,7 +130,6 @@ class FilaExecutorService : Service() {
         )
 
         when (intent?.action) {
-
             ACTION_INICIAR,
             ACTION_PROCESSAR_FILA,
             null -> {
@@ -150,291 +140,280 @@ class FilaExecutorService : Service() {
         return START_STICKY
     }
 
-
-    
-private fun finalizarPedidoEContinuar() {
-
-    val bruto = preferencias.getString("pedido_em_curso", "") ?: ""
-
-    if (bruto.isBlank()) {
-        Log.i(TAG, "Não existe pedido pendente de finalização.")
-        processarProximaFila()
-        return
+    private fun notificarEstadoAtualizado() {
+        val intent = Intent(ACTION_ESTADO_ATUALIZADO).apply {
+            setPackage(packageName)
+        }
+        sendBroadcast(intent)
     }
 
-    val pedido = try {
-        JSONObject(bruto)
-    } catch (e: Exception) {
-        Log.e(TAG, "Erro ao recuperar pedido em curso.", e)
-        return
-    }
+    private fun finalizarPedidoEContinuar() {
+        val bruto = preferencias.getString("pedido_em_curso", "") ?: ""
 
-    val id = pedido.optString("id")
-    val numero = pedido.optString("numero")
-    val megas = pedido.optInt("megas")
-    val hora = pedido.optString("hora")
-    val origemRemota = pedido.optString("origemRemota")
+        if (bruto.isBlank()) {
+            Log.i(TAG, "Não existe pedido pendente de finalização.")
+            notificarEstadoAtualizado()
+            processarProximaFila()
+            return
+        }
 
-    val estado = getSharedPreferences(
-        "ussd_debug",
-        Context.MODE_PRIVATE
-    ).getString("ultimo_estado_ussd", "") ?: ""
+        val pedido = try {
+            JSONObject(bruto)
+        } catch (e: Exception) {
+            Log.e(TAG, "Erro ao recuperar pedido em curso.", e)
+            return
+        }
 
-    val resultado = getSharedPreferences(
-        "ussd_debug",
-        Context.MODE_PRIVATE
-    ).getString("ultimo_resultado", "") ?: ""
+        val id = pedido.optString("id")
+        val numero = pedido.optString("numero")
+        val megas = pedido.optInt("megas")
+        val hora = pedido.optString("hora")
+        val origemRemota = pedido.optString("origemRemota")
 
-    val assinatura = getSharedPreferences(
-        "ussd_debug",
-        Context.MODE_PRIVATE
-    ).getString("ultima_assinatura", "") ?: ""
+        val debugPrefs = getSharedPreferences(
+            "ussd_debug",
+            Context.MODE_PRIVATE
+        )
 
-    val sim = ussdPedidoPrefs.getInt("sim", 1).coerceIn(1, 2)
+        val estado = debugPrefs.getString("ultimo_estado_ussd", "") ?: ""
+        val resultado = debugPrefs.getString("ultimo_resultado", "") ?: ""
+        val assinatura = debugPrefs.getString("ultima_assinatura", "") ?: ""
 
-    val horaAtual = SimpleDateFormat(
-        "HH:mm",
-        Locale.getDefault()
-    ).format(Date())
+        val sim = ussdPedidoPrefs.getInt("sim", 1).coerceIn(1, 2)
 
-    val sucesso = estado == "CONCLUIDO"
+        val horaAtual = SimpleDateFormat(
+            "HH:mm",
+            Locale.getDefault()
+        ).format(Date())
 
-    val falha = estado in listOf(
-        "SEM_CONFIRMACAO_SUCESSO",
-        "INCERTO_OU_FALHA",
-        "ENCERRADO_TIMEOUT",
-        "FALHOU",
-        "INCERTO"
-    )
-    if (!sucesso && !falha) {
-    Log.w(TAG, "Estado USSD ainda não permite finalizar: $estado")
-    return
-    }
+        val sucesso = estado == "CONCLUIDO"
 
-    val debugPrefs = getSharedPreferences(
-        "ussd_debug",
-        Context.MODE_PRIVATE
-    )
+        val falha = estado in listOf(
+            "SEM_CONFIRMACAO_SUCESSO",
+            "INCERTO_OU_FALHA",
+            "ENCERRADO_TIMEOUT",
+            "FALHOU",
+            "INCERTO"
+        )
 
-    val ultimoPedidoProcessadoId = preferencias.getString(
-    "ultimo_pedido_processado_id",
-    ""
-) ?: ""
+        if (!sucesso && !falha) {
+            Log.w(TAG, "Estado USSD ainda não permite finalizar: $estado")
+            return
+        }
 
-    val chaveFalha = "$estado|$numero|$megas|$resultado"
+        val ultimoPedidoProcessadoId = preferencias.getString(
+            "ultimo_pedido_processado_id",
+            ""
+        ) ?: ""
 
-    val ultimaChaveFalha = preferencias.getString(
-        "ultima_chave_falha_ussd",
-        ""
-    ) ?: ""
+        val chaveFalha = "$estado|$numero|$megas|$resultado"
 
-    var deveEnviarStatus = false
-    var codigoStatus = ""
+        val ultimaChaveFalha = preferencias.getString(
+            "ultima_chave_falha_ussd",
+            ""
+        ) ?: ""
 
-    if (sucesso) {
+        var deveEnviarStatus = false
+        var codigoStatus = ""
 
-        val partes = assinatura.split("-")
-        val numeroFinal = partes.getOrNull(0)
-            ?.takeIf { it.isNotBlank() } ?: numero
+        if (sucesso) {
+            val partes = assinatura.split("-")
+            val numeroFinal = partes.getOrNull(0)
+                ?.takeIf { it.isNotBlank() } ?: numero
 
-        val megasFinal = partes.getOrNull(1)
-            ?.toIntOrNull() ?: megas
+            val megasFinal = partes.getOrNull(1)
+                ?.toIntOrNull() ?: megas
 
-        if (id.isNotBlank() && id != ultimoPedidoProcessadoId) {
+            if (id.isNotBlank() && id != ultimoPedidoProcessadoId) {
+                val valor = when {
+                    megasFinal <= 0 -> 0
+                    megasFinal == 100 -> 10
+                    else -> ((megasFinal / 100.0) * 10.0)
+                        .toInt().coerceAtLeast(10)
+                }
+
+                guardarLinhaHistorico(
+                    numeroFinal,
+                    megasFinal,
+                    valor,
+                    hora,
+                    "SIM $sim",
+                    "Entregue"
+                )
+
+                verificarNovoDia()
+
+                val chaveContador = if (sim == 1) {
+                    "sim1_usados"
+                } else {
+                    "sim2_usados"
+                }
+
+                preferencias.edit()
+                    .putInt(
+                        chaveContador,
+                        preferencias.getInt(chaveContador, 0) + 1
+                    )
+                    .putString("ultimo_pedido_processado_id", id)
+                    .apply()
+
+                deveEnviarStatus = true
+                codigoStatus = "CONCLUIDO"
+            }
+        } else if (falha && chaveFalha != ultimaChaveFalha) {
+            val statusFinal = if (
+                estado == "INCERTO_OU_FALHA" ||
+                estado == "INCERTO"
+            ) {
+                "Incerto"
+            } else {
+                "Falhou"
+            }
 
             val valor = when {
-                megasFinal <= 0 -> 0
-                megasFinal == 100 -> 10
-                else -> ((megasFinal / 100.0) * 10.0)
+                megas <= 0 -> 0
+                megas == 100 -> 10
+                else -> ((megas / 100.0) * 10.0)
                     .toInt().coerceAtLeast(10)
             }
 
             guardarLinhaHistorico(
-                numeroFinal,
-                megasFinal,
+                numero,
+                megas,
                 valor,
-                hora,
+                hora.ifBlank { horaAtual },
                 "SIM $sim",
-                "Entregue"
+                statusFinal
             )
 
-            verificarNovoDia()
-
-            val chaveContador = if (sim == 1) {
-                "sim1_usados"
-            } else {
-                "sim2_usados"
-            }
-
             preferencias.edit()
-                .putInt(
-                    chaveContador,
-                    preferencias.getInt(chaveContador, 0) + 1
-                )
-                .putString("ultimo_pedido_processado_id", id)
+                .putString("ultima_chave_falha_ussd", chaveFalha)
                 .apply()
 
             deveEnviarStatus = true
-            codigoStatus = "CONCLUIDO"
+            codigoStatus = if (statusFinal == "Incerto") {
+                "INCERTO"
+            } else {
+                "FALHOU"
+            }
         }
 
-    } else if (falha && chaveFalha != ultimaChaveFalha) {
-
-        val statusFinal = if (
-            estado == "INCERTO_OU_FALHA" ||
-            estado == "INCERTO"
+        if (
+            deveEnviarStatus &&
+            id.isNotBlank() &&
+            origemRemota.isNotBlank() &&
+            getSharedPreferences(
+                "nguiraze_sms_sync",
+                Context.MODE_PRIVATE
+            ).getBoolean("enviar_dados_auto", true)
         ) {
-            "Incerto"
-        } else {
-            "Falhou"
+            enviarSmsSyncServico(
+                "NGSYNC|STATUS|$id|$numero|$megas|$codigoStatus",
+                origemRemota
+            )
         }
-
-        val valor = when {
-            megas <= 0 -> 0
-            megas == 100 -> 10
-            else -> ((megas / 100.0) * 10.0)
-                .toInt().coerceAtLeast(10)
-        }
-
-        guardarLinhaHistorico(
-            numero,
-            megas,
-            valor,
-            hora.ifBlank { horaAtual },
-            "SIM $sim",
-            statusFinal
-        )
 
         preferencias.edit()
-            .putString("ultima_chave_falha_ussd", chaveFalha)
+            .remove("pedido_em_curso")
             .apply()
 
-        deveEnviarStatus = true
-        codigoStatus = if (statusFinal == "Incerto") {
-            "INCERTO"
-        } else {
-            "FALHOU"
-        }
+        ussdPedidoPrefs.edit()
+            .putBoolean("ativo", false)
+            .apply()
+
+        debugPrefs.edit()
+            .putString("ultimo_estado_ussd", "PROCESSADO")
+            .apply()
+
+        Log.i(TAG, "Pedido finalizado: $numero - $estado")
+        notificarEstadoAtualizado()
+        processarProximaFila()
     }
 
-    if (
-        deveEnviarStatus &&
-        id.isNotBlank() &&
-        origemRemota.isNotBlank() &&
-        getSharedPreferences(
+    private fun guardarLinhaHistorico(
+        numero: String,
+        megas: Int,
+        valor: Int,
+        hora: String,
+        simInfo: String,
+        status: String
+    ) {
+        val linha = "$numero|$megas|$valor|$hora|$simInfo|$status"
+
+        val antigo = preferencias.getString(
+            "historico_transferencias",
+            ""
+        ) ?: ""
+
+        val novo = if (antigo.isBlank()) {
+            linha
+        } else {
+            "$linha\n$antigo"
+        }
+
+        preferencias.edit()
+            .putString("historico_transferencias", novo)
+            .apply()
+    }
+
+    private fun enviarSmsSyncServico(
+        mensagem: String,
+        destinoOverride: String
+    ) {
+        val prefs = getSharedPreferences(
             "nguiraze_sms_sync",
             Context.MODE_PRIVATE
-        ).getBoolean("enviar_dados_auto", true)
-    ) {
-        enviarSmsSyncServico(
-            "NGSYNC|STATUS|$id|$numero|$megas|$codigoStatus",
-            origemRemota
         )
+
+        val bruto = destinoOverride.ifBlank {
+            prefs.getString("numero_outro_telemovel", "") ?: ""
+        }
+
+        val digitos = bruto.filter { it.isDigit() }
+        val destino = if (
+            digitos.length == 12 && digitos.startsWith("258")
+        ) {
+            digitos.removePrefix("258")
+        } else {
+            digitos
+        }
+
+        if (destino.length < 9) {
+            prefs.edit().putBoolean("erro_sync", true).apply()
+            return
+        }
+
+        if (
+            checkSelfPermission(Manifest.permission.SEND_SMS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            prefs.edit().putBoolean("erro_sync", true).apply()
+            Log.e(TAG, "Sem permissão para enviar SMS de sincronização.")
+            return
+        }
+
+        try {
+            val smsManager = getSystemService(SmsManager::class.java)
+            smsManager.sendTextMessage(destino, null, mensagem, null, null)
+
+            val total = prefs.getInt("sms_total_enviados", 0) + 1
+
+            prefs.edit()
+                .putInt("sms_total_enviados", total)
+                .putLong("ultima_sync", System.currentTimeMillis())
+                .putBoolean("erro_sync", false)
+                .apply()
+        } catch (e: Exception) {
+            prefs.edit().putBoolean("erro_sync", true).apply()
+            Log.e(TAG, "Falha ao enviar SMS de sincronização.", e)
+        }
     }
-
-    preferencias.edit()
-        .remove("pedido_em_curso")
-        .apply()
-
-    ussdPedidoPrefs.edit()
-        .putBoolean("ativo", false)
-        .apply()
-
-    debugPrefs.edit()
-        .putString("ultimo_estado_ussd", "PROCESSADO")
-        .apply()
-
-    Log.i(TAG, "Pedido finalizado: $numero - $estado")
-
-    processarProximaFila()
-}
-
-private fun guardarLinhaHistorico(
-    numero: String,
-    megas: Int,
-    valor: Int,
-    hora: String,
-    simInfo: String,
-    status: String
-) {
-    val linha = "$numero|$megas|$valor|$hora|$simInfo|$status"
-
-    val antigo = preferencias.getString(
-        "historico_transferencias",
-        ""
-    ) ?: ""
-
-    val novo = if (antigo.isBlank()) {
-        linha
-    } else {
-        "$linha\n$antigo"
-    }
-
-    preferencias.edit()
-        .putString("historico_transferencias", novo)
-        .apply()
-}
-
-private fun enviarSmsSyncServico(
-    mensagem: String,
-    destinoOverride: String
-) {
-    val prefs = getSharedPreferences(
-        "nguiraze_sms_sync",
-        Context.MODE_PRIVATE
-    )
-
-    val bruto = destinoOverride.ifBlank {
-        prefs.getString("numero_outro_telemovel", "") ?: ""
-    }
-
-    val digitos = bruto.filter { it.isDigit() }
-    val destino = if (
-        digitos.length == 12 && digitos.startsWith("258")
-    ) {
-        digitos.removePrefix("258")
-    } else {
-        digitos
-    }
-
-    if (destino.length < 9) {
-        prefs.edit().putBoolean("erro_sync", true).apply()
-        return
-    }
-
-    if (
-        checkSelfPermission(Manifest.permission.SEND_SMS) !=
-        PackageManager.PERMISSION_GRANTED
-    ) {
-        prefs.edit().putBoolean("erro_sync", true).apply()
-        Log.e(TAG, "Sem permissão para enviar SMS de sincronização.")
-        return
-    }
-
-    try {
-        val smsManager = getSystemService(android.telephony.SmsManager::class.java)
-        smsManager.sendTextMessage(destino, null, mensagem, null, null)
-
-        val total = prefs.getInt("sms_total_enviados", 0) + 1
-
-        prefs.edit()
-            .putInt("sms_total_enviados", total)
-            .putLong("ultima_sync", System.currentTimeMillis())
-            .putBoolean("erro_sync", false)
-            .apply()
-
-    } catch (e: Exception) {
-        prefs.edit().putBoolean("erro_sync", true).apply()
-        Log.e(TAG, "Falha ao enviar SMS de sincronização.", e)
-    }
-}
 
     // ============================================================
     // PROCESSAR FILA
     // ============================================================
 
     private fun processarProximaFila() {
-
         if (!preferencias.getBoolean("executor_local_ativo", true)) {
             Log.i(TAG, "Executor local desligado.")
             return
@@ -519,7 +498,18 @@ private fun enviarSmsSyncServico(
             numero.isBlank() ||
             megas <= 0
         ) {
-            Log.e(TAG, "Pedido inválido. Não foi iniciado.")
+            Log.e(TAG, "Pedido inválido. A remover item inválido da fila.")
+            val filaSemInvalido = JSONArray()
+            for (i in 1 until fila.length()) {
+                filaSemInvalido.put(fila.getJSONObject(i))
+            }
+            preferencias.edit()
+                .putString("fila_pedidos", filaSemInvalido.toString())
+                .apply()
+            notificarEstadoAtualizado()
+            if (filaSemInvalido.length() > 0) {
+                processarProximaFila()
+            }
             return
         }
 
@@ -531,9 +521,7 @@ private fun enviarSmsSyncServico(
             put("origemRemota", origemRemota)
         }
 
-        // Retirar o pedido da fila e guardar o pedido ativo.
         val novaFila = JSONArray()
-
         for (i in 1 until fila.length()) {
             novaFila.put(fila.getJSONObject(i))
         }
@@ -552,12 +540,8 @@ private fun enviarSmsSyncServico(
             .putLong("timestamp", System.currentTimeMillis())
             .apply()
 
-                Log.i(
-            TAG,
-            "A iniciar pedido: $numero, $megas MB, SIM $sim."
-        )
+        Log.i(TAG, "A iniciar pedido: $numero, $megas MB, SIM $sim.")
 
-        // LIMPAR O ESTADO DO USSD ANTERIOR
         val debugPrefs = getSharedPreferences(
             "ussd_debug",
             Context.MODE_PRIVATE
@@ -569,9 +553,10 @@ private fun enviarSmsSyncServico(
             .putString("ultimo_resultado", "")
             .apply()
 
-        // INICIAR O NOVO PEDIDO
+        notificarEstadoAtualizado()
         iniciarUssd("*162#", sim, pedidoJson, novaFila)
     }
+
     // ============================================================
     // INICIAR USSD
     // ============================================================
@@ -582,7 +567,6 @@ private fun enviarSmsSyncServico(
         pedidoJson: JSONObject,
         filaRestante: JSONArray
     ) {
-
         val uri = Uri.parse(
             "tel:" + Uri.encode(codigoUssd)
         )
@@ -591,7 +575,6 @@ private fun enviarSmsSyncServico(
             Intent.ACTION_CALL,
             uri
         ).apply {
-
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
             val simIndex = (slotSim - 1).coerceAtLeast(0)
@@ -604,24 +587,12 @@ private fun enviarSmsSyncServico(
 
         try {
             startActivity(chamada)
-
-            Log.i(
-                TAG,
-                "USSD iniciado pelo SIM $slotSim."
-            )
-
+            Log.i(TAG, "USSD iniciado pelo SIM $slotSim.")
         } catch (e: Exception) {
+            Log.e(TAG, "Não foi possível iniciar o USSD.", e)
 
-            Log.e(
-                TAG,
-                "Não foi possível iniciar o USSD.",
-                e
-            )
-
-            // Devolver o pedido ao início da fila.
             val filaRestaurada = JSONArray().apply {
                 put(pedidoJson)
-
                 for (i in 0 until filaRestante.length()) {
                     put(filaRestante.getJSONObject(i))
                 }
@@ -635,6 +606,8 @@ private fun enviarSmsSyncServico(
             ussdPedidoPrefs.edit()
                 .putBoolean("ativo", false)
                 .apply()
+
+            notificarEstadoAtualizado()
         }
     }
 
@@ -643,7 +616,6 @@ private fun enviarSmsSyncServico(
     // ============================================================
 
     private fun verificarNovoDia() {
-
         val hoje = SimpleDateFormat(
             "yyyy-MM-dd",
             Locale.getDefault()
@@ -655,7 +627,6 @@ private fun enviarSmsSyncServico(
         ) ?: ""
 
         if (dataGuardada != hoje) {
-
             preferencias.edit()
                 .putInt("sim1_usados", 0)
                 .putInt("sim2_usados", 0)
@@ -671,7 +642,6 @@ private fun enviarSmsSyncServico(
     // ============================================================
 
     private fun registarReceptor() {
-
         if (receptorRegistado) return
 
         val filtro = IntentFilter().apply {
@@ -680,15 +650,12 @@ private fun enviarSmsSyncServico(
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-
             registerReceiver(
                 novoPedidoReceiver,
                 filtro,
                 Context.RECEIVER_NOT_EXPORTED
             )
-
         } else {
-
             registerReceiver(
                 novoPedidoReceiver,
                 filtro
@@ -703,9 +670,7 @@ private fun enviarSmsSyncServico(
     // ============================================================
 
     private fun criarCanalNotificacao() {
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-
             val canal = NotificationChannel(
                 CHANNEL_ID,
                 "Executor NGUIRAZE NET",
@@ -725,14 +690,12 @@ private fun enviarSmsSyncServico(
     // ============================================================
 
     override fun onDestroy() {
-
         if (receptorRegistado) {
             unregisterReceiver(novoPedidoReceiver)
             receptorRegistado = false
         }
 
         Log.i(TAG, "Serviço encerrado.")
-
         super.onDestroy()
     }
 
