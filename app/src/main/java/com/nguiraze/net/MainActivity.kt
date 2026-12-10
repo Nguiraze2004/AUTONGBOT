@@ -23,6 +23,7 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.util.Base64
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -32,14 +33,16 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Switch
-import android.widget.TextView 
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
-import android.util.Log
 
 // ============================================================
 // 1. MODELOS
@@ -109,106 +112,112 @@ class MainActivity : Activity() {
 
     private var pedidoEmCurso: PedidoFila? = null
 
-    
-private fun guardarFila() {
-    val json = org.json.JSONArray()
+    private fun guardarFila() {
+        val json = JSONArray()
 
-    filaEspera.forEach { pedido ->
-        val item = org.json.JSONObject().apply {
+        filaEspera.forEach { pedido ->
+            val item = JSONObject().apply {
+                put("id", pedido.id)
+                put("numero", pedido.numeroCliente)
+                put("megas", pedido.megas)
+                put("hora", pedido.hora)
+                put("origemRemota", pedido.origemRemota ?: "")
+            }
+            json.put(item)
+        }
+
+        preferencias.edit()
+            .putString("fila_pedidos", json.toString())
+            .apply()
+    }
+
+    private fun carregarFila() {
+        filaEspera.clear()
+
+        val bruto = preferencias.getString("fila_pedidos", "") ?: ""
+        if (bruto.isBlank()) return
+
+        try {
+            val json = JSONArray(bruto)
+
+            for (i in 0 until json.length()) {
+                val item = json.getJSONObject(i)
+
+                filaEspera.add(
+                    PedidoFila(
+                        id = item.optString("id"),
+                        numeroCliente = item.optString("numero"),
+                        megas = item.optInt("megas"),
+                        hora = item.optString("hora"),
+                        origemRemota = item.optString("origemRemota").ifBlank { null }
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            Log.e("NGUIRAZE_FILA", "Erro ao carregar fila", e)
+        }
+    }
+
+    // ============================================================
+    // PEDIDO EM EXECUÇÃO - PERSISTÊNCIA
+    // ============================================================
+
+    private fun guardarPedidoEmCurso() {
+        val pedido = pedidoEmCurso
+
+        if (pedido == null) {
+            preferencias.edit()
+                .remove("pedido_em_curso")
+                .apply()
+            return
+        }
+
+        val json = JSONObject().apply {
             put("id", pedido.id)
             put("numero", pedido.numeroCliente)
             put("megas", pedido.megas)
             put("hora", pedido.hora)
             put("origemRemota", pedido.origemRemota ?: "")
         }
-        json.put(item)
+
+        preferencias.edit()
+            .putString("pedido_em_curso", json.toString())
+            .apply()
     }
 
-    preferencias.edit()
-        .putString("fila_pedidos", json.toString())
-        .apply()
-}
+    private fun carregarPedidoEmCurso() {
+        val bruto = preferencias.getString("pedido_em_curso", "") ?: ""
 
-private fun carregarFila() {
-    filaEspera.clear()
-
-    val bruto = preferencias.getString("fila_pedidos", "") ?: ""
-    if (bruto.isBlank()) return
-
-    try {
-        val json = org.json.JSONArray(bruto)
-
-        for (i in 0 until json.length()) {
-            val item = json.getJSONObject(i)
-
-            filaEspera.add(
-                PedidoFila(
-                    id = item.getString("id"),
-                    numeroCliente = item.getString("numero"),
-                    megas = item.getInt("megas"),
-                    hora = item.getString("hora"),
-                    origemRemota = item.optString("origemRemota").ifBlank { null }
-                )
-            )
+        if (bruto.isBlank()) {
+            pedidoEmCurso = null
+            return
         }
-    } catch (e: Exception) {
-        android.util.Log.e("NGUIRAZE_FILA", "Erro ao carregar fila", e)
+
+        try {
+            val json = JSONObject(bruto)
+
+            pedidoEmCurso = PedidoFila(
+                id = json.optString("id"),
+                numeroCliente = json.optString("numero"),
+                megas = json.optInt("megas"),
+                hora = json.optString("hora"),
+                origemRemota = json.optString("origemRemota").ifBlank { null }
+            )
+        } catch (e: Exception) {
+            Log.e("NGUIRAZE_FILA", "Erro ao recuperar pedido ativo", e)
+            pedidoEmCurso = null
+        }
     }
-}
 
- // ============================================================
- // PEDIDO EM EXECUÇÃO - PERSISTÊNCIA
- // ============================================================
+    private fun sincronizarEstadoCompleto() {
+        verificarNovoDia()
+        carregarContadores()
+        carregarPedidoEmCurso()
+        carregarFila()
+        carregarHistoricoTransferencias()
+        sincronizarExecutoresComEstado()
+    }
 
- private fun guardarPedidoEmCurso() {
-     val pedido = pedidoEmCurso
-
-     if (pedido == null) {
-         preferencias.edit()
-             .remove("pedido_em_curso")
-             .apply()
-         return
-     }
-
-     val json = org.json.JSONObject().apply {
-         put("id", pedido.id)
-         put("numero", pedido.numeroCliente)
-         put("megas", pedido.megas)
-         put("hora", pedido.hora)
-         put("origemRemota", pedido.origemRemota ?: "")
-     }
-
-     preferencias.edit()
-         .putString("pedido_em_curso", json.toString())
-         .apply()
- }
-
- private fun carregarPedidoEmCurso() {
-     val bruto = preferencias.getString("pedido_em_curso", "") ?: ""
-
-     if (bruto.isBlank()) {
-         pedidoEmCurso = null
-         return
-     }
-
-     try {
-         val json = org.json.JSONObject(bruto)
-
-         pedidoEmCurso = PedidoFila(
-             id = json.getString("id"),
-             numeroCliente = json.getString("numero"),
-             megas = json.getInt("megas"),
-             hora = json.getString("hora"),
-             origemRemota = json.optString("origemRemota").ifBlank { null }
-         )
-
-     } catch (e: Exception) {
-         android.util.Log.e("NGUIRAZE_FILA", "Erro ao recuperar pedido ativo", e)
-         pedidoEmCurso = null
-     }
- }
-
- 
     // -------------------- CONTROLO DOS SIMs --------------------
 
     private var simSelecionado = 1
@@ -225,12 +234,12 @@ private fun carregarFila() {
 
     private var filtroConclusao = "Todos"
     private var filaPausada: Boolean
-    get() = preferencias.getBoolean("fila_pausada", false)
-    set(valor) {
-        preferencias.edit()
-            .putBoolean("fila_pausada", valor)
-            .apply()
-    }
+        get() = preferencias.getBoolean("fila_pausada", false)
+        set(valor) {
+            preferencias.edit()
+                .putBoolean("fila_pausada", valor)
+                .apply()
+        }
     private var metaGb = 10
 
     private val preferencias by lazy {
@@ -241,7 +250,6 @@ private fun carregarFila() {
         getSharedPreferences("nguiraze_sms_sync", Context.MODE_PRIVATE)
     }
 
-    // ESTADO DO EXECUTOR LOCAL
     private var executorLocalAtivo: Boolean
         get() = preferencias.getBoolean("executor_local_ativo", true)
         set(valor) {
@@ -258,46 +266,27 @@ private fun carregarFila() {
         getSharedPreferences("ussd_pedido_ativo", Context.MODE_PRIVATE)
     }
 
-    // AVISO DE TRANSFERÊNCIA TERMINADA 
-private val ussdTerminadoReceiver = object : BroadcastReceiver() {
-
-    override fun onReceive(
-        context: Context?,
-        intent: Intent?
-    ) {
-
-        when (intent?.action) {
-
-            "com.nguiraze.net.USSD_TERMINADO" -> {
-
-                Log.i(
-                    "NGUIRAZE_FILA",
-                    "USSD terminado. O serviço irá finalizar o pedido."
-                )
-
-                // A finalização pertence exclusivamente ao FilaExecutorService.
+    private val eventosReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                "com.nguiraze.net.NOVO_PEDIDO_SMS" -> {
+                    Log.i("NGUIRAZE_FILA", "Novo pedido SMS recebido.")
+                    consumirNgsyncPendentes()
+                    processarProximaFilaSePossivel()
+                }
+                "com.nguiraze.net.USSD_TERMINADO",
+                FilaExecutorService.ACTION_ESTADO_ATUALIZADO -> {
+                    sincronizarEstadoCompleto()
+                }
             }
 
-            "com.nguiraze.net.NOVO_PEDIDO_SMS" -> {
-
-                Log.i(
-                    "NGUIRAZE_FILA",
-                    "Novo pedido SMS recebido."
-                )
-
-                consumirNgsyncPendentes()
-                carregarFila()
-                processarProximaFilaSePossivel()
+            sincronizarEstadoCompleto()
+            if (::content.isInitialized) {
+                navegarPara(abaAtual)
             }
-        }
-
-        if (::content.isInitialized) {
-            navegarPara(abaAtual)
         }
     }
-}
 
-   
     // ============================================================
     // 3. INICIALIZAÇÃO
     // ============================================================
@@ -334,9 +323,7 @@ private val ussdTerminadoReceiver = object : BroadcastReceiver() {
         }
 
         inicializarExecutores()
-carregarContadores()
-carregarHistoricoTransferencias()
-verificarNovoDia()
+        sincronizarEstadoCompleto()
 
         window.statusBarColor = bgTop
         window.navigationBarColor = bgBot
@@ -389,69 +376,68 @@ verificarNovoDia()
         )
 
         setContentView(root)
-        
-// RECUPERAR ESTADO DA FILA
-carregarFila()
-carregarPedidoEmCurso()
 
-// INICIAR SERVIÇO DA FILA
-val servicoFila = Intent(
-    this,
-    FilaExecutorService::class.java
-).apply {
-    action = FilaExecutorService.ACTION_INICIAR
-}
+        val servicoFila = Intent(
+            this,
+            FilaExecutorService::class.java
+        ).apply {
+            action = FilaExecutorService.ACTION_INICIAR
+        }
 
-if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-    startForegroundService(servicoFila)
-} else {
-    startService(servicoFila)
-}
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(servicoFila)
+            } else {
+                startService(servicoFila)
+            }
+        } catch (e: Exception) {
+            Log.e("NGUIRAZE_FILA", "Erro ao iniciar serviço na criação", e)
+        }
 
-// PROCESSAR SMS PENDENTES
-consumirNgsyncPendentes()
-
-navegarPara("Início")
-
+        consumirNgsyncPendentes()
+        sincronizarEstadoCompleto()
+        navegarPara("Início")
     }
+
     private fun carregarHistoricoTransferencias() {
-    val dados = preferencias.getString("historico_transferencias", "") ?: ""
+        val dados = preferencias.getString("historico_transferencias", "") ?: ""
 
-    concluidos.clear()
+        concluidos.clear()
 
-    if (dados.isBlank()) return
+        if (dados.isBlank()) return
 
-    dados.lines().forEach { linha ->
-        val partes = linha.split("|")
+        dados.lines().forEach { linha ->
+            val partes = linha.split("|")
 
-        if (partes.size == 6) {
-            concluidos.add(
-                TransacaoConcluida(
-                    numeroCliente = partes[0],
-                    megas = partes[1].toIntOrNull() ?: 0,
-                    valorMT = partes[2].toIntOrNull() ?: 0,
-                    hora = partes[3],
-                    simInfo = partes[4],
-                    status = partes[5]
+            if (partes.size == 6) {
+                concluidos.add(
+                    TransacaoConcluida(
+                        numeroCliente = partes[0],
+                        megas = partes[1].toIntOrNull() ?: 0,
+                        valorMT = partes[2].toIntOrNull() ?: 0,
+                        hora = partes[3],
+                        simInfo = partes[4],
+                        status = partes[5]
+                    )
                 )
-            )
+            }
         }
     }
-    }
-    private fun guardarHistoricoTransferencias() {
-    val dados = concluidos.joinToString("\n") { item ->
-        "${item.numeroCliente}|${item.megas}|${item.valorMT}|${item.hora}|${item.simInfo}|${item.status}"
-    }
 
-    preferencias.edit()
-        .putString("historico_transferencias", dados)
-        .apply()
+    private fun guardarHistoricoTransferencias() {
+        val dados = concluidos.joinToString("\n") { item ->
+            "${item.numeroCliente}|${item.megas}|${item.valorMT}|${item.hora}|${item.simInfo}|${item.status}"
+        }
+
+        preferencias.edit()
+            .putString("historico_transferencias", dados)
+            .apply()
     }
 
     override fun onResume() {
         super.onResume()
-        verificarNovoDia()
         consumirNgsyncPendentes()
+        sincronizarEstadoCompleto()
         processarProximaFilaSePossivel()
         if (::content.isInitialized) {
             navegarPara(abaAtual)
@@ -461,66 +447,75 @@ navegarPara("Início")
     override fun onStart() {
         super.onStart()
 
-        val filtro = IntentFilter("com.nguiraze.net.USSD_TERMINADO")
-filtro.addAction("com.nguiraze.net.NOVO_PEDIDO_SMS")
-filtro.addAction("com.nguiraze.net.FILA_ATUALIZADA")
+        val filtro = IntentFilter().apply {
+            addAction("com.nguiraze.net.USSD_TERMINADO")
+            addAction("com.nguiraze.net.NOVO_PEDIDO_SMS")
+            addAction(FilaExecutorService.ACTION_ESTADO_ATUALIZADO)
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(
-                ussdTerminadoReceiver,
+                eventosReceiver,
                 filtro,
                 Context.RECEIVER_NOT_EXPORTED
             )
         } else {
-            registerReceiver(ussdTerminadoReceiver, filtro)
+            registerReceiver(eventosReceiver, filtro)
         }
     }
 
     override fun onStop() {
-        unregisterReceiver(ussdTerminadoReceiver)
+        try {
+            unregisterReceiver(eventosReceiver)
+        } catch (_: Exception) {
+        }
         super.onStop()
     }
 
     // ============================================================
     // 4. EXECUTORES, NAVEGAÇÃO, USSD E SINCRONIZAÇÃO SMS
     // ============================================================
+
     private fun inicializarExecutores() {
-    if (executores.isNotEmpty()) return
+        if (executores.isNotEmpty()) return
 
-    val executor1Online = preferencias.getBoolean(
-        "executor_1_online",
-        executorLocalAtivo
-    )
+        val executor1Online = preferencias.getBoolean(
+            "executor_1_online",
+            executorLocalAtivo
+        )
 
-    val executor2Online = preferencias.getBoolean(
-        "executor_2_online",
-        true
-    )
+        val executor2Online = preferencias.getBoolean(
+            "executor_2_online",
+            true
+        )
 
-    executorLocalAtivo = executor1Online
+        executorLocalAtivo = executor1Online
 
-    executores.addAll(
-        listOf(
-            AgenteExecutor(
-                1, "CENTRAL", "A1",
-                executor1Online, sim1Usados, "SIM 1"
-            ),
-            AgenteExecutor(
-                2, "Agente Local 2", "A2",
-                executor2Online, sim2Usados, "SIM 2"
+        executores.addAll(
+            listOf(
+                AgenteExecutor(
+                    1, "CENTRAL", "A1",
+                    executor1Online, sim1Usados, "SIM 1"
+                ),
+                AgenteExecutor(
+                    2, "Agente Local 2", "A2",
+                    executor2Online, sim2Usados, "SIM 2"
+                )
             )
         )
-    )
-}
-
-private fun sincronizarExecutoresComEstado() {
-    if (executores.size >= 1) {
-        executores[0].vendas = sim1Usados
     }
 
-    if (executores.size >= 2) {
-        executores[1].vendas = sim2Usados
+    private fun sincronizarExecutoresComEstado() {
+        if (executores.size >= 1) {
+            executores[0].vendas = sim1Usados
+            executores[0].online = preferencias.getBoolean("executor_1_online", executorLocalAtivo)
+        }
+
+        if (executores.size >= 2) {
+            executores[1].vendas = sim2Usados
+            executores[1].online = preferencias.getBoolean("executor_2_online", true)
+        }
     }
-}
 
     private fun obterNumeroSim(slot: Int): String {
         val chave = if (slot == 1) "sim1_numero" else "sim2_numero"
@@ -693,8 +688,8 @@ private fun sincronizarExecutoresComEstado() {
         val id = partes[2].trim()
         val chaveSync = "$acao:$id"
 
-if (jaProcessouSyncId(chaveSync)) return
-marcarSyncIdVisto(chaveSync)
+        if (jaProcessouSyncId(chaveSync)) return
+        marcarSyncIdVisto(chaveSync)
         registarEventoSync(enviado = false)
 
         when (acao) {
@@ -717,38 +712,17 @@ marcarSyncIdVisto(chaveSync)
                     simSelecionado = sim
                     guardarContadores()
 
-   val usadosDoSim = if (sim == 1) sim1Usados else sim2Usados
+                    carregarFila()
+                    filaEspera.add(pedido)
+                    guardarFila()
 
-if (
-    executorLocalAtivo &&
-    pedidoEmCurso == null &&
-    !filaPausada &&
-    usadosDoSim < limiteDiarioSim
-) {
-    pedidoEmCurso = pedido
-    guardarPedidoEmCurso()
+                    processarProximaFilaSePossivel()
 
-    ussdPedidoPrefs.edit()
-        .putBoolean("ativo", true)
-        .putString("numero", pedido.numeroCliente)
-        .putInt("megas", pedido.megas)
-        .putInt("sim", sim)
-        .putLong("timestamp", System.currentTimeMillis())
-        .apply()
-
-    iniciarUssd("*162#", sim)
-
-} else {
-    filaEspera.add(pedido)
-    guardarFila()
-}
-
-if (::content.isInitialized && (abaAtual == "Fila" || abaAtual == "Início")) {
-    navegarPara(abaAtual)
-}
-
-}
-   }
+                    if (::content.isInitialized && (abaAtual == "Fila" || abaAtual == "Início")) {
+                        navegarPara(abaAtual)
+                    }
+                }
+            }
 
             "STATUS" -> {
                 if (partes.size < 6) return
@@ -784,8 +758,6 @@ if (::content.isInitialized && (abaAtual == "Fila" || abaAtual == "Início")) {
         }
     }
 
- 
-
     private fun calcularValorEstimadoMT(megas: Int): Int {
         return when {
             megas <= 0 -> 0
@@ -793,87 +765,77 @@ if (::content.isInitialized && (abaAtual == "Fila" || abaAtual == "Início")) {
             else -> ((megas / 100.0) * 10.0).toInt().coerceAtLeast(10)
         }
     }
-      
-private fun despacharDoPagamento(numero: String, megas: Int) {
-    val limpo = normalizarNumeroMocambique(numero)
 
-    if (limpo.length < 9 || megas <= 0) {
+    private fun despacharDoPagamento(numero: String, megas: Int) {
+        val limpo = normalizarNumeroMocambique(numero)
+
+        if (limpo.length < 9 || megas <= 0) {
+            Toast.makeText(
+                this,
+                "Dados insuficientes para enviar megas.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        val hora = SimpleDateFormat(
+            "HH:mm",
+            Locale.getDefault()
+        ).format(Date())
+
+        val novoPedido = PedidoFila(
+            id = UUID.randomUUID().toString(),
+            numeroCliente = limpo,
+            megas = megas,
+            hora = hora
+        )
+
+        carregarFila()
+        filaEspera.add(novoPedido)
+        guardarFila()
+
         Toast.makeText(
             this,
-            "Dados insuficientes para enviar megas.",
+            "Pedido adicionado à fila: $limpo (${megas} MB).",
             Toast.LENGTH_SHORT
         ).show()
-        return
+
+        processarProximaFilaSePossivel()
     }
 
-    val hora = SimpleDateFormat(
-        "HH:mm",
-        Locale.getDefault()
-    ).format(Date())
-
-    val novoPedido = PedidoFila(
-        id = java.util.UUID.randomUUID().toString(),
-        numeroCliente = limpo,
-        megas = megas,
-        hora = hora
-    )
-
-    filaEspera.add(novoPedido)
-    guardarFila()
-
-    Toast.makeText(
-        this,
-        "Pedido adicionado à fila: $limpo (${megas} MB).",
-        Toast.LENGTH_SHORT
-    ).show()
-
-    processarProximaFilaSePossivel()
-}
-
-    private fun selecionarProximoSimDisponivel(): Int? {
-        return when {
-            sim1Usados < limiteDiarioSim -> 1
-            sim2Usados < limiteDiarioSim -> 2
-            else -> null
-        }
-    }
-    
-private fun processarProximaFilaSePossivel() {
-
-    val servico = Intent(
-        this,
-        FilaExecutorService::class.java
-    ).apply {
-        action = FilaExecutorService.ACTION_PROCESSAR_FILA
-    }
-
-    try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(servico)
-        } else {
-            startService(servico)
-        }
-
-        android.util.Log.i(
-            "NGUIRAZE_FILA",
-            "Pedido enviado ao serviço para processar a fila."
-        )
-
-    } catch (e: Exception) {
-        android.util.Log.e(
-            "NGUIRAZE_FILA",
-            "Erro ao solicitar processamento da fila.",
-            e
-        )
-
-        Toast.makeText(
+    private fun processarProximaFilaSePossivel() {
+        val servico = Intent(
             this,
-            "Não foi possível iniciar o serviço da fila.",
-            Toast.LENGTH_LONG
-        ).show()
+            FilaExecutorService::class.java
+        ).apply {
+            action = FilaExecutorService.ACTION_PROCESSAR_FILA
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(servico)
+            } else {
+                startService(servico)
+            }
+
+            Log.i(
+                "NGUIRAZE_FILA",
+                "Pedido enviado ao serviço para processar a fila."
+            )
+        } catch (e: Exception) {
+            Log.e(
+                "NGUIRAZE_FILA",
+                "Erro ao solicitar processamento da fila.",
+                e
+            )
+
+            Toast.makeText(
+                this,
+                "Não foi possível iniciar o serviço da fila.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
-    
-}
 
     // ============================================================
     // 5. TELA INICIAL
@@ -1134,31 +1096,31 @@ private fun processarProximaFilaSePossivel() {
             }
         )
 
-            val filaBar = cardBox(cardDark, borderBlue).apply {
-    orientation = LinearLayout.HORIZONTAL
-    gravity = Gravity.CENTER_VERTICAL
+        val filaBar = cardBox(cardDark, borderBlue).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
 
-    addView(
-        txt("FILA DE ESPERA (${filaEspera.size})", 12f, lightBlue, true),
-        LinearLayout.LayoutParams(0, -2, 1f)
-    )
+            addView(
+                txt("FILA DE ESPERA (${filaEspera.size})", 12f, lightBlue, true),
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
 
-    addView(
-        smallActionBtn(
-            if (filaPausada) "▶ Retomar" else "❚❚ Pausar",
-            yellow
-        ) {
-            filaPausada = !filaPausada
+            addView(
+                smallActionBtn(
+                    if (filaPausada) "▶ Retomar" else "❚❚ Pausar",
+                    yellow
+                ) {
+                    filaPausada = !filaPausada
 
-            if (!filaPausada) {
-                processarProximaFilaSePossivel()
-            }
+                    if (!filaPausada) {
+                        processarProximaFilaSePossivel()
+                    }
 
-            navegarPara("Início")
-        },
-        LinearLayout.LayoutParams(dp(95), dp(32))
-    )
-  }
+                    navegarPara("Início")
+                },
+                LinearLayout.LayoutParams(dp(95), dp(32))
+            )
+        }
 
         content.addView(filaBar)
 
@@ -1293,168 +1255,160 @@ private fun processarProximaFilaSePossivel() {
 
         content.addView(indicadores)
 
-fun renderizarExecutores(filtro: String = "") {
-    listaExecutoresContainer.removeAllViews()
+        fun renderizarExecutores(filtro: String = "") {
+            listaExecutoresContainer.removeAllViews()
 
-    val termo = filtro.trim().lowercase(Locale.ROOT)
+            val termo = filtro.trim().lowercase(Locale.ROOT)
 
-    val filtrados = executores.filter { agente ->
-        termo.isBlank() ||
-            agente.nome.lowercase(Locale.ROOT).contains(termo) ||
-            agente.simTag.lowercase(Locale.ROOT).contains(termo)
-    }
-
-    if (filtrados.isEmpty()) {
-        listaExecutoresContainer.addView(emptyStateCard("Nenhum agente encontrado."))
-        return
-    }
-
-    val linhaCartoes = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.START
-    }
-
-    filtrados.forEachIndexed { idx, agente ->
-
-        val onlineAgente = agente.online
-        val corEstado = if (onlineAgente) green else yellow
-        val fundoEstado = if (onlineAgente) greenBg else Color.rgb(55, 43, 12)
-
-        val cardAgente = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = roundRect(
-                cardDark,
-                if (onlineAgente) Color.rgb(48, 150, 105) else borderBlue,
-                18
-            )
-        }
-
-        // TOPO: AVATAR + NOME
-        val topo = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val badgeSigla = txt(agente.sigla, 15f, white, true).apply {
-            gravity = Gravity.CENTER
-            background = oval(
-                if (onlineAgente) Color.rgb(14, 72, 52)
-                else Color.rgb(45, 36, 14),
-                corEstado
-            )
-        }
-
-        val colTit = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(9), 0, 0, 0)
-
-            addView(txt(agente.nome, 13f, white, true).apply {
-                maxLines = 1
-            })
-
-            addView(txt("#${agente.id}", 11f, lightBlue))
-        }
-
-        topo.addView(
-            badgeSigla,
-            LinearLayout.LayoutParams(dp(44), dp(44))
-        )
-
-        topo.addView(
-            colTit,
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-
-        cardAgente.addView(topo)
-
-        // ESTADO ONLINE
-        val pillEstado = pillBadge(
-            if (onlineAgente) "● Online" else "● Offline",
-            corEstado,
-            fundoEstado,
-            Color.TRANSPARENT
-        ).apply {
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-        }
-
-        cardAgente.addView(
-            pillEstado,
-            LinearLayout.LayoutParams(-2, -2).apply {
-                topMargin = dp(10)
-            }
-        )
-
-        // SEPARADOR
-        val separador = View(this).apply {
-            setBackgroundColor(borderBlue)
-        }
-
-        cardAgente.addView(
-            separador,
-            LinearLayout.LayoutParams(-1, dp(1)).apply {
-                topMargin = dp(10)
-                bottomMargin = dp(8)
-            }
-        )
-
-        // VENDAS
-        cardAgente.addView(
-            txt("${agente.vendas}", 24f, corEstado, true)
-        )
-
-        val rodapeVendas = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        rodapeVendas.addView(
-            txt("vendas", 11f, lightBlue),
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-
-        rodapeVendas.addView(
-            txt("⌁", 17f, corEstado, true)
-        )
-
-        cardAgente.addView(
-            rodapeVendas,
-            LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(2)
-            }
-        )
-
-        // MANTER A ALTERNÂNCIA DE ESTADO
-    cardAgente.setOnClickListener {
-    agente.online = !agente.online
-
-    if (agente.id == 1) {
-        executorLocalAtivo = agente.online
-    }
-
-    preferencias.edit()
-        .putBoolean("executor_${agente.id}_online", agente.online)
-        .apply()
-
-    if (agente.id == 1 && agente.online) {
-        processarProximaFilaSePossivel()
-    }
-
-    navegarPara("Fila")
+            val filtrados = executores.filter { agente ->
+                termo.isBlank() ||
+                    agente.nome.lowercase(Locale.ROOT).contains(termo) ||
+                    agente.simTag.lowercase(Locale.ROOT).contains(termo)
             }
 
-        linhaCartoes.addView(
-            cardAgente,
-            LinearLayout.LayoutParams(dp(182), -2).apply {
-                if (idx > 0) leftMargin = dp(10)
+            if (filtrados.isEmpty()) {
+                listaExecutoresContainer.addView(emptyStateCard("Nenhum agente encontrado."))
+                return
             }
-        )
-    }
 
-    listaExecutoresContainer.addView(linhaCartoes)
-}
+            val linhaCartoes = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.START
+            }
 
-        
+            filtrados.forEachIndexed { idx, agente ->
+                val onlineAgente = agente.online
+                val corEstado = if (onlineAgente) green else yellow
+                val fundoEstado = if (onlineAgente) greenBg else Color.rgb(55, 43, 12)
+
+                val cardAgente = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    background = roundRect(
+                        cardDark,
+                        if (onlineAgente) Color.rgb(48, 150, 105) else borderBlue,
+                        18
+                    )
+                }
+
+                val topo = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+
+                val badgeSigla = txt(agente.sigla, 15f, white, true).apply {
+                    gravity = Gravity.CENTER
+                    background = oval(
+                        if (onlineAgente) Color.rgb(14, 72, 52)
+                        else Color.rgb(45, 36, 14),
+                        corEstado
+                    )
+                }
+
+                val colTit = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(9), 0, 0, 0)
+
+                    addView(txt(agente.nome, 13f, white, true).apply {
+                        maxLines = 1
+                    })
+
+                    addView(txt("#${agente.id}", 11f, lightBlue))
+                }
+
+                topo.addView(
+                    badgeSigla,
+                    LinearLayout.LayoutParams(dp(44), dp(44))
+                )
+
+                topo.addView(
+                    colTit,
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+
+                cardAgente.addView(topo)
+
+                val pillEstado = pillBadge(
+                    if (onlineAgente) "● Online" else "● Offline",
+                    corEstado,
+                    fundoEstado,
+                    Color.TRANSPARENT
+                ).apply {
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                }
+
+                cardAgente.addView(
+                    pillEstado,
+                    LinearLayout.LayoutParams(-2, -2).apply {
+                        topMargin = dp(10)
+                    }
+                )
+
+                val separador = View(this).apply {
+                    setBackgroundColor(borderBlue)
+                }
+
+                cardAgente.addView(
+                    separador,
+                    LinearLayout.LayoutParams(-1, dp(1)).apply {
+                        topMargin = dp(10)
+                        bottomMargin = dp(8)
+                    }
+                )
+
+                cardAgente.addView(
+                    txt("${agente.vendas}", 24f, corEstado, true)
+                )
+
+                val rodapeVendas = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+
+                rodapeVendas.addView(
+                    txt("vendas", 11f, lightBlue),
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+
+                rodapeVendas.addView(
+                    txt("⌁", 17f, corEstado, true)
+                )
+
+                cardAgente.addView(
+                    rodapeVendas,
+                    LinearLayout.LayoutParams(-1, -2).apply {
+                        topMargin = dp(2)
+                    }
+                )
+
+                cardAgente.setOnClickListener {
+                    agente.online = !agente.online
+
+                    if (agente.id == 1) {
+                        executorLocalAtivo = agente.online
+                    }
+
+                    preferencias.edit()
+                        .putBoolean("executor_${agente.id}_online", agente.online)
+                        .apply()
+
+                    if (agente.id == 1 && agente.online) {
+                        processarProximaFilaSePossivel()
+                    }
+
+                    navegarPara("Fila")
+                }
+
+                linhaCartoes.addView(
+                    cardAgente,
+                    LinearLayout.LayoutParams(dp(182), -2).apply {
+                        if (idx > 0) leftMargin = dp(10)
+                    }
+                )
+            }
+
+            listaExecutoresContainer.addView(linhaCartoes)
+        }
 
         content.addView(
             txt("💻  EXECUTORES", 11f, lightBlue, true).apply {
@@ -1589,57 +1543,34 @@ fun renderizarExecutores(filtro: String = "") {
                     enviarSmsSync("NGSYNC|SEND|${novoPedido.id}|${novoPedido.numeroCliente}|${novoPedido.megas}|$simSelecionado")
                 }
 
+                carregarFila()
+                filaEspera.add(novoPedido)
+                guardarFila()
+
                 val usadosAtivo = if (simSelecionado == 1) sim1Usados else sim2Usados
 
                 if (usadosAtivo >= limiteDiarioSim) {
-                    filaEspera.add(novoPedido)
                     Toast.makeText(
                         this,
-                        "Limite do SIM $simSelecionado atingido ($limiteDiarioSim). Mude de SIM na aba SIMs.",
+                        "Limite do SIM $simSelecionado atingido ($limiteDiarioSim). Pedido na fila.",
                         Toast.LENGTH_LONG
                     ).show()
-                    navegarPara("Fila")
-                    return@smallActionBtn
-                }
-
-                if (filaPausada || !executorLocalAtivo) {
-                    filaEspera.add(novoPedido)
+                } else if (filaPausada || !executorLocalAtivo) {
                     Toast.makeText(
                         this,
                         "Pedido guardado na fila de espera.",
                         Toast.LENGTH_SHORT
                     ).show()
-                    navegarPara("Fila")
-                    return@smallActionBtn
-                }
-
-                if (pedidoEmCurso == null) {
-                    pedidoEmCurso = novoPedido
-
-                    ussdPedidoPrefs.edit()
-                        .putBoolean("ativo", true)
-                        .putString("numero", novoPedido.numeroCliente)
-                        .putInt("megas", novoPedido.megas)
-                        .putInt("sim", simSelecionado)
-                        .putLong("timestamp", System.currentTimeMillis())
-                        .apply()
-
-                    Toast.makeText(
-                        this,
-                        "A iniciar USSD *162# para ${novoPedido.numeroCliente} (SIM $simSelecionado)...",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    navegarPara("Fila")
-                    iniciarUssd("*162#", simSelecionado)
                 } else {
-                    filaEspera.add(novoPedido)
                     Toast.makeText(
                         this,
-                        "Já existe uma ordem em curso. Pedido adicionado à fila.",
+                        "Pedido enviado para o executor (${novoPedido.numeroCliente}).",
                         Toast.LENGTH_SHORT
                     ).show()
-                    navegarPara("Fila")
+                    processarProximaFilaSePossivel()
                 }
+
+                navegarPara("Fila")
             }
         }
 
@@ -1654,6 +1585,7 @@ fun renderizarExecutores(filtro: String = "") {
                 if (pedidoEmCurso != null) {
                     val num = pedidoEmCurso!!.numeroCliente
                     pedidoEmCurso = null
+                    guardarPedidoEmCurso()
                     ussdPedidoPrefs.edit().putBoolean("ativo", false).apply()
                     Toast.makeText(this, "Ordem em curso ($num) removida.", Toast.LENGTH_SHORT).show()
                     processarProximaFilaSePossivel()
@@ -1683,6 +1615,7 @@ fun renderizarExecutores(filtro: String = "") {
             val btnPararCurso = smallActionBtn("⏸️ Parar", red) {
                 val num = pedidoEmCurso!!.numeroCliente
                 pedidoEmCurso = null
+                guardarPedidoEmCurso()
                 ussdPedidoPrefs.edit().putBoolean("ativo", false).apply()
                 Toast.makeText(this, "Pedido $num interrompido.", Toast.LENGTH_SHORT).show()
                 navegarPara("Fila")
@@ -1713,6 +1646,7 @@ fun renderizarExecutores(filtro: String = "") {
                     if (filaEspera.isNotEmpty()) {
                         val qtd = filaEspera.size
                         filaEspera.clear()
+                        guardarFila()
                         Toast.makeText(
                             this@MainActivity,
                             "Fila limpa ($qtd removido(s)).",
@@ -1752,6 +1686,7 @@ fun renderizarExecutores(filtro: String = "") {
 
             val btnInterromperPedido = smallActionBtn("⏹", red) {
                 filaEspera.removeAll { it.id == pedido.id }
+                guardarFila()
                 Toast.makeText(
                     this@MainActivity,
                     "Pedido ${pedido.numeroCliente} interrompido.",
@@ -1779,6 +1714,7 @@ fun renderizarExecutores(filtro: String = "") {
                 ) {
                     if (concluidos.isNotEmpty()) {
                         concluidos.clear()
+                        guardarHistoricoTransferencias()
                         Toast.makeText(
                             this@MainActivity,
                             "Histórico recente limpo.",
@@ -1910,7 +1846,7 @@ fun renderizarExecutores(filtro: String = "") {
     }
 
     // ============================================================
-    // 8. TELA DE GESTÃO DOS SIMs (ESTILO DA IMAGEM, SEM NÚMERO FIXO)
+    // 8. TELA DE GESTÃO DOS SIMs
     // ============================================================
 
     private fun telaSims() {
@@ -1931,7 +1867,6 @@ fun renderizarExecutores(filtro: String = "") {
             (usadosAtivo.toFloat() / limiteAtual.toFloat()).coerceIn(0f, 1f)
         } else 0f
 
-        // 1. CARTÃO DO SIM ATIVO
         val ativoCard = cardBox(Color.rgb(10, 28, 22), green)
 
         ativoCard.addView(
@@ -2082,7 +2017,6 @@ fun renderizarExecutores(filtro: String = "") {
         ativoCard.addView(barraSyncSim)
         content.addView(ativoCard)
 
-        // 2. OUTROS CARTÕES
         content.addView(
             txt("OUTROS CARTÕES", 12f, lightBlue, true).apply {
                 setPadding(0, dp(8), 0, dp(8))
@@ -2201,7 +2135,6 @@ fun renderizarExecutores(filtro: String = "") {
         outroCard.addView(linhaSaldoOutro)
         content.addView(outroCard)
 
-        // 3. SOBRA AUTOMÁTICA DE MEGAS (NÚMERO EDITÁVEL)
         val sobraAtiva = preferencias.getBoolean("sobra_auto_ativa", false)
         val sobraNumero = preferencias.getString("sobra_auto_numero", "") ?: ""
 
@@ -2255,7 +2188,6 @@ fun renderizarExecutores(filtro: String = "") {
         )
         content.addView(sobraCard)
 
-        // 4. LIMITE DIÁRIO POR SIM
         val limiteCard = cardBox(cardDark, borderBlue)
         limiteCard.addView(txt("Limite diário por SIM", 14f, white, true))
         limiteCard.addView(
@@ -2306,7 +2238,6 @@ fun renderizarExecutores(filtro: String = "") {
         limiteCard.addView(linhaLimite)
         content.addView(limiteCard)
 
-        // 5. DIAGNÓSTICO AVANÇADO
         val diagCard = cardBox(cardDark, borderBlue)
         var diagExpandido = false
 
@@ -3923,150 +3854,126 @@ fun renderizarExecutores(filtro: String = "") {
     // 13. COMPONENTE DO CÍRCULO DE PROGRESSO
     // ============================================================
 
-    
-private inner class RingProgressView(
-    context: Context,
-    private val percentagem: Float,
-    private val valorPrincipal: String,
-    private val textoInferior: String
-) : View(context) {
+    private inner class RingProgressView(
+        context: Context,
+        private val percentagem: Float,
+        private val valorPrincipal: String,
+        private val textoInferior: String
+    ) : View(context) {
 
-    private val paintFundo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = dp(9).toFloat()
-        color = Color.rgb(14, 52, 118)
-    }
+        private val paintFundo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(9).toFloat()
+            color = Color.rgb(14, 52, 118)
+        }
 
-    private val paintProgresso = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = dp(9).toFloat()
-        strokeCap = Paint.Cap.ROUND
-        color = cyan
-    }
+        private val paintProgresso = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(9).toFloat()
+            strokeCap = Paint.Cap.ROUND
+            color = cyan
+        }
 
-    // Pequenos traços azuis exteriores
-    private val paintTracos = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = dp(2).toFloat()
-        strokeCap = Paint.Cap.ROUND
-        color = cyan
-        pathEffect = android.graphics.DashPathEffect(
-            floatArrayOf(dp(2).toFloat(), dp(5).toFloat()),
-            0f
-        )
-    }
+        private val paintTracos = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat()
+            strokeCap = Paint.Cap.ROUND
+            color = cyan
+            pathEffect = android.graphics.DashPathEffect(
+                floatArrayOf(dp(2).toFloat(), dp(5).toFloat()),
+                0f
+            )
+        }
 
-    private val paintValor = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = white
-        textSize = dp(19).toFloat()
-        typeface = Typeface.DEFAULT_BOLD
-        textAlign = Paint.Align.CENTER
-    }
+        private val paintValor = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = white
+            textSize = dp(19).toFloat()
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
 
-    private val paintTexto = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = lightBlue
-        textSize = dp(11).toFloat()
-        textAlign = Paint.Align.CENTER
-    }
+        private val paintTexto = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = lightBlue
+            textSize = dp(11).toFloat()
+            textAlign = Paint.Align.CENTER
+        }
 
-    private var angulo = 0f
-    private var animacao: android.animation.ValueAnimator? = null
+        private var angulo = 0f
+        private var animacao: android.animation.ValueAnimator? = null
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
 
-        animacao = android.animation.ValueAnimator.ofFloat(0f, 360f).apply {
-            duration = 6000
-            repeatCount = android.animation.ValueAnimator.INFINITE
-            interpolator = android.view.animation.LinearInterpolator()
+            animacao = android.animation.ValueAnimator.ofFloat(0f, 360f).apply {
+                duration = 6000
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                interpolator = android.view.animation.LinearInterpolator()
 
-            addUpdateListener {
-                angulo = it.animatedValue as Float
-                invalidate()
+                addUpdateListener {
+                    angulo = it.animatedValue as Float
+                    invalidate()
+                }
+
+                start()
             }
+        }
 
-            start()
+        override fun onDetachedFromWindow() {
+            animacao?.cancel()
+            animacao = null
+            super.onDetachedFromWindow()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+
+            val tamanho = width.coerceAtMost(height).toFloat()
+            val centro = tamanho / 2f
+
+            val raioExterior = tamanho / 2f - dp(5).toFloat()
+
+            canvas.save()
+            canvas.rotate(angulo, centro, centro)
+
+            canvas.drawCircle(
+                centro,
+                centro,
+                raioExterior,
+                paintTracos
+            )
+
+            canvas.restore()
+
+            val padding = dp(12).toFloat()
+            val rect = RectF(
+                padding,
+                padding,
+                tamanho - padding,
+                tamanho - padding
+            )
+
+            canvas.drawArc(rect, 0f, 360f, false, paintFundo)
+            canvas.drawArc(rect, -90f, 360f * percentagem, false, paintProgresso)
+
+            canvas.drawText(
+                valorPrincipal,
+                centro,
+                centro + dp(2),
+                paintValor
+            )
+
+            canvas.drawText(
+                textoInferior,
+                centro,
+                centro + dp(18),
+                paintTexto
+            )
         }
     }
 
-    override fun onDetachedFromWindow() {
-        animacao?.cancel()
-        animacao = null
-        super.onDetachedFromWindow()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-
-        val tamanho = width.coerceAtMost(height).toFloat()
-        val centro = tamanho / 2f
-
-        // Traços exteriores giratórios
-        val raioExterior = tamanho / 2f - dp(5).toFloat()
-
-        canvas.save()
-        canvas.rotate(angulo, centro, centro)
-
-        canvas.drawCircle(
-            centro,
-            centro,
-            raioExterior,
-            paintTracos
-        )
-
-        canvas.restore()
-
-        val padding = dp(12).toFloat()
-        val rect = RectF(
-            padding,
-            padding,
-            tamanho - padding,
-            tamanho - padding
-        )
-
-        // Anel principal permanece parado
-        canvas.drawArc(rect, 0f, 360f, false, paintFundo)
-        canvas.drawArc(rect, -90f, 360f * percentagem, false, paintProgresso)
-
-        // Textos permanecem parados
-        canvas.drawText(
-            valorPrincipal,
-            centro,
-            centro + dp(2),
-            paintValor
-        )
-
-        canvas.drawText(
-            textoInferior,
-            centro,
-            centro + dp(18),
-            paintTexto
-        )
-    }
-}
-
-    
     // ============================================================
-    // 14. HELPERS VISUAIS E USSD
+    // 14. HELPERS VISUAIS E ACESSIBILIDADE
     // ============================================================
-
-    private fun iniciarUssd(codigoUssd: String, slotSim: Int = simSelecionado) {
-        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 101)
-            return
-        }
-
-        val uri = Uri.parse("tel:" + Uri.encode(codigoUssd))
-        val intent = Intent(Intent.ACTION_CALL, uri).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val simIndex = (slotSim - 1).coerceAtLeast(0)
-            putExtra("com.android.phone.extra.slot", simIndex)
-            putExtra("simSlot", simIndex)
-            putExtra("slot", simIndex)
-            putExtra("subscription", simIndex)
-        }
-        startActivity(intent)
-    }
 
     private fun acessibilidadeAtiva(): Boolean {
         return try {
