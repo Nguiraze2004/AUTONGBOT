@@ -32,13 +32,13 @@ class UssdAccessibilityService : AccessibilityService() {
     private val pedidoPrefs by lazy {
         getSharedPreferences("ussd_pedido_ativo", MODE_PRIVATE)
     }
-    
+
     private val simsPrefs by lazy {
-    getSharedPreferences("nguiraze_net_dados", MODE_PRIVATE)
+        getSharedPreferences("nguiraze_net_dados", MODE_PRIVATE)
     }
-    
+
     private val consultaPrefs by lazy {
-    getSharedPreferences("ussd_consulta", MODE_PRIVATE)
+        getSharedPreferences("ussd_consulta", MODE_PRIVATE)
     }
 
     private val clipboard by lazy {
@@ -50,10 +50,11 @@ class UssdAccessibilityService : AccessibilityService() {
     // 1 = Serviços de Internet -> 7
     // 2 = Transferir megas -> 2
     // 3 = Número do recipiente
-    // 4 = Saldo de dados
+    // 4 = Saldo de dados / megas
     // 5 = Aguardar resultado final
     private var passoAtual = 1
-    // Modo da sessão USSD
+    private var ultimoTimestampVisto = 0L
+
     private var modoConsulta = false
     private var simConsulta = 1
     private var tipoConsulta = ""
@@ -106,6 +107,18 @@ class UssdAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun sincronizarNovoPedidoSeNecessario(tsPedido: Long) {
+        if (tsPedido > 0L && tsPedido != ultimoTimestampVisto) {
+            ultimoTimestampVisto = tsPedido
+            passoAtual = 1
+            tentativasLeitura = 0
+            ultimoEnvioMs = 0L
+            envioEmAndamento = false
+            respostaTentadaNoPasso = false
+            resultadoJaTratado = false
+        }
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
 
@@ -145,6 +158,7 @@ class UssdAccessibilityService : AccessibilityService() {
             return
         }
 
+        sincronizarNovoPedidoSeNecessario(timestampPedido)
         pacoteUltimaJanela = pacote
 
         if (ehDialogoEscolhaSim(leitura)) {
@@ -186,59 +200,52 @@ class UssdAccessibilityService : AccessibilityService() {
         val mensagemSucesso =
             normalizada.contains("transferiste com sucesso") ||
                 normalizada.contains("transferencia com sucesso") ||
-                normalizada.contains("transferencia concluida")
+                normalizada.contains("transferencia concluida") ||
+                normalizada.contains("transferencia realizada com sucesso")
 
-    
-val frasesDeFalha = listOf(
-    "transacao sem sucesso",
-    "transacao falhou",
-    "transacao falhada",
-    "transferencia sem sucesso",
-    "transferencia falhou",
-    "transferencia falhada",
-    "transferencia nao concluida",
-    "transferencia nao realizada",
-    "transferencia nao foi realizada",
-    "transferencia nao foi possivel",
-    "nao foi possivel transferir",
-    "nao foi possivel concluir",
-    "nao foi possivel processar",
-    "nao foi possivel realizar",
-    "nao foi possivel efetuar",
-    "pedido nao processado",
-    "pedido nao foi processado",
-    "operacao falhou",
-    "operacao nao concluida",
-    "operacao nao foi concluida",
-    "falha na transferencia",
-    "erro ao transferir",
-    "erro ao efetuar transferencia",
-    "saldo insuficiente",
-    "saldo indisponivel",
-    "nao tens saldo suficiente",
-    "nao tem saldo suficiente",
-    "problema de ligacao",
-    "codigo mmi invalido",
-    "connection problem",
-    "invalid mmi code",
-    "ussd code running",
-    "numero invalido",
-    "numero do destinatario invalido",
-    "destinatario invalido",
-    "servico indisponivel",
-    "servico temporariamente indisponivel",
-    "limite diario atingido",
-    "limite excedido",
-    "quantidade invalida"
-)
+        val frasesDeFalha = listOf(
+            "transacao sem sucesso",
+            "transacao falhou",
+            "transacao falhada",
+            "transferencia sem sucesso",
+            "transferencia falhou",
+            "transferencia falhada",
+            "transferencia nao concluida",
+            "transferencia nao realizada",
+            "transferencia nao foi realizada",
+            "transferencia nao foi possivel",
+            "nao foi possivel transferir",
+            "nao foi possivel concluir",
+            "nao foi possivel processar",
+            "nao foi possivel realizar",
+            "nao foi possivel efetuar",
+            "pedido nao processado",
+            "pedido nao foi processado",
+            "operacao falhou",
+            "operacao nao concluida",
+            "operacao nao foi concluida",
+            "falha na transferencia",
+            "erro ao transferir",
+            "erro ao efetuar transferencia",
+            "saldo insuficiente",
+            "saldo indisponivel",
+            "nao tens saldo suficiente",
+            "nao tem saldo suficiente",
+            "problema de ligacao",
+            "codigo mmi invalido",
+            "connection problem",
+            "invalid mmi code",
+            "numero do destinatario invalido",
+            "destinatario invalido",
+            "servico indisponivel",
+            "servico temporariamente indisponivel",
+            "limite diario atingido",
+            "limite excedido"
+        )
 
-val mensagemFalha =
-    frasesDeFalha.any { normalizada.contains(it) } ||
-    (
-        normalizada.contains("msisdn") &&
-        normalizada.contains("is invalid")
-    )
-
+        val mensagemFalha =
+            frasesDeFalha.any { normalizada.contains(it) } ||
+                (normalizada.contains("msisdn") && normalizada.contains("is invalid"))
 
         val pareceConfirmacao =
             normalizada.contains("deseja confirmar") ||
@@ -248,10 +255,15 @@ val mensagemFalha =
                 normalizada.contains("confirme a transferencia") ||
                 normalizada.contains("para confirmar")
 
+        val emProcessamento =
+            normalizada.contains("ussd code running") ||
+                normalizada.contains("a processar") ||
+                normalizada.contains("aguarde")
+
         val resultadoFinal =
             mensagemSucesso ||
                 mensagemFalha ||
-                (passoAtual >= 5 && temOk && !temCampoEditavel && !pareceConfirmacao)
+                (passoAtual >= 5 && temOk && !temCampoEditavel && !pareceConfirmacao && !emProcessamento)
 
         if (resultadoFinal && !resultadoJaTratado) {
             resultadoJaTratado = true
@@ -264,22 +276,17 @@ val mensagemFalha =
                 val numero = (pedidoPrefs.getString("numero", "") ?: "").trim()
                 val assinatura = "$numero-$megas"
 
-                val assinaturaAnterior = preferencias.getString("ultima_assinatura", "")
-                val horaAnterior = preferencias.getLong("hora_ultima_assinatura", 0L)
-
-                if (assinatura != assinaturaAnterior || agora - horaAnterior >= 10_000L) {
-                    preferencias.edit()
-                        .putString("ultima_assinatura", assinatura)
-                        .putLong("hora_ultima_assinatura", agora)
-                        .putString("ultimo_resultado", "CONCLUIDO: $megas MB para $numero")
-                        .putString("ultimo_estado_ussd", "CONCLUIDO")
-                        .putString(
-                            "ultimo_erro_ussd",
-                            if (clicouOk) "Sucesso confirmado e OK acionado"
-                            else "Sucesso confirmado (OK não necessário ou ausente)"
-                        )
-                        .apply()
-                }
+                preferencias.edit()
+                    .putString("ultima_assinatura", assinatura)
+                    .putLong("hora_ultima_assinatura", agora)
+                    .putString("ultimo_resultado", "CONCLUIDO: $megas MB para $numero")
+                    .putString("ultimo_estado_ussd", "CONCLUIDO")
+                    .putString(
+                        "ultimo_erro_ussd",
+                        if (clicouOk) "Sucesso confirmado e OK acionado"
+                        else "Sucesso confirmado (OK não necessário ou ausente)"
+                    )
+                    .apply()
 
                 encerrarExecucao("CONCLUIDO")
             } else {
@@ -341,7 +348,6 @@ val mensagemFalha =
             else -> null
         }
     }
- 
 
     private fun preencherCampoTexto(
         campo: AccessibilityNodeInfo,
@@ -430,31 +436,6 @@ val mensagemFalha =
         }, ATRASO_ENVIAR_MS)
     }
 
-    private fun iniciarConsulta(
-    tipo: String,
-    sim: Int
-) {
-    if (pedidoPrefs.getBoolean("ativo", false)) {
-        Log.d(TAG, "Consulta recusada: existe uma transferência ativa.")
-        return
-    }
-
-    consultaPrefs.edit()
-        .putBoolean("ativa", true)
-        .putString("tipo", tipo)
-        .putInt("sim", sim.coerceIn(1, 2))
-        .putLong("timestamp", System.currentTimeMillis())
-        .apply()
-
-    modoConsulta = true
-    simConsulta = sim.coerceIn(1, 2)
-    tipoConsulta = tipo
-
-    passoAtual = 1
-    resultadoJaTratado = false
-
-    iniciarTentativas()
-    }
     private fun iniciarTentativas() {
         handler.removeCallbacks(repetirLeituraRunnable)
         tentativasLeitura = 0
