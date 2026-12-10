@@ -258,25 +258,49 @@ private fun carregarFila() {
     }
 
     // AVISO DE TRANSFERÊNCIA TERMINADA 
-    private val ussdTerminadoReceiver = object : BroadcastReceiver() {
-    override fun onReceive(context: Context?, intent: Intent?) {
+   private val ussdTerminadoReceiver = object : BroadcastReceiver() {
 
-        val acao = intent?.action
+    override fun onReceive(
+        context: Context?,
+        intent: Intent?
+    ) {
 
-        if (
-            acao != "com.nguiraze.net.USSD_TERMINADO" &&
-            acao != "com.nguiraze.net.NOVO_PEDIDO_SMS"
-        ) return
+        when (intent?.action) {
 
-        consumirNgsyncPendentes()
-        sincronizarEstadoUssd()
-        processarProximaFilaSePossivel()
+            "com.nguiraze.net.USSD_TERMINADO" -> {
+
+                Log.i(
+                    "NGUIRAZE_FILA",
+                    "USSD terminado. A atualizar histórico."
+                )
+
+                consumirNgsyncPendentes()
+                sincronizarEstadoUssd()
+                carregarHistoricoTransferencias()
+                carregarFila()
+                processarProximaFilaSePossivel()
+            }
+
+            "com.nguiraze.net.NOVO_PEDIDO_SMS" -> {
+
+                Log.i(
+                    "NGUIRAZE_FILA",
+                    "Novo pedido SMS recebido."
+                )
+
+                consumirNgsyncPendentes()
+                carregarFila()
+                processarProximaFilaSePossivel()
+            }
+        }
 
         if (::content.isInitialized) {
             navegarPara(abaAtual)
         }
     }
 }
+
+
    
     // ============================================================
     // 3. INICIALIZAÇÃO
