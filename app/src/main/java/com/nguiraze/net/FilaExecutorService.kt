@@ -216,10 +216,10 @@ private fun finalizarPedidoEContinuar() {
         Context.MODE_PRIVATE
     )
 
-    val ultimaAssinatura = preferencias.getString(
-        "ultima_assinatura_processada",
-        ""
-    ) ?: ""
+    val ultimoPedidoProcessadoId = preferencias.getString(
+    "ultimo_pedido_processado_id",
+    ""
+) ?: ""
 
     val chaveFalha = "$estado|$numero|$megas|$resultado"
 
