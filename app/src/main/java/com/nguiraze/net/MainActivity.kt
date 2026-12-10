@@ -953,8 +953,8 @@ private fun processarProximaFilaSePossivel() {
             Toast.LENGTH_LONG
         ).show()
     }
+    
 }
-)
 
     // ============================================================
     // 5. TELA INICIAL
