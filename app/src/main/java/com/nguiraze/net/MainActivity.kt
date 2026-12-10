@@ -918,25 +918,43 @@ private fun despacharDoPagamento(numero: String, megas: Int) {
             else -> null
         }
     }
-
+    
 private fun processarProximaFilaSePossivel() {
-    if (
-        !executorLocalAtivo ||
-        pedidoEmCurso != null ||
-        filaPausada ||
-        filaEspera.isEmpty()
-    ) return
 
-    val proximoSim = selecionarProximoSimDisponivel()
+    val servico = Intent(
+        this,
+        FilaExecutorService::class.java
+    ).apply {
+        action = FilaExecutorService.ACTION_PROCESSAR_FILA
+    }
 
-    if (proximoSim == null) {
+    try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(servico)
+        } else {
+            startService(servico)
+        }
+
+        android.util.Log.i(
+            "NGUIRAZE_FILA",
+            "Pedido enviado ao serviço para processar a fila."
+        )
+
+    } catch (e: Exception) {
+        android.util.Log.e(
+            "NGUIRAZE_FILA",
+            "Erro ao solicitar processamento da fila.",
+            e
+        )
+
         Toast.makeText(
             this,
-            "Limite diário dos dois SIMs atingido!",
+            "Não foi possível iniciar o serviço da fila.",
             Toast.LENGTH_LONG
         ).show()
-        return
     }
+}
+
 
     simSelecionado = proximoSim
 
