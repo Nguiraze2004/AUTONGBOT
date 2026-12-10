@@ -812,6 +812,10 @@ ussdPedidoPrefs.edit()
     .putBoolean("ativo", false)
     .apply()
 
+ussdPedidoPrefs.edit()
+    .putBoolean("ativo", false)
+    .apply()
+
 Toast.makeText(
     this,
     "Transferência concluída: $mb MB para $num",
