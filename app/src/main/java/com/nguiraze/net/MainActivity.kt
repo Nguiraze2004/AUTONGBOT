@@ -1134,29 +1134,35 @@ private fun processarProximaFilaSePossivel() {
             }
         )
 
-        val filaBar = cardBox(cardDark, borderBlue).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            val filaBar = cardBox(cardDark, borderBlue).apply {
+    orientation = LinearLayout.HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
 
-            addView(
-                txt("FILA DE ESPERA (${filaEspera.size})", 12f, lightBlue, true),
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
+    addView(
+        txt("FILA DE ESPERA (${filaEspera.size})", 12f, lightBlue, true),
+        LinearLayout.LayoutParams(0, -2, 1f)
+    )
 
-            addView(
-                smallActionBtn(
-                    if (filaPausada) "▶ Retomar" else "❚❚ Pausar",
-                    yellow
-                ) {
-                    filaPausada = !filaPausada
-                    if (!filaPausada) {
-                        processarProximaFilaSePossivel()
-                    }
-                    navegarPara("Início")
-                },
-                LinearLayout.LayoutParams(dp(95), dp(32))
-            )
-        }
+    addView(
+        smallActionBtn(
+            if (filaPausada) "▶ Retomar" else "❚❚ Pausar",
+            yellow
+        ) {
+            filaPausada = !filaPausada
+
+            preferencias.edit()
+                .putBoolean("fila_pausada", filaPausada)
+                .apply()
+
+            if (!filaPausada) {
+                processarProximaFilaSePossivel()
+            }
+
+            navegarPara("Início")
+        },
+        LinearLayout.LayoutParams(dp(95), dp(32))
+    )
+  }
 
         content.addView(filaBar)
 
