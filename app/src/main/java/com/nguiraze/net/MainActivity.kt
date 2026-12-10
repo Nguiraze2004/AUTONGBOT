@@ -1150,10 +1150,6 @@ private fun processarProximaFilaSePossivel() {
         ) {
             filaPausada = !filaPausada
 
-            preferencias.edit()
-                .putBoolean("fila_pausada", filaPausada)
-                .apply()
-
             if (!filaPausada) {
                 processarProximaFilaSePossivel()
             }
