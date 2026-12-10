@@ -598,7 +598,6 @@ private fun sincronizarExecutoresComEstado() {
 
     private fun navegarPara(aba: String) {
         abaAtual = aba
-        sincronizarEstadoUssd()
         sincronizarExecutoresComEstado()
         content.removeAllViews()
 
