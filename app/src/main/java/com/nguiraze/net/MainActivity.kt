@@ -954,32 +954,7 @@ private fun processarProximaFilaSePossivel() {
         ).show()
     }
 }
-
-
-    simSelecionado = proximoSim
-
-    val proximo = filaEspera.removeAt(0)
-pedidoEmCurso = proximo
-
-guardarFila()
-guardarPedidoEmCurso()
-
-    ussdPedidoPrefs.edit()
-        .putBoolean("ativo", true)
-        .putString("numero", proximo.numeroCliente)
-        .putInt("megas", proximo.megas)
-        .putInt("sim", simSelecionado)
-        .putLong("timestamp", System.currentTimeMillis())
-        .apply()
-
-    Toast.makeText(
-        this,
-        "A iniciar pelo SIM $simSelecionado: ${proximo.numeroCliente} (${proximo.megas} MB)...",
-        Toast.LENGTH_SHORT
-    ).show()
-
-    iniciarUssd("*162#", simSelecionado)
-}
+)
 
     // ============================================================
     // 5. TELA INICIAL
