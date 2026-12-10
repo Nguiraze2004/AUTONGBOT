@@ -463,7 +463,7 @@ navegarPara("Início")
 
         val filtro = IntentFilter("com.nguiraze.net.USSD_TERMINADO")
 filtro.addAction("com.nguiraze.net.NOVO_PEDIDO_SMS")
-
+filtro.addAction("com.nguiraze.net.FILA_ATUALIZADA")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(
                 ussdTerminadoReceiver,
