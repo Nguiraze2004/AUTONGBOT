@@ -63,32 +63,36 @@ class FilaExecutorService : Service() {
     // ============================================================
     // RECEBER AVISOS
     // ============================================================
-
+    
     private val novoPedidoReceiver = object : BroadcastReceiver() {
 
-        override fun onReceive(
-            context: Context?,
-            intent: Intent?
-        ) {
-            when (intent?.action) {
+    override fun onReceive(
+        context: Context?,
+        intent: Intent?
+    ) {
 
-                ACTION_NOVO_PEDIDO -> {
-                    Log.i(
-                        TAG,
-                        "Aviso de novo pedido SMS recebido."
-                    )
-                }
+        when (intent?.action) {
 
-                ACTION_USSD_TERMINADO -> {
-                    Log.i(
-                        TAG,
-                        "Aviso de USSD terminado recebido."
-                    )
-                }
+            ACTION_NOVO_PEDIDO -> {
+                Log.i(
+                    TAG,
+                    "Novo pedido SMS recebido. A verificar fila."
+                )
+
+                processarProximaFila()
+            }
+
+            ACTION_USSD_TERMINADO -> {
+                Log.i(
+                    TAG,
+                    "USSD terminado. A finalizar pedido."
+                )
+
+                finalizarPedidoEContinuar()
             }
         }
     }
-
+}
     // ============================================================
     // INICIALIZAÇÃO
     // ============================================================
