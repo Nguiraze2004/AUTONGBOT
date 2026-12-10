@@ -452,7 +452,6 @@ navegarPara("Início")
         super.onResume()
         verificarNovoDia()
         consumirNgsyncPendentes()
-        sincronizarEstadoUssd()
         processarProximaFilaSePossivel()
         if (::content.isInitialized) {
             navegarPara(abaAtual)
