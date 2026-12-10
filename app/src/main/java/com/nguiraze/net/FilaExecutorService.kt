@@ -206,10 +206,9 @@ private fun finalizarPedidoEContinuar() {
         "FALHOU",
         "INCERTO"
     )
-
-    if (!sucesso && !falha && estado != "PROCESSADO") {
-        Log.w(TAG, "Estado USSD ainda não permite finalizar: $estado")
-        return
+    if (!sucesso && !falha) {
+    Log.w(TAG, "Estado USSD ainda não permite finalizar: $estado")
+    return
     }
 
     val debugPrefs = getSharedPreferences(
