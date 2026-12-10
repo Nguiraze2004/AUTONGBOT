@@ -271,7 +271,7 @@ private fun finalizarPedidoEContinuar() {
                     chaveContador,
                     preferencias.getInt(chaveContador, 0) + 1
                 )
-                .putString("ultima_assinatura_processada", assinatura)
+                .putString("ultimo_pedido_processado_id", id)
                 .apply()
 
             deveEnviarStatus = true
