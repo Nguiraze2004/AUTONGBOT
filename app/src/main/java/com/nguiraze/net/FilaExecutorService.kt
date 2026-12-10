@@ -552,14 +552,26 @@ private fun enviarSmsSyncServico(
             .putLong("timestamp", System.currentTimeMillis())
             .apply()
 
-        Log.i(
+                Log.i(
             TAG,
             "A iniciar pedido: $numero, $megas MB, SIM $sim."
         )
 
+        // LIMPAR O ESTADO DO USSD ANTERIOR
+        val debugPrefs = getSharedPreferences(
+            "ussd_debug",
+            Context.MODE_PRIVATE
+        )
+
+        debugPrefs.edit()
+            .putString("ultimo_estado_ussd", "")
+            .putString("ultima_assinatura", "")
+            .putString("ultimo_resultado", "")
+            .apply()
+
+        // INICIAR O NOVO PEDIDO
         iniciarUssd("*162#", sim, pedidoJson, novaFila)
     }
-
     // ============================================================
     // INICIAR USSD
     // ============================================================
