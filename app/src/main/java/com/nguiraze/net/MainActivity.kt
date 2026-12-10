@@ -223,7 +223,13 @@ private fun carregarFila() {
         }
 
     private var filtroConclusao = "Todos"
-    private var filaPausada = false
+    private var filaPausada: Boolean
+    get() = preferencias.getBoolean("fila_pausada", false)
+    set(valor) {
+        preferencias.edit()
+            .putBoolean("fila_pausada", valor)
+            .apply()
+    }
     private var metaGb = 10
 
     private val preferencias by lazy {
