@@ -259,7 +259,7 @@ private fun carregarFila() {
     }
 
     // AVISO DE TRANSFERÊNCIA TERMINADA 
-   private val ussdTerminadoReceiver = object : BroadcastReceiver() {
+private val ussdTerminadoReceiver = object : BroadcastReceiver() {
 
     override fun onReceive(
         context: Context?,
@@ -272,14 +272,10 @@ private fun carregarFila() {
 
                 Log.i(
                     "NGUIRAZE_FILA",
-                    "USSD terminado. A atualizar histórico."
+                    "USSD terminado. O serviço irá finalizar o pedido."
                 )
 
-                consumirNgsyncPendentes()
-                sincronizarEstadoUssd()
-                carregarHistoricoTransferencias()
-                carregarFila()
-                processarProximaFilaSePossivel()
+                // A finalização pertence exclusivamente ao FilaExecutorService.
             }
 
             "com.nguiraze.net.NOVO_PEDIDO_SMS" -> {
@@ -300,7 +296,6 @@ private fun carregarFila() {
         }
     }
 }
-
 
    
     // ============================================================
