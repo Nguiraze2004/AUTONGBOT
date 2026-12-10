@@ -14,7 +14,6 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -272,6 +271,7 @@ class MainActivity : Activity() {
                 "com.nguiraze.net.NOVO_PEDIDO_SMS" -> {
                     Log.i("NGUIRAZE_FILA", "Novo pedido SMS recebido.")
                     consumirNgsyncPendentes()
+                    sincronizarEstadoCompleto()
                     processarProximaFilaSePossivel()
                 }
                 "com.nguiraze.net.USSD_TERMINADO",
@@ -280,7 +280,6 @@ class MainActivity : Activity() {
                 }
             }
 
-            sincronizarEstadoCompleto()
             if (::content.isInitialized) {
                 navegarPara(abaAtual)
             }
@@ -1113,6 +1112,7 @@ class MainActivity : Activity() {
                     filaPausada = !filaPausada
 
                     if (!filaPausada) {
+                        carregarFila()
                         processarProximaFilaSePossivel()
                     }
 
