@@ -724,27 +724,38 @@ marcarSyncIdVisto(chaveSync)
                     simSelecionado = sim
                     guardarContadores()
 
-                    val usadosDoSim = if (sim == 1) sim1Usados else sim2Usados
-                    if (executorLocalAtivo && pedidoEmCurso == null && !filaPausada && usadosDoSim < limiteDiarioSim) {
-                        pedidoEmCurso = pedido
-                        guardarPedidoEmCurso()
-                        ussdPedidoPrefs.edit()
-                            .putBoolean("ativo", true)
-                            .putString("numero", pedido.numeroCliente)
-                            .putInt("megas", pedido.megas)
-                            .putInt("sim", sim)
-                            .putLong("timestamp", System.currentTimeMillis())
-                            .apply()
-                        iniciarUssd("*162#", sim)
-                    } else {
-                        filaEspera.add(pedido)
-                    }
+   val usadosDoSim = if (sim == 1) sim1Usados else sim2Usados
 
-                    if (::content.isInitialized && (abaAtual == "Fila" || abaAtual == "Início")) {
-                        navegarPara(abaAtual)
-                    }
-                }
-            }
+if (
+    executorLocalAtivo &&
+    pedidoEmCurso == null &&
+    !filaPausada &&
+    usadosDoSim < limiteDiarioSim
+) {
+    pedidoEmCurso = pedido
+    guardarPedidoEmCurso()
+
+    ussdPedidoPrefs.edit()
+        .putBoolean("ativo", true)
+        .putString("numero", pedido.numeroCliente)
+        .putInt("megas", pedido.megas)
+        .putInt("sim", sim)
+        .putLong("timestamp", System.currentTimeMillis())
+        .apply()
+
+    iniciarUssd("*162#", sim)
+
+} else {
+    filaEspera.add(pedido)
+    guardarFila()
+}
+
+if (::content.isInitialized && (abaAtual == "Fila" || abaAtual == "Início")) {
+    navegarPara(abaAtual)
+}
+
+}
+   }
 
             "STATUS" -> {
                 if (partes.size < 6) return
