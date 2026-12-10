@@ -806,8 +806,17 @@ marcarSyncIdVisto(chaveSync)
                 .apply()
 
             pedidoEmCurso = null
-            guardarPedidoEmCurso()
-            Toast.makeText(this, "Transferência concluída: $mb MB para $num", Toast.LENGTH_SHORT).show()
+guardarPedidoEmCurso()
+
+ussdPedidoPrefs.edit()
+    .putBoolean("ativo", false)
+    .apply()
+
+Toast.makeText(
+    this,
+    "Transferência concluída: $mb MB para $num",
+    Toast.LENGTH_SHORT
+).show()
         } else if (
             estadoUssd == "SEM_CONFIRMACAO_SUCESSO" ||
             estadoUssd == "INCERTO_OU_FALHA" ||
