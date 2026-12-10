@@ -800,6 +800,7 @@ marcarSyncIdVisto(chaveSync)
                 .apply()
 
             pedidoEmCurso = null
+            guardarPedidoEmCurso()
             Toast.makeText(this, "Transferência concluída: $mb MB para $num", Toast.LENGTH_SHORT).show()
         } else if (
             estadoUssd == "SEM_CONFIRMACAO_SUCESSO" ||
