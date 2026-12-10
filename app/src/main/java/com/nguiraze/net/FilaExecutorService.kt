@@ -240,7 +240,7 @@ private fun finalizarPedidoEContinuar() {
         val megasFinal = partes.getOrNull(1)
             ?.toIntOrNull() ?: megas
 
-        if (assinatura.isNotBlank() && assinatura != ultimaAssinatura) {
+        if (id.isNotBlank() && id != ultimoPedidoProcessadoId) {
 
             val valor = when {
                 megasFinal <= 0 -> 0
