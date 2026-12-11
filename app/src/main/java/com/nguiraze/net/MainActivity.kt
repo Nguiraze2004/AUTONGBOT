@@ -1433,7 +1433,7 @@ class MainActivity : Activity() {
         )
 
         val numeroCampo = EditText(this).apply {
-            hint = "▣  Número do cliente"
+            hint = "📞  Número do cliente"
             setHintTextColor(lightBlue)
             setTextColor(white)
             textSize = 14f
@@ -1444,7 +1444,7 @@ class MainActivity : Activity() {
         }
 
         val megasCampo = EditText(this).apply {
-            hint = "⌁  Megabytes"
+            hint = "⌁🛜  Megabytes"
             setHintTextColor(lightBlue)
             setTextColor(white)
             textSize = 14f
