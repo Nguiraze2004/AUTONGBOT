@@ -699,29 +699,37 @@ class MainActivity : Activity() {
                 val sim = partes[5].toIntOrNull()?.coerceIn(1, 2) ?: simSelecionado
 
                 if (numero.length >= 9 && megas > 0) {
-                    val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-                    val pedido = PedidoFila(
-                        id = id,
-                        numeroCliente = numero,
-                        megas = megas,
-                        hora = hora,
-                        origemRemota = normalizarNumeroMocambique(remetenteSms).ifBlank { null }
-                    )
+                    sincronizarEstadoCompleto()
 
-                    simSelecionado = sim
-                    guardarContadores()
+                    val ultimoProcessado = preferencias.getString("ultimo_pedido_processado_id", "") ?: ""
+                    val jaExiste = pedidoEmCurso?.id == id ||
+                        filaEspera.any { it.id == id } ||
+                        ultimoProcessado == id
 
-                    carregarFila()
-                    filaEspera.add(pedido)
-                    guardarFila()
+                    if (!jaExiste) {
+                        val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                        val pedido = PedidoFila(
+                            id = id,
+                            numeroCliente = numero,
+                            megas = megas,
+                            hora = hora,
+                            origemRemota = normalizarNumeroMocambique(remetenteSms).ifBlank { null }
+                        )
 
-                    processarProximaFilaSePossivel()
+                        simSelecionado = sim
+                        guardarContadores()
+
+                        filaEspera.add(pedido)
+                        guardarFila()
+                        processarProximaFilaSePossivel()
+                    }
 
                     if (::content.isInitialized && (abaAtual == "Fila" || abaAtual == "Início")) {
                         navegarPara(abaAtual)
                     }
                 }
             }
+
 
             "STATUS" -> {
                 if (partes.size < 6) return
