@@ -250,6 +250,95 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
 
     gestor.notify(3001, notificacao)
     }
+
+private fun enviarPedidoParaCellB(
+    context: Context,
+    referencia: String,
+    numeroCliente: String,
+    megas: Int
+): Boolean {
+
+    val prefs = context.getSharedPreferences(
+        "nguiraze_net_dados",
+        Context.MODE_PRIVATE
+    )
+
+    val syncPrefs = context.getSharedPreferences(
+        "nguiraze_sms_sync",
+        Context.MODE_PRIVATE
+    )
+
+    val ativo = prefs.getBoolean("pag_auto_enviar_b", false) ||
+        syncPrefs.getBoolean("enviar_dados_auto", false)
+
+    if (!ativo) {
+        Log.i(TAG, "Envio automático para Cell B desativado.")
+        return false
+    }
+
+    val destinoBruto = syncPrefs.getString(
+        "numero_outro_telemovel",
+        ""
+    ) ?: ""
+
+    val digitos = destinoBruto.filter { it.isDigit() }
+
+    val destino = if (
+        digitos.length == 12 && digitos.startsWith("258")
+    ) {
+        digitos.removePrefix("258")
+    } else {
+        digitos
+    }
+
+    if (destino.length != 9 || megas <= 0) {
+        Log.e(TAG, "Número do Cell B ou pacote inválido.")
+        return false
+    }
+
+    if (
+        context.checkSelfPermission(
+            android.Manifest.permission.SEND_SMS
+        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) {
+        Log.e(TAG, "Permissão SEND_SMS não concedida.")
+        return false
+    }
+
+    val id = referencia.replace(
+        Regex("[^A-Za-z0-9_-]"),
+        "_"
+    ).take(80)
+
+    if (id.isBlank()) return false
+
+    val sim = prefs.getInt("sim_selecionado", 1).coerceIn(1, 2)
+
+    val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim"
+
+    return try {
+        val smsManager = context.getSystemService(SmsManager::class.java)
+        smsManager.sendTextMessage(destino, null, comando, null, null)
+
+        syncPrefs.edit()
+            .putInt(
+                "sms_total_enviados",
+                syncPrefs.getInt("sms_total_enviados", 0) + 1
+            )
+            .putLong("ultima_sync", System.currentTimeMillis())
+            .putBoolean("erro_sync", false)
+            .apply()
+
+        Log.i(TAG, "Pedido enviado para Cell B: $comando")
+        true
+
+    } catch (e: Exception) {
+        syncPrefs.edit().putBoolean("erro_sync", true).apply()
+        Log.e(TAG, "Erro ao enviar pedido para Cell B.", e)
+        false
+    }
+}
+
     override fun onReceive(context: Context, intent: Intent) {
 
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
