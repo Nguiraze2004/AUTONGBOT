@@ -654,65 +654,80 @@ if (guardado) {
             "$novo\n$historico"
         }
 
+       
         // GUARDAR PAGAMENTO
+        val novo = listOf(
+            System.currentTimeMillis().toString(),
+            operadora,
+            montante,
+            pessoaSegura,
+            textoSeguro,
+            estado,
+            referencia
+        ).joinToString("|")
+
+        val atualizado = if (historico.isBlank()) {
+            novo
+        } else {
+            "$novo\n$historico"
+        }
+
         val guardado = prefs.edit()
             .putString(HISTORICO, atualizado)
             .commit()
 
-        if (guardado) {
-
-            Log.i(
-                TAG,
-                """
-                PAGAMENTO REGISTADO
-                Operadora: $operadora
-                Valor: $montante MT
-                Remetente: $pessoa
-                Número: ${numeroDestino.ifBlank { "Não identificado" }}
-                Pacote: ${pacoteEncontrado ?: "Não encontrado"} MB
-                Referência: $referencia
-                Estado: $estado
-                """.trimIndent()
-            )
-
-            // ENVIAR PEDIDO AUTOMATICAMENTE PARA CELL B
-            if (
-                pacoteEncontrado != null &&
-                numeroDestino.length == 9 &&
-                (numeroDestino.startsWith("84") ||
-                 numeroDestino.startsWith("85"))
-            ) {
-
-                val enviado = enviarPedidoParaCellB(
-                    context = context,
-                    referencia = referencia,
-                    numeroCliente = numeroDestino,
-                    megas = pacoteEncontrado
-                )
-
-                if (enviado) {
-                    Log.i(
-                        TAG,
-                        "Pedido enviado para Cell B: $numeroDestino - $pacoteEncontrado MB"
-                    )
-                } else {
-                    Log.e(
-                        TAG,
-                        "Pagamento guardado, mas não foi possível enviar o pedido para Cell B."
-                    )
-                }
-
-            } else {
-                Log.w(
-                    TAG,
-                    "Pagamento registado, mas número ou pacote inválido. Não enviado."
-                )
-            }
-
-        } else {
+        if (!guardado) {
             Log.e(TAG, "Erro ao guardar pagamento no histórico.")
+            return
         }
 
+        Log.i(
+            TAG,
+            """
+            PAGAMENTO REGISTADO
+            Operadora: $operadora
+            Valor: $montante MT
+            Remetente: $pessoa
+            Número: ${numeroDestino.ifBlank { "Não identificado" }}
+            Pacote: ${pacoteEncontrado ?: "Não encontrado"} MB
+            Referência: $referencia
+            Estado: $estado
+            """.trimIndent()
+        )
+
+        // ENVIAR PEDIDO AUTOMATICAMENTE PARA CELL B
+        if (
+            pacoteEncontrado != null &&
+            numeroDestino.length == 9 &&
+            (numeroDestino.startsWith("84") ||
+             numeroDestino.startsWith("85"))
+        ) {
+            val enviado = enviarPedidoParaCellB(
+                context = context,
+                referencia = referencia,
+                numeroCliente = numeroDestino,
+                megas = pacoteEncontrado
+            )
+
+            if (enviado) {
+                Log.i(
+                    TAG,
+                    "Pedido encaminhado para Cell B: $numeroDestino - $pacoteEncontrado MB"
+                )
+            } else {
+                Log.e(
+                    TAG,
+                    "Pagamento guardado, mas o envio para Cell B falhou."
+                )
+            }
+        } else {
+            Log.w(
+                TAG,
+                "Pagamento guardado, mas não enviado: número ou pacote inválido."
+            )
+        }
+    }
+}
 
             // ADICIONAR AUTOMATICAMENTE À FILA
             if (
