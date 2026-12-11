@@ -21,7 +21,6 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         private const val PREFS = "nguiraze_net_dados"
         private const val HISTORICO = "pag_historico"
         private const val TABELA = "tabela_pacotes"
-        private const val FILA_SMS = "pedidos_sms_pendentes"
     }
 
     private fun normalizarNumeroSync(numero: String): String {
