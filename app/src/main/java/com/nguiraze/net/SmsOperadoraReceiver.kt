@@ -526,6 +526,16 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 return
             }
 
+            val chaveSync = "$acao:$id"
+            val vistos = (prefs.getStringSet("sync_ids_vistos", emptySet()) ?: emptySet()).toMutableSet()
+            if (chaveSync in vistos) {
+                Log.i(TAG, "Comando NGSYNC duplicado ignorado: $chaveSync")
+                return
+            }
+            if (vistos.size > 300) vistos.clear()
+            vistos.add(chaveSync)
+            prefs.edit().putStringSet("sync_ids_vistos", vistos).commit()
+
             if (acao == "SEND") {
                 val numeroCliente = normalizarNumeroSync(partes[3])
                 val megas = partes[4].trim().toIntOrNull() ?: 0
@@ -540,7 +550,15 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                         sim = sim,
                         origemRemota = remetenteLimpo
                     )
+
+                    mostrarNotificacaoPendente(context)
+
+                    val avisoUi = Intent(FilaExecutorService.ACTION_ESTADO_ATUALIZADO).apply {
+                        setPackage(context.packageName)
+                    }
+                    context.sendBroadcast(avisoUi)
                 }
+                return
             }
 
             val pendentes = prefs.getString(
@@ -565,8 +583,6 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                     TAG,
                     "Comando NGSYNC recebido e guardado: $acao"
                 )
-
-                mostrarNotificacaoPendente(context)
 
                 val aviso = Intent(
                     "com.nguiraze.net.NOVO_PEDIDO_SMS"
