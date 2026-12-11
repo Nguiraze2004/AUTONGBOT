@@ -1,11 +1,10 @@
 
-package com.nguiraze.net
-
 import android.os.Build
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import org.json.JSONObject
+import android.content.pm.PackageManager
 import android.provider.Telephony
 import android.telephony.SmsManager
 import android.util.Base64
@@ -13,6 +12,7 @@ import android.util.Log
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import androidx.core.app.NotificationCompat
+import org.json.JSONObject
 
 class SmsOperadoraReceiver : BroadcastReceiver() {
 
@@ -23,21 +23,33 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         private const val TABELA = "tabela_pacotes"
     }
 
+    // ============================================================
+    // NORMALIZAR NÚMERO
+    // ============================================================
+
     private fun normalizarNumeroSync(numero: String): String {
         val digitos = numero.filter { it.isDigit() }
+
         return when {
             digitos.length == 12 && digitos.startsWith("258") ->
                 digitos.takeLast(9)
+
             digitos.length == 9 -> digitos
+
             else -> ""
         }
     }
+
+    // ============================================================
+    // RECEBER SINCRONIZAÇÃO DE PAGAMENTOS NGSYNC1
+    // ============================================================
 
     private fun receberMensagemSync(
         context: Context,
         texto: String,
         numeroRemetente: String
     ) {
+
         val syncPrefs = context.getSharedPreferences(
             "nguiraze_sms_sync",
             Context.MODE_PRIVATE
@@ -71,7 +83,8 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         val total = partes[3].toIntOrNull() ?: return
         val conteudo = partes[4]
 
-        if (!id.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
+        if (
+            !id.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
             total !in 1..20 ||
             indice !in 1..total ||
             conteudo.isBlank()
@@ -109,7 +122,9 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 payloadCodificado,
                 Base64.URL_SAFE or Base64.NO_WRAP
             )
+
             JSONObject(String(bytes, Charsets.UTF_8))
+
         } catch (e: Exception) {
             Log.e(TAG, "Erro ao descodificar sincronização", e)
             return
@@ -119,12 +134,15 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         val operador = dados.optString("operadora")
         val valor = dados.optString("valor")
         val pessoa = dados.optString("pessoa")
+
         val numeroCliente = normalizarNumeroSync(
             dados.optString("numeroCliente")
         )
+
         val referencia = dados.optString("referencia")
         val estado = dados.optString("estado").uppercase()
         val dataHora = dados.optString("dataHora")
+
         val timestamp = dados.optLong(
             "timestamp",
             System.currentTimeMillis()
@@ -134,7 +152,8 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             dados.optString("numeroRemetente")
         )
 
-        if (idRegisto.isBlank() ||
+        if (
+            idRegisto.isBlank() ||
             (operador != "M-Pesa" && operador != "E-Mola") ||
             valor.replace(",", ".").toDoubleOrNull() == null ||
             pessoa.isBlank() ||
@@ -168,6 +187,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         )
 
         val historico = prefs.getString(HISTORICO, "") ?: ""
+
         val registos = historico.lines()
             .filter { it.isNotBlank() }
             .toMutableList()
@@ -213,134 +233,185 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         }
 
         val limpar = syncPrefs.edit()
+
         (1..total).forEach {
             limpar.remove("${chaveBase}_$it")
         }
+
         limpar.remove("${chaveBase}_total")
         limpar.apply()
 
         Log.i(TAG, "Pagamento sincronizado: $idRegisto")
     }
-    
+
+    // ============================================================
+    // NOTIFICAÇÃO DE PEDIDO PENDENTE
+    // ============================================================
+
     private fun mostrarNotificacaoPendente(context: Context) {
-    val canalId = "nguiraze_pedidos"
 
-    val gestor = context.getSystemService(
-        Context.NOTIFICATION_SERVICE
-    ) as NotificationManager
+        val canalId = "nguiraze_pedidos"
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val canal = NotificationChannel(
-            canalId,
-            "Pedidos pendentes",
-            NotificationManager.IMPORTANCE_HIGH
+        val gestor = context.getSystemService(
+            Context.NOTIFICATION_SERVICE
+        ) as NotificationManager
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+
+            val canal = NotificationChannel(
+                canalId,
+                "Pedidos pendentes",
+                NotificationManager.IMPORTANCE_HIGH
+            )
+
+            gestor.createNotificationChannel(canal)
+        }
+
+        val notificacao = NotificationCompat.Builder(
+            context,
+            canalId
+        )
+            .setSmallIcon(android.R.drawable.stat_sys_phone_call)
+            .setContentTitle("NGUIRAZE NET")
+            .setContentText("Tens pedidos à espera de execução.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+
+        gestor.notify(3001, notificacao)
+    }
+
+    // ============================================================
+    // ENVIAR PEDIDO PARA CELL B
+    // ============================================================
+
+    private fun enviarPedidoParaCellB(
+        context: Context,
+        referencia: String,
+        numeroCliente: String,
+        megas: Int
+    ): Boolean {
+
+        val prefs = context.getSharedPreferences(
+            PREFS,
+            Context.MODE_PRIVATE
         )
 
-        gestor.createNotificationChannel(canal)
-    }
+        val syncPrefs = context.getSharedPreferences(
+            "nguiraze_sms_sync",
+            Context.MODE_PRIVATE
+        )
 
-    val notificacao = NotificationCompat.Builder(context, canalId)
-        .setSmallIcon(android.R.drawable.stat_sys_phone_call)
-        .setContentTitle("NGUIRAZE NET")
-        .setContentText("Tens pedidos à espera de execução.")
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .setAutoCancel(true)
-        .build()
+        val ativo =
+            prefs.getBoolean("pag_auto_enviar_b", false) ||
+            syncPrefs.getBoolean("enviar_dados_auto", false)
 
-    gestor.notify(3001, notificacao)
-    }
+        if (!ativo) {
+            Log.i(TAG, "Envio automático para Cell B desativado.")
+            return false
+        }
 
-private fun enviarPedidoParaCellB(
-    context: Context,
-    referencia: String,
-    numeroCliente: String,
-    megas: Int
-): Boolean {
+        val destinoBruto = syncPrefs.getString(
+            "numero_outro_telemovel",
+            ""
+        ) ?: ""
 
-    val prefs = context.getSharedPreferences(
-        "nguiraze_net_dados",
-        Context.MODE_PRIVATE
-    )
+        val digitos = destinoBruto.filter { it.isDigit() }
 
-    val syncPrefs = context.getSharedPreferences(
-        "nguiraze_sms_sync",
-        Context.MODE_PRIVATE
-    )
+        val destino = if (
+            digitos.length == 12 && digitos.startsWith("258")
+        ) {
+            digitos.removePrefix("258")
+        } else {
+            digitos
+        }
 
-    val ativo = prefs.getBoolean("pag_auto_enviar_b", false) ||
-        syncPrefs.getBoolean("enviar_dados_auto", false)
+        if (
+            destino.length != 9 ||
+            megas <= 0 ||
+            numeroCliente.length != 9
+        ) {
+            Log.e(TAG, "Número ou pacote inválido.")
+            return false
+        }
 
-    if (!ativo) {
-        Log.i(TAG, "Envio automático para Cell B desativado.")
-        return false
-    }
+        if (
+            context.checkSelfPermission(Manifest.permission.SEND_SMS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.e(TAG, "Permissão SEND_SMS não concedida.")
+            return false
+        }
 
-    val destinoBruto = syncPrefs.getString(
-        "numero_outro_telemovel",
-        ""
-    ) ?: ""
+        val id = referencia.replace(
+            Regex("[^A-Za-z0-9_-]"),
+            "_"
+        ).take(80)
 
-    val digitos = destinoBruto.filter { it.isDigit() }
+        if (id.isBlank()) {
+            Log.e(TAG, "Referência inválida para criar ID.")
+            return false
+        }
 
-    val destino = if (
-        digitos.length == 12 && digitos.startsWith("258")
-    ) {
-        digitos.removePrefix("258")
-    } else {
-        digitos
-    }
+        val sim = prefs.getInt(
+            "sim_selecionado",
+            1
+        ).coerceIn(1, 2)
 
-    if (destino.length != 9 || megas <= 0) {
-        Log.e(TAG, "Número do Cell B ou pacote inválido.")
-        return false
-    }
+        val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim"
 
-    if (
-        context.checkSelfPermission(
-            android.Manifest.permission.SEND_SMS
-        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-    ) {
-        Log.e(TAG, "Permissão SEND_SMS não concedida.")
-        return false
-    }
+        return try {
 
-    val id = referencia.replace(
-        Regex("[^A-Za-z0-9_-]"),
-        "_"
-    ).take(80)
-
-    if (id.isBlank()) return false
-
-    val sim = prefs.getInt("sim_selecionado", 1).coerceIn(1, 2)
-
-    val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim"
-
-    return try {
-        val smsManager = context.getSystemService(SmsManager::class.java)
-        smsManager.sendTextMessage(destino, null, comando, null, null)
-
-        syncPrefs.edit()
-            .putInt(
-                "sms_total_enviados",
-                syncPrefs.getInt("sms_total_enviados", 0) + 1
+            val smsManager = context.getSystemService(
+                SmsManager::class.java
             )
-            .putLong("ultima_sync", System.currentTimeMillis())
-            .putBoolean("erro_sync", false)
-            .apply()
 
-        Log.i(TAG, "Pedido enviado para Cell B: $comando")
-        true
+            smsManager.sendTextMessage(
+                destino,
+                null,
+                comando,
+                null,
+                null
+            )
 
-    } catch (e: Exception) {
-        syncPrefs.edit().putBoolean("erro_sync", true).apply()
-        Log.e(TAG, "Erro ao enviar pedido para Cell B.", e)
-        false
+            syncPrefs.edit()
+                .putInt(
+                    "sms_total_enviados",
+                    syncPrefs.getInt("sms_total_enviados", 0) + 1
+                )
+                .putLong("ultima_sync", System.currentTimeMillis())
+                .putBoolean("erro_sync", false)
+                .apply()
+
+            Log.i(TAG, "Pedido enviado para Cell B: $comando")
+
+            true
+
+        } catch (e: Exception) {
+
+            syncPrefs.edit()
+                .putBoolean("erro_sync", true)
+                .apply()
+
+            Log.e(TAG, "Erro ao enviar pedido para Cell B.", e)
+
+            false
+        }
     }
-}
 
-    override fun onReceive(context: Context, intent: Intent) {
+    // ============================================================
+    // RECEBER SMS
+    // ============================================================
 
-        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent
+    ) {
+
+        if (
+            intent.action !=
+            Telephony.Sms.Intents.SMS_RECEIVED_ACTION
+        ) {
             return
         }
 
@@ -349,7 +420,8 @@ private fun enviarPedidoParaCellB(
             Context.MODE_PRIVATE
         )
 
-        val mensagens = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+        val mensagens =
+            Telephony.Sms.Intents.getMessagesFromIntent(intent)
 
         val textoCompleto = mensagens.joinToString("") {
             it.messageBody ?: ""
@@ -357,7 +429,10 @@ private fun enviarPedidoParaCellB(
 
         if (textoCompleto.isBlank()) return
 
+        // ========================================================
         // RECEBER COMANDOS ENTRE CELULARES
+        // ========================================================
+
         if (textoCompleto.startsWith("NGSYNC|")) {
 
             val remetente = mensagens.firstOrNull()
@@ -369,7 +444,10 @@ private fun enviarPedidoParaCellB(
             )
 
             val parceiro = normalizarNumeroSync(
-                syncPrefs.getString("numero_outro_telemovel", "") ?: ""
+                syncPrefs.getString(
+                    "numero_outro_telemovel",
+                    ""
+                ) ?: ""
             )
 
             val remetenteLimpo = normalizarNumeroSync(remetente)
@@ -418,25 +496,34 @@ private fun enviarPedidoParaCellB(
                 .putString("ngsync_pendentes_sms", atualizado)
                 .commit()
 
+            if (guardado) {
 
-if (guardado) {
-    Log.i(TAG, "Comando NGSYNC recebido e guardado: $acao")
+                Log.i(
+                    TAG,
+                    "Comando NGSYNC recebido e guardado: $acao"
+                )
 
-    mostrarNotificacaoPendente(context)
+                mostrarNotificacaoPendente(context)
 
-    // AVISAR A MAINACTIVITY SOBRE O NOVO PEDIDO
-    val aviso = Intent("com.nguiraze.net.NOVO_PEDIDO_SMS")
-    aviso.setPackage(context.packageName)
-    context.sendBroadcast(aviso)
+                val aviso = Intent(
+                    "com.nguiraze.net.NOVO_PEDIDO_SMS"
+                )
 
-} else {
-    Log.e(TAG, "Erro ao guardar comando NGSYNC")
-}
-    
-        return
+                aviso.setPackage(context.packageName)
+
+                context.sendBroadcast(aviso)
+
+            } else {
+                Log.e(TAG, "Erro ao guardar comando NGSYNC")
+            }
+
+            return
         }
 
+        // ========================================================
         // RECEBER SINCRONIZAÇÃO DE PAGAMENTOS
+        // ========================================================
+
         if (textoCompleto.startsWith("NGSYNC1|")) {
 
             val remetente = mensagens.firstOrNull()
@@ -451,6 +538,9 @@ if (guardado) {
             return
         }
 
+        // ========================================================
+        // IDENTIFICAR PAGAMENTO
+        // ========================================================
 
         var operadora = ""
         var montante = ""
@@ -458,13 +548,15 @@ if (guardado) {
         var referencia = ""
         var numeroDestino = ""
 
-        // IDENTIFICAR M-PESA
+        // M-PESA
+
         val mpesa = Regex(
             """Confirmado\s+([A-Z0-9]+)\.\s*Recebeste\s+([\d.,]+)\s*MT\s+de\s+(258(?:84|85)\d{7})\s*-\s*(.+?)\s+aos\s+\d{1,2}/\d{1,2}/\d{2,4}""",
             RegexOption.IGNORE_CASE
         ).find(textoCompleto)
 
-        // IDENTIFICAR E-MOLA
+        // E-MOLA
+
         val emola = Regex(
             """ID\s+Trans:\s*([A-Z0-9.]+)\.\s*Recebeu\s+([\d.,]+)\s*MT\s+de\s+(\d{9})\s*,\s*(.+?)\s+as\s+\d{2}:\d{2}:\d{2}""",
             RegexOption.IGNORE_CASE
@@ -477,7 +569,8 @@ if (guardado) {
             montante = mpesa.groupValues[2].replace(",", ".")
             pessoa = mpesa.groupValues[4].trim()
 
-            numeroDestino = mpesa.groupValues[3].removePrefix("258")
+            numeroDestino =
+                mpesa.groupValues[3].removePrefix("258")
 
         } else if (emola != null) {
 
@@ -487,6 +580,7 @@ if (guardado) {
             pessoa = emola.groupValues[4].trim()
 
             // PROCURAR NÚMERO NO CONTEÚDO DA TRANSAÇÃO
+
             val conteudo = Regex(
                 """Conte[uú]do\s*:\s*(.*?)(?:\.?\s*(?:O seu novo saldo|Em caso de duvida|$))""",
                 RegexOption.IGNORE_CASE
@@ -494,7 +588,8 @@ if (guardado) {
 
             val candidatos = Regex(
                 """(?:258)?(?:84|85)[\d\s+\-().]{7,}"""
-            ).findAll(conteudo)
+            )
+                .findAll(conteudo)
                 .mapNotNull { resultado ->
 
                     val digitos = resultado.value.filter {
@@ -502,6 +597,7 @@ if (guardado) {
                     }
 
                     val numero = when {
+
                         digitos.length == 12 &&
                             digitos.startsWith("258") ->
                             digitos.removePrefix("258")
@@ -514,7 +610,10 @@ if (guardado) {
 
                     numero?.takeIf {
                         it.length == 9 &&
-                            (it.startsWith("84") || it.startsWith("85"))
+                            (
+                                it.startsWith("84") ||
+                                it.startsWith("85")
+                            )
                     }
                 }
                 .distinct()
@@ -527,11 +626,15 @@ if (guardado) {
             }
 
         } else {
+
             Log.w(TAG, "SMS não reconhecido")
             return
         }
 
+        // ========================================================
         // VALIDAR VALOR
+        // ========================================================
+
         val valor = montante.toDoubleOrNull()
 
         if (valor == null || valor <= 0) {
@@ -539,13 +642,18 @@ if (guardado) {
             return
         }
 
+        // ========================================================
         // CONSULTAR TABELA DE PREÇOS
+        // ========================================================
+
         val dadosTabela = prefs.getString(TABELA, "") ?: ""
 
         val precoInteiro = try {
+
             val decimal = montante.toBigDecimalOrNull()
 
-            if (decimal != null &&
+            if (
+                decimal != null &&
                 decimal.stripTrailingZeros().scale() <= 0
             ) {
                 decimal.intValueExact()
@@ -570,7 +678,11 @@ if (guardado) {
                     val preco = partes[0].toIntOrNull()
                     val mb = partes[1].toIntOrNull()
 
-                    if (preco == precoInteiro && mb != null && mb > 0) {
+                    if (
+                        preco == precoInteiro &&
+                        mb != null &&
+                        mb > 0
+                    ) {
                         mb
                     } else {
                         null
@@ -582,7 +694,10 @@ if (guardado) {
             null
         }
 
+        // ========================================================
         // VERIFICAR REFERÊNCIA DUPLICADA
+        // ========================================================
+
         val historico = prefs.getString(HISTORICO, "") ?: ""
 
         val duplicado = if (referencia.isNotBlank()) {
@@ -591,25 +706,39 @@ if (guardado) {
 
                 val partes = linha.split("|")
 
-                val textoAntigo = try {
-                    val codificado = partes.getOrNull(4) ?: ""
+                // NOVO FORMATO: REFERÊNCIA NA SÉTIMA COLUNA
 
-                    String(
-                        Base64.decode(
-                            codificado,
-                            Base64.DEFAULT
-                        ),
-                        Charsets.UTF_8
+                val referenciaAntiga =
+                    partes.getOrNull(6) ?: ""
+
+                if (referenciaAntiga == referencia) {
+                    true
+                } else {
+
+                    // COMPATIBILIDADE COM HISTÓRICO ANTIGO
+
+                    val textoAntigo = try {
+
+                        val codificado =
+                            partes.getOrNull(4) ?: ""
+
+                        String(
+                            Base64.decode(
+                                codificado,
+                                Base64.DEFAULT
+                            ),
+                            Charsets.UTF_8
+                        )
+
+                    } catch (_: Exception) {
+                        ""
+                    }
+
+                    textoAntigo.contains(
+                        referencia,
+                        ignoreCase = true
                     )
-
-                } catch (_: Exception) {
-                    ""
                 }
-
-                textoAntigo.contains(
-                    referencia,
-                    ignoreCase = true
-                )
             }
 
         } else {
@@ -621,7 +750,10 @@ if (guardado) {
             return
         }
 
+        // ========================================================
         // PREPARAR DADOS PARA HISTÓRICO
+        // ========================================================
+
         val textoSeguro = Base64.encodeToString(
             textoCompleto.toByteArray(Charsets.UTF_8),
             Base64.NO_WRAP
@@ -638,23 +770,10 @@ if (guardado) {
             "PENDENTE"
         }
 
-        val novo = listOf(
-            System.currentTimeMillis().toString(),
-            operadora,
-            montante,
-            pessoaSegura,
-            textoSeguro,
-            estado
-        ).joinToString("|")
-
-        val atualizado = if (historico.isBlank()) {
-            novo
-        } else {
-            "$novo\n$historico"
-        }
-
-       
+        // ========================================================
         // GUARDAR PAGAMENTO
+        // ========================================================
+
         val novo = listOf(
             System.currentTimeMillis().toString(),
             operadora,
@@ -694,13 +813,19 @@ if (guardado) {
             """.trimIndent()
         )
 
+        // ========================================================
         // ENVIAR PEDIDO AUTOMATICAMENTE PARA CELL B
+        // ========================================================
+
         if (
             pacoteEncontrado != null &&
             numeroDestino.length == 9 &&
-            (numeroDestino.startsWith("84") ||
-             numeroDestino.startsWith("85"))
+            (
+                numeroDestino.startsWith("84") ||
+                numeroDestino.startsWith("85")
+            )
         ) {
+
             val enviado = enviarPedidoParaCellB(
                 context = context,
                 referencia = referencia,
@@ -709,64 +834,26 @@ if (guardado) {
             )
 
             if (enviado) {
+
                 Log.i(
                     TAG,
                     "Pedido encaminhado para Cell B: $numeroDestino - $pacoteEncontrado MB"
                 )
+
             } else {
+
                 Log.e(
                     TAG,
                     "Pagamento guardado, mas o envio para Cell B falhou."
                 )
             }
+
         } else {
+
             Log.w(
                 TAG,
                 "Pagamento guardado, mas não enviado: número ou pacote inválido."
             )
-        }
-    }
-}
-
-            // ADICIONAR AUTOMATICAMENTE À FILA
-            if (
-                pacoteEncontrado != null &&
-                numeroDestino.length == 9 &&
-                (numeroDestino.startsWith("84") ||
-                 numeroDestino.startsWith("85"))
-            ) {
-                val filaAtual = prefs.getString(FILA_SMS, "") ?: ""
-
-                val novoPedido = "$numeroDestino|$pacoteEncontrado"
-
-                val filaAtualizada = if (filaAtual.isBlank()) {
-                    novoPedido
-                } else {
-                    "$filaAtual\n$novoPedido"
-                }
-
-                val filaGuardada = prefs.edit()
-                    .putString(FILA_SMS, filaAtualizada)
-                    .commit()
-
-                if (filaGuardada) {
-                    Log.i(
-                        TAG,
-                        "Pedido adicionado automaticamente à fila: $novoPedido"
-                    )
-                } else {
-                    Log.e(TAG, "Erro ao guardar pedido na fila")
-                }
-
-            } else {
-                Log.w(
-                    TAG,
-                    "Pedido não enviado à fila: número ou pacote inválido"
-                )
-            }
-
-        } else {
-            Log.e(TAG, "Erro ao guardar pagamento")
         }
     }
 }
