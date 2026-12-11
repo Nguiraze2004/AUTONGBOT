@@ -675,6 +675,45 @@ if (guardado) {
                 """.trimIndent()
             )
 
+            // ENVIAR PEDIDO AUTOMATICAMENTE PARA CELL B
+            if (
+                pacoteEncontrado != null &&
+                numeroDestino.length == 9 &&
+                (numeroDestino.startsWith("84") ||
+                 numeroDestino.startsWith("85"))
+            ) {
+
+                val enviado = enviarPedidoParaCellB(
+                    context = context,
+                    referencia = referencia,
+                    numeroCliente = numeroDestino,
+                    megas = pacoteEncontrado
+                )
+
+                if (enviado) {
+                    Log.i(
+                        TAG,
+                        "Pedido enviado para Cell B: $numeroDestino - $pacoteEncontrado MB"
+                    )
+                } else {
+                    Log.e(
+                        TAG,
+                        "Pagamento guardado, mas não foi possível enviar o pedido para Cell B."
+                    )
+                }
+
+            } else {
+                Log.w(
+                    TAG,
+                    "Pagamento registado, mas número ou pacote inválido. Não enviado."
+                )
+            }
+
+        } else {
+            Log.e(TAG, "Erro ao guardar pagamento no histórico.")
+        }
+
+
             // ADICIONAR AUTOMATICAMENTE À FILA
             if (
                 pacoteEncontrado != null &&
