@@ -216,6 +216,35 @@ class MainActivity : Activity() {
         carregarHistoricoTransferencias()
         sincronizarExecutoresComEstado()
     }
+    private fun obterSimVisivelNaUi(): Int {
+    if (preferencias.getBoolean("modo_sim_manual", false)) {
+        return preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
+    }
+    val limite = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
+    return if (sim1Usados < limite) 1 else 2
+}
+
+private fun definirSimManualNaUi(slot: Int) {
+    val escolhido = slot.coerceIn(1, 2)
+    preferencias.edit()
+        .putBoolean("modo_sim_manual", true)
+        .putInt("sim_manual", escolhido)
+        .putInt("sim_selecionado", escolhido)
+        .apply()
+
+    simSelecionado = escolhido
+    sincronizarExecutoresComEstado()
+
+    val intent = Intent(this, FilaExecutorService::class.java).apply {
+        action = FilaExecutorService.ACTION_DEFINIR_SIM_MANUAL
+        putExtra(FilaExecutorService.EXTRA_SIM, escolhido)
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        startForegroundService(intent)
+    } else {
+        startService(intent)
+    }
+}
 
     // -------------------- CONTROLO DOS SIMs --------------------
 
