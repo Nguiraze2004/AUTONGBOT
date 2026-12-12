@@ -20,9 +20,9 @@ class UssdAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "NGUIRAZE_USSD"
-        private const val MAX_TENTATIVAS = 24
-        private const val INTERVALO_MS = 500L
-        private const val ATRASO_ENVIAR_MS = 550L
+        private const val MAX_TENTATIVAS = 50
+        private const val INTERVALO_MS = 650L
+        private const val ATRASO_ENVIAR_MS = 750L
     }
 
     private val preferencias by lazy {
@@ -31,14 +31,6 @@ class UssdAccessibilityService : AccessibilityService() {
 
     private val pedidoPrefs by lazy {
         getSharedPreferences("ussd_pedido_ativo", MODE_PRIVATE)
-    }
-
-    private val simsPrefs by lazy {
-        getSharedPreferences("nguiraze_net_dados", MODE_PRIVATE)
-    }
-
-    private val consultaPrefs by lazy {
-        getSharedPreferences("ussd_consulta", MODE_PRIVATE)
     }
 
     private val clipboard by lazy {
@@ -55,14 +47,12 @@ class UssdAccessibilityService : AccessibilityService() {
     private var passoAtual = 1
     private var ultimoTimestampVisto = 0L
 
-    private var modoConsulta = false
-    private var simConsulta = 1
-    private var tipoConsulta = ""
     private var tentativasLeitura = 0
     private var pacoteUltimaJanela = ""
 
     private var ultimoEnvioMs = 0L
     private var ultimoCliqueSimMs = 0L
+    private var ultimoLogSimMs = 0L
 
     private var envioEmAndamento = false
     private var respostaTentadaNoPasso = false
@@ -161,6 +151,12 @@ class UssdAccessibilityService : AccessibilityService() {
         sincronizarNovoPedidoSeNecessario(timestampPedido)
         pacoteUltimaJanela = pacote
 
+        val janelaSimOuMarcador = ehDialogoEscolhaSim(leitura) || ehTelaMarcadorOuChamada(pacote, leitura)
+        if (janelaSimOuMarcador && agora - ultimoLogSimMs > 1500L) {
+            ultimoLogSimMs = agora
+            registarDiagnosticoBotoesSim(raiz, 0)
+        }
+
         if (ehDialogoEscolhaSim(leitura)) {
             if (agora - ultimoCliqueSimMs < 1200L) return
 
@@ -181,6 +177,41 @@ class UssdAccessibilityService : AccessibilityService() {
         }
 
         processarJanela(raiz, pacote, leitura)
+    }
+
+    private fun registarDiagnosticoBotoesSim(node: AccessibilityNodeInfo, nivel: Int = 0) {
+        if (nivel > 9) return
+
+        val texto = node.text?.toString()?.trim().orEmpty()
+        val desc = node.contentDescription?.toString()?.trim().orEmpty()
+        val viewId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
+            node.viewIdResourceName.orEmpty()
+        } else {
+            ""
+        }
+        val classe = node.className?.toString().orEmpty()
+        val rect = Rect()
+        node.getBoundsInScreen(rect)
+
+        val temPista = texto.isNotEmpty() ||
+            desc.isNotEmpty() ||
+            viewId.contains("sim", ignoreCase = true) ||
+            viewId.contains("slot", ignoreCase = true) ||
+            viewId.contains("call", ignoreCase = true) ||
+            classe.contains("ImageButton", ignoreCase = true) ||
+            classe.contains("Button", ignoreCase = true)
+
+        if (temPista && node.isEnabled) {
+            Log.d(
+                TAG,
+                "SIM_INSPECT [n=$nivel | click=${node.isClickable} | id=$viewId | cls=$classe | txt='$texto' | desc='$desc' | rect=$rect]"
+            )
+        }
+
+        for (i in 0 until node.childCount) {
+            val filho = node.getChild(i) ?: continue
+            registarDiagnosticoBotoesSim(filho, nivel + 1)
+        }
     }
 
     private fun processarJanela(
@@ -405,7 +436,13 @@ class UssdAccessibilityService : AccessibilityService() {
                 if (!pedidoPrefs.getBoolean("ativo", false)) return@postDelayed
                 if (passoAtual != passoDoEnvio) return@postDelayed
 
-                val janela = rootInActiveWindow ?: return@postDelayed
+                val janela = rootInActiveWindow
+                if (janela == null) {
+                    respostaTentadaNoPasso = false
+                    iniciarTentativas()
+                    return@postDelayed
+                }
+
                 val clicou = clicarBotaoEnvio(janela, 0)
 
                 if (clicou) {
@@ -467,7 +504,7 @@ class UssdAccessibilityService : AccessibilityService() {
             .apply()
 
         Log.d(TAG, motivo)
-        encerrarExecucao(if (passoAtual >= 5) "RESULTADO_INCERTO" else "TIMEOUT_24_TENTATIVAS")
+        encerrarExecucao(if (passoAtual >= 5) "RESULTADO_INCERTO" else "TIMEOUT_50_TENTATIVAS")
     }
 
     private fun encerrarExecucao(motivo: String) {
@@ -497,6 +534,16 @@ class UssdAccessibilityService : AccessibilityService() {
         return semAcento.split(Regex("\\s+")).filter { it.isNotBlank() }.joinToString(" ").trim()
     }
 
+    private fun ehTelaMarcadorOuChamada(pacote: String, leitura: String): Boolean {
+        val p = pacote.lowercase()
+        val l = normalizarTexto(leitura)
+        return p.contains("dialer") ||
+            p.contains("incallui") ||
+            p.contains("telecom") ||
+            l.contains("*162#") ||
+            l.contains("placa sim")
+    }
+
     private fun ehJanelaSistemaOuTelefone(pacote: String, leitura: String): Boolean {
         val p = pacote.lowercase()
         val l = normalizarTexto(leitura)
@@ -523,25 +570,38 @@ class UssdAccessibilityService : AccessibilityService() {
         return t.contains("fazer chamadas com") ||
             t.contains("escolher sim") ||
             t.contains("selecionar sim") ||
-            (t.contains("sim 1") && t.contains("sim 2"))
+            t.contains("selecionar cartao") ||
+            t.contains("usar sim") ||
+            (t.contains("sim 1") && t.contains("sim 2")) ||
+            (t.contains("cartao 1") && t.contains("cartao 2"))
     }
 
     private fun selecionarCartaoSim(root: AccessibilityNodeInfo, simDesejado: Int): Boolean {
         val rotulo = if (simDesejado == 2) "SIM 2" else "SIM 1"
-        if (clicarPorTexto(root, rotulo, 0)) return true
+        val rotuloAlternativo = if (simDesejado == 2) "Cartão 2" else "Cartão 1"
+
+        if (clicarPorTexto(root, rotulo, 0) || clicarPorTexto(root, rotuloAlternativo, 0)) {
+            return true
+        }
 
         val clicaveis = mutableListOf<AccessibilityNodeInfo>()
         coletarClicaveis(root, 0, clicaveis)
 
         for (item in clicaveis) {
-            val texto = coletarTextoDoNo(item).trim()
-            if (simDesejado == 1 && (texto.startsWith("1") || texto.contains("SIM 1", true))) {
-                if (item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            val texto = normalizarTexto(coletarTextoDoNo(item))
+            if (texto.isBlank()) continue
+            if (simDesejado == 1 && (texto.contains("sim 1") || texto.contains("cartao 1"))) {
+                if (item.performAction(AccessibilityNodeInfo.ACTION_CLICK) || tocarCentroDoNo(item)) {
+                    return true
+                }
             }
-            if (simDesejado == 2 && (texto.startsWith("2") || texto.contains("SIM 2", true))) {
-                if (item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            if (simDesejado == 2 && (texto.contains("sim 2") || texto.contains("cartao 2"))) {
+                if (item.performAction(AccessibilityNodeInfo.ACTION_CLICK) || tocarCentroDoNo(item)) {
+                    return true
+                }
             }
         }
+
         return false
     }
 
