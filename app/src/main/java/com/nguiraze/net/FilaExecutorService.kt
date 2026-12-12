@@ -11,7 +11,10 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
 import android.telephony.SmsManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -45,6 +48,7 @@ class FilaExecutorService : Service() {
         private const val TAG = "NGUIRAZE_FILA"
         private const val CHANNEL_ID = "nguiraze_executor"
         private const val NOTIFICATION_ID = 2001
+        private const val TIMEOUT_USSD_MS = 25_000L
     }
 
     private val preferencias by lazy {
@@ -61,7 +65,25 @@ class FilaExecutorService : Service() {
         )
     }
 
+    private val handler = Handler(Looper.getMainLooper())
     private var receptorRegistado = false
+
+    private val watchdogUssd = Runnable {
+        val pedidoAtual = preferencias.getString("pedido_em_curso", "") ?: ""
+        if (pedidoAtual.isBlank()) return@Runnable
+
+        val debugPrefs = getSharedPreferences("ussd_debug", Context.MODE_PRIVATE)
+        val estadoAtual = debugPrefs.getString("ultimo_estado_ussd", "") ?: ""
+
+        if (estadoAtual.isBlank()) {
+            Log.w(TAG, "Timeout USSD atingido sem resposta do diálogo *162#. A encerrar tentativa.")
+            debugPrefs.edit()
+                .putString("ultimo_estado_ussd", "ENCERRADO_TIMEOUT")
+                .putString("ultimo_resultado", "Tempo esgotado ao abrir/ler *162#")
+                .apply()
+            finalizarPedidoEContinuar()
+        }
+    }
 
     // ============================================================
     // RECEBER AVISOS
@@ -81,6 +103,7 @@ class FilaExecutorService : Service() {
 
                 ACTION_USSD_TERMINADO -> {
                     Log.i(TAG, "USSD terminado. A finalizar pedido.")
+                    cancelarWatchdog()
                     finalizarPedidoEContinuar()
                 }
             }
@@ -108,6 +131,7 @@ class FilaExecutorService : Service() {
         startId: Int
     ): Int {
         if (intent?.action == ACTION_PARAR) {
+            cancelarWatchdog()
             stopForeground(true)
             stopSelf()
             return START_NOT_STICKY
@@ -140,6 +164,15 @@ class FilaExecutorService : Service() {
         return START_STICKY
     }
 
+    private fun agendarWatchdog() {
+        handler.removeCallbacks(watchdogUssd)
+        handler.postDelayed(watchdogUssd, TIMEOUT_USSD_MS)
+    }
+
+    private fun cancelarWatchdog() {
+        handler.removeCallbacks(watchdogUssd)
+    }
+
     private fun notificarEstadoAtualizado() {
         val intent = Intent(ACTION_ESTADO_ATUALIZADO).apply {
             setPackage(packageName)
@@ -148,10 +181,13 @@ class FilaExecutorService : Service() {
     }
 
     private fun finalizarPedidoEContinuar() {
+        cancelarWatchdog()
+
         val bruto = preferencias.getString("pedido_em_curso", "") ?: ""
 
         if (bruto.isBlank()) {
             Log.i(TAG, "Não existe pedido pendente de finalização.")
+            ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
             notificarEstadoAtualizado()
             processarProximaFila()
             return
@@ -161,6 +197,8 @@ class FilaExecutorService : Service() {
             JSONObject(bruto)
         } catch (e: Exception) {
             Log.e(TAG, "Erro ao recuperar pedido em curso.", e)
+            preferencias.edit().remove("pedido_em_curso").commit()
+            ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
             return
         }
 
@@ -236,7 +274,7 @@ class FilaExecutorService : Service() {
                     numeroFinal,
                     megasFinal,
                     valor,
-                    hora,
+                    hora.ifBlank { horaAtual },
                     "SIM $sim",
                     "Entregue"
                 )
@@ -255,7 +293,7 @@ class FilaExecutorService : Service() {
                         preferencias.getInt(chaveContador, 0) + 1
                     )
                     .putString("ultimo_pedido_processado_id", id)
-                    .apply()
+                    .commit()
 
                 deveEnviarStatus = true
                 codigoStatus = "CONCLUIDO"
@@ -288,7 +326,7 @@ class FilaExecutorService : Service() {
 
             preferencias.edit()
                 .putString("ultima_chave_falha_ussd", chaveFalha)
-                .apply()
+                .commit()
 
             deveEnviarStatus = true
             codigoStatus = if (statusFinal == "Incerto") {
@@ -315,15 +353,15 @@ class FilaExecutorService : Service() {
 
         preferencias.edit()
             .remove("pedido_em_curso")
-            .apply()
+            .commit()
 
         ussdPedidoPrefs.edit()
             .putBoolean("ativo", false)
-            .apply()
+            .commit()
 
         debugPrefs.edit()
             .putString("ultimo_estado_ussd", "PROCESSADO")
-            .apply()
+            .commit()
 
         Log.i(TAG, "Pedido finalizado: $numero - $estado")
         notificarEstadoAtualizado()
@@ -353,7 +391,7 @@ class FilaExecutorService : Service() {
 
         preferencias.edit()
             .putString("historico_transferencias", novo)
-            .apply()
+            .commit()
     }
 
     private fun enviarSmsSyncServico(
@@ -505,7 +543,7 @@ class FilaExecutorService : Service() {
             }
             preferencias.edit()
                 .putString("fila_pedidos", filaSemInvalido.toString())
-                .apply()
+                .commit()
             notificarEstadoAtualizado()
             if (filaSemInvalido.length() > 0) {
                 processarProximaFila()
@@ -530,15 +568,16 @@ class FilaExecutorService : Service() {
             .putString("fila_pedidos", novaFila.toString())
             .putString("pedido_em_curso", pedidoJson.toString())
             .putInt("sim_selecionado", sim)
-            .apply()
+            .commit()
 
         ussdPedidoPrefs.edit()
             .putBoolean("ativo", true)
+            .putString("id", id)
             .putString("numero", numero)
             .putInt("megas", megas)
             .putInt("sim", sim)
             .putLong("timestamp", System.currentTimeMillis())
-            .apply()
+            .commit()
 
         Log.i(TAG, "A iniciar pedido: $numero, $megas MB, SIM $sim.")
 
@@ -551,7 +590,7 @@ class FilaExecutorService : Service() {
             .putString("ultimo_estado_ussd", "")
             .putString("ultima_assinatura", "")
             .putString("ultimo_resultado", "")
-            .apply()
+            .commit()
 
         notificarEstadoAtualizado()
         iniciarUssd("*162#", sim, pedidoJson, novaFila)
@@ -561,12 +600,33 @@ class FilaExecutorService : Service() {
     // INICIAR USSD
     // ============================================================
 
+    private fun acordarEcraSeNecessario() {
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            if (!pm.isInteractive) {
+                @Suppress("DEPRECATION")
+                val wl = pm.newWakeLock(
+                    PowerManager.FULL_WAKE_LOCK or
+                        PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                        PowerManager.ON_AFTER_RELEASE,
+                    "NGUIRAZE_NET:WakeUssd"
+                )
+                wl.acquire(5_000L)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Não foi possível acordar o ecrã automaticamente", e)
+        }
+    }
+
     private fun iniciarUssd(
         codigoUssd: String,
         slotSim: Int,
         pedidoJson: JSONObject,
         filaRestante: JSONArray
     ) {
+        acordarEcraSeNecessario()
+        agendarWatchdog()
+
         val uri = Uri.parse(
             "tel:" + Uri.encode(codigoUssd)
         )
@@ -589,6 +649,7 @@ class FilaExecutorService : Service() {
             startActivity(chamada)
             Log.i(TAG, "USSD iniciado pelo SIM $slotSim.")
         } catch (e: Exception) {
+            cancelarWatchdog()
             Log.e(TAG, "Não foi possível iniciar o USSD.", e)
 
             val filaRestaurada = JSONArray().apply {
@@ -601,11 +662,11 @@ class FilaExecutorService : Service() {
             preferencias.edit()
                 .putString("fila_pedidos", filaRestaurada.toString())
                 .remove("pedido_em_curso")
-                .apply()
+                .commit()
 
             ussdPedidoPrefs.edit()
                 .putBoolean("ativo", false)
-                .apply()
+                .commit()
 
             notificarEstadoAtualizado()
         }
@@ -631,7 +692,7 @@ class FilaExecutorService : Service() {
                 .putInt("sim1_usados", 0)
                 .putInt("sim2_usados", 0)
                 .putString("data_contadores", hoje)
-                .apply()
+                .commit()
 
             Log.i(TAG, "Contadores diários reiniciados.")
         }
@@ -690,6 +751,7 @@ class FilaExecutorService : Service() {
     // ============================================================
 
     override fun onDestroy() {
+        cancelarWatchdog()
         if (receptorRegistado) {
             unregisterReceiver(novoPedidoReceiver)
             receptorRegistado = false
