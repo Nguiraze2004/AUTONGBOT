@@ -3880,13 +3880,13 @@ private var limiteDiarioSim: Int
     }
 
     private fun guardarContadores() {
-        preferencias.edit()
-            .putInt("sim1_usados", sim1Usados)
-            .putInt("sim2_usados", sim2Usados)
-            .putInt("sim_selecionado", simSelecionado)
-            .putString("data_contadores", dataHoje())
-            .apply()
+    preferencias.edit()
+        .putInt("sim1_usados", sim1Usados)
+        .putInt("sim2_usados", sim2Usados)
+        .putString("data_contadores", dataHoje())
+        .apply()
     }
+    
 
     private fun verificarNovoDia() {
         val dataGuardada = preferencias.getString("data_contadores", "")
