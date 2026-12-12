@@ -484,40 +484,48 @@ class FilaExecutorService : Service() {
     // ============================================================
     // PROCESSAR FILA
     // ============================================================
-private fun resolverSimParaExecutar(
+    private fun resolverSimParaExecutar(
     sim1: Int,
     sim2: Int,
     limite: Int
 ): Int? {
+
     val modoManual = preferencias.getBoolean(
         "modo_sim_manual",
         false
     )
 
+    val escolhido = preferencias.getInt(
+        "sim_manual",
+        1
+    ).coerceIn(1, 2)
+
+    Log.i(
+        TAG,
+        "RESOLVER SIM -> manual=$modoManual escolhido=$escolhido sim1=$sim1 sim2=$sim2 limite=$limite"
+    )
+
+    // MODO MANUAL
     if (modoManual) {
-        val escolhido = preferencias.getInt(
-            "sim_manual",
-            1
-        ).coerceIn(1, 2)
+        val usados = if (escolhido == 1) sim1 else sim2
 
-        val usadoEscolhido = if (escolhido == 1) sim1 else sim2
-
-        // No modo manual, nunca muda para o outro SIM.
-        return if (usadoEscolhido < limite) {
-            escolhido
-        } else {
-            Log.i(TAG, "Limite do SIM $escolhido atingido. A aguardar escolha manual.")
-            null
+        if (usados >= limite) {
+            Log.i(TAG, "SIM $escolhido atingiu o limite. A aguardar escolha manual.")
+            return null
         }
+
+        Log.i(TAG, "Modo manual: executar exclusivamente no SIM $escolhido")
+        return escolhido
     }
 
-    // Modo automático mantém o comportamento anterior.
+    // MODO AUTOMÁTICO: mantém a lógica anterior.
     return when {
         sim1 < limite -> 1
         sim2 < limite -> 2
         else -> null
     }
-}
+    }
+
 
 
     private fun processarProximaFila() {
