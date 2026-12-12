@@ -248,17 +248,25 @@ private fun definirSimManualNaUi(slot: Int) {
 
     // -------------------- CONTROLO DOS SIMs --------------------
 
-    private var simSelecionado = 1
-    private var sim1Usados = 0
-    private var sim2Usados = 0
+    private var simSelecionado: Int
+    get() = preferencias.getInt("sim_selecionado", 1).coerceIn(1, 2)
+    set(valor) {
+        preferencias.edit()
+            .putInt("sim_selecionado", valor.coerceIn(1, 2))
+            .apply()
+    }
 
-    private var limiteDiarioSim: Int
-        get() = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
-        set(valor) {
-            preferencias.edit()
-                .putInt("limite_diario_sim", valor.coerceIn(1, 100))
-                .apply()
-        }
+private var sim1Usados = 0
+private var sim2Usados = 0
+
+private var limiteDiarioSim: Int
+    get() = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
+    set(valor) {
+        preferencias.edit()
+            .putInt("limite_diario_sim", valor.coerceIn(1, 100))
+            .apply()
+    }
+        
 
     private var filtroConclusao = "Todos"
     private var filaPausada: Boolean
