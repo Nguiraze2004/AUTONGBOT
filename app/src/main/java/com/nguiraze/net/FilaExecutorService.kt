@@ -623,6 +623,98 @@ class FilaExecutorService : Service() {
         }
     }
 
+    @SuppressLint("MissingPermission")
+private fun obterPhoneAccountHandle(slotSim: Int): PhoneAccountHandle? {
+
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        Log.e(TAG, "Seleção direta do SIM requer Android 8.0 ou superior.")
+        return null
+    }
+
+    if (
+        checkSelfPermission(Manifest.permission.READ_PHONE_STATE) !=
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        Log.e(TAG, "Sem permissão READ_PHONE_STATE.")
+        return null
+    }
+
+    return try {
+        val subscriptionManager =
+            getSystemService(SubscriptionManager::class.java)
+
+        val telecomManager =
+            getSystemService(TelecomManager::class.java)
+
+        val telephonyManager =
+            getSystemService(TelephonyManager::class.java)
+
+        val indiceSlot = slotSim - 1
+
+        // Mais fiável que activeSubscriptionInfoList
+        val subscription = subscriptionManager
+            .getActiveSubscriptionInfoForSimSlotIndex(indiceSlot)
+            ?: subscriptionManager.activeSubscriptionInfoList
+                ?.firstOrNull { it.simSlotIndex == indiceSlot }
+
+        if (subscription == null) {
+            Log.e(TAG, "SIM $slotSim não encontrado ou inativo.")
+            return null
+        }
+
+        Log.i(TAG, "SIM $slotSim: subId=${subscription.subscriptionId} iccId=${subscription.iccId} carrier=${subscription.carrierName}")
+
+        val contas = telecomManager.callCapablePhoneAccounts
+
+        // Tentativa 1: pelo subscriptionId (método oficial)
+        var contaEncontrada = contas.firstOrNull { handle ->
+            try {
+                val telefone = telephonyManager
+                    .createForPhoneAccountHandle(handle)
+                telefone.subscriptionId == subscription.subscriptionId
+            } catch (e: Exception) {
+                false
+            }
+        }
+
+        // Tentativa 2: fallback para Infinix - pelo iccId / id da conta
+        if (contaEncontrada == null) {
+            Log.w(TAG, "Tentativa 1 falhou, a tentar pelo iccId para SIM $slotSim")
+            contaEncontrada = contas.firstOrNull { handle ->
+                val conta = try {
+                    telecomManager.getPhoneAccount(handle)
+                } catch (e: Exception) { null }
+
+                val idConta = handle.id ?: ""
+                val icc = subscription.iccId ?: ""
+
+                // No Infinix o id costuma ser: "SIM1" ou conter o iccId
+                idConta.contains(icc.takeLast(4)) ||
+                idConta.contains(subscription.subscriptionId.toString()) ||
+                (conta?.subscriptionAddress?.encodedSchemeSpecificPart == icc)
+            }
+        }
+
+        // Tentativa 3: último recurso - pela ordem
+        if (contaEncontrada == null && contas.size > indiceSlot) {
+            Log.w(TAG, "A usar conta pela ordem para SIM $slotSim")
+            contaEncontrada = contas[indiceSlot]
+        }
+
+        if (contaEncontrada == null) {
+            Log.e(TAG, "Nenhuma conta telefónica corresponde ao SIM $slotSim.")
+        } else {
+            Log.i(TAG, "Conta telefónica identificada para SIM $slotSim: ${contaEncontrada.id}")
+        }
+
+        contaEncontrada
+
+    } catch (e: Exception) {
+        Log.e(TAG, "Erro ao identificar o SIM $slotSim.", e)
+        null
+    }
+}
+
  private fun iniciarUssd(
     codigoUssd: String,
     slotSim: Int,
