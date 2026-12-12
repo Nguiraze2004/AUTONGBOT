@@ -70,7 +70,7 @@ data class AgenteExecutor(
     val sigla: String,
     var online: Boolean,
     var vendas: Int,
-    val simTag: String
+    var simTag: String
 )
 
 // ============================================================
