@@ -666,17 +666,20 @@ private fun obterPhoneAccountHandle(slotSim: Int): PhoneAccountHandle? {
 
         val contas = telecomManager.callCapablePhoneAccounts
 
+    
         // Tentativa 1: pelo subscriptionId (método oficial)
-        var contaEncontrada = contas.firstOrNull { handle ->
-            try {
-                val telefone = telephonyManager
-                    .createForPhoneAccountHandle(handle)
-                telefone.subscriptionId == subscription.subscriptionId
-            } catch (e: Exception) {
-                false
-            }
-        }
+var contaEncontrada = contas.firstOrNull { handle ->
+    try {
+        val telefone = telephonyManager
+            ?.createForPhoneAccountHandle(handle)
+            ?: return@firstOrNull false
 
+        telefone.subscriptionId == subscription.subscriptionId
+    } catch (e: Exception) {
+        false
+    }
+}
+    
         // Tentativa 2: fallback para Infinix - pelo iccId / id da conta
         if (contaEncontrada == null) {
             Log.w(TAG, "Tentativa 1 falhou, a tentar pelo iccId para SIM $slotSim")
