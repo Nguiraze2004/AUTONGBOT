@@ -623,12 +623,50 @@ class FilaExecutorService : Service() {
         }
     }
 
-    private fun iniciarUssd(
-        codigoUssd: String,
-        slotSim: Int,
-        pedidoJson: JSONObject,
-        filaRestante: JSONArray
-    ) {
+ private fun iniciarUssd(
+    codigoUssd: String,
+    slotSim: Int,
+    pedidoJson: JSONObject,
+    filaRestante: JSONArray
+) {
+
+    fun restaurarPedidoNaFila() {
+        val filaRestaurada = JSONArray().apply {
+            put(pedidoJson)
+
+            for (i in 0 until filaRestante.length()) {
+                put(filaRestante.getJSONObject(i))
+            }
+        }
+
+        preferencias.edit()
+            .putString("fila_pedidos", filaRestaurada.toString())
+            .remove("pedido_em_curso")
+            .commit()
+
+        ussdPedidoPrefs.edit()
+            .putBoolean("ativo", false)
+            .commit()
+
+        cancelarWatchdog()
+        notificarEstadoAtualizado()
+    }
+
+    // Identificar a conta telefónica correspondente ao SIM.
+    val phoneAccount = obterPhoneAccountHandle(slotSim)
+
+    if (phoneAccount == null) {
+        Log.e(
+            TAG,
+            "Não foi possível identificar o SIM $slotSim. " +
+                "Pedido devolvido à fila."
+        )
+
+        restaurarPedidoNaFila()
+        return
+    }
+
+    try {
         acordarEcraSeNecessario()
         agendarWatchdog()
 
@@ -636,46 +674,34 @@ class FilaExecutorService : Service() {
             "tel:" + Uri.encode(codigoUssd)
         )
 
-        val chamada = Intent(
-            Intent.ACTION_CALL,
-            uri
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val telecomManager = getSystemService(TelecomManager::class.java)
 
-            val simIndex = (slotSim - 1).coerceAtLeast(0)
-
-            putExtra("com.android.phone.extra.slot", simIndex)
-            putExtra("simSlot", simIndex)
-            putExtra("slot", simIndex)
-            putExtra("subscription", simIndex)
+        val extras = android.os.Bundle().apply {
+            putParcelable(
+                TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
+                phoneAccount
+            )
         }
 
-        try {
-            startActivity(chamada)
-            Log.i(TAG, "USSD iniciado pelo SIM $slotSim.")
-        } catch (e: Exception) {
-            cancelarWatchdog()
-            Log.e(TAG, "Não foi possível iniciar o USSD.", e)
+        // CORRETO: vai direto ao sistema, sem abrir o discador
+        telecomManager.placeCall(uri, extras)
 
-            val filaRestaurada = JSONArray().apply {
-                put(pedidoJson)
-                for (i in 0 until filaRestante.length()) {
-                    put(filaRestante.getJSONObject(i))
-                }
-            }
+        Log.i(
+            TAG,
+            "USSD iniciado com conta telefónica do SIM $slotSim via placeCall."
+        )
 
-            preferencias.edit()
-                .putString("fila_pedidos", filaRestaurada.toString())
-                .remove("pedido_em_curso")
-                .commit()
+    } catch (e: Exception) {
 
-            ussdPedidoPrefs.edit()
-                .putBoolean("ativo", false)
-                .commit()
+        Log.e(
+            TAG,
+            "Falha ao iniciar USSD pelo SIM $slotSim.",
+            e
+        )
 
-            notificarEstadoAtualizado()
-        }
+        restaurarPedidoNaFila()
     }
+ }
 
     // ============================================================
     // CONTROLO DO NOVO DIA
