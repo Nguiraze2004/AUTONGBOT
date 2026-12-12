@@ -504,17 +504,25 @@ class MainActivity : Activity() {
         )
     }
 
+    
     private fun sincronizarExecutoresComEstado() {
-        if (executores.size >= 1) {
-            executores[0].vendas = sim1Usados
-            executores[0].online = preferencias.getBoolean("executor_1_online", executorLocalAtivo)
-        }
+    val simAtual = obterSimVisivelNaUi()
+    val rotuloSim = "SIM $simAtual"
 
-        if (executores.size >= 2) {
-            executores[1].vendas = sim2Usados
-            executores[1].online = preferencias.getBoolean("executor_2_online", true)
-        }
+    if (executores.size >= 1) {
+        executores[0].vendas = sim1Usados
+        executores[0].simTag = rotuloSim
+        executores[0].online = preferencias.getBoolean("executor_1_online", executorLocalAtivo)
     }
+
+    if (executores.size >= 2) {
+        executores[1].vendas = sim2Usados
+        executores[1].simTag = rotuloSim
+        executores[1].online = preferencias.getBoolean("executor_2_online", true)
+    }
+}
+
+    
 
     private fun obterNumeroSim(slot: Int): String {
         val chave = if (slot == 1) "sim1_numero" else "sim2_numero"
