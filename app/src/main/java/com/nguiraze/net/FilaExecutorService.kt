@@ -1,6 +1,7 @@
 package com.nguiraze.net
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -15,7 +16,11 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.telecom.PhoneAccountHandle
+import android.telecom.TelecomManager
 import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
@@ -23,11 +28,6 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import android.annotation.SuppressLint
-import android.telecom.TelecomManager
-import android.telecom.PhoneAccountHandle
-import android.telephony.SubscriptionManager
-import android.telephony.TelephonyManager
 
 class FilaExecutorService : Service() {
 
@@ -49,6 +49,14 @@ class FilaExecutorService : Service() {
 
         const val ACTION_ESTADO_ATUALIZADO =
             "com.nguiraze.net.ESTADO_FILA_ATUALIZADO"
+
+        const val ACTION_DEFINIR_SIM_MANUAL =
+            "com.nguiraze.net.DEFINIR_SIM_MANUAL"
+
+        const val ACTION_SIM_AUTOMATICO =
+            "com.nguiraze.net.SIM_AUTOMATICO"
+
+        const val EXTRA_SIM = "extra_sim"
 
         private const val TAG = "NGUIRAZE_FILA"
         private const val CHANNEL_ID = "nguiraze_executor"
@@ -159,6 +167,27 @@ class FilaExecutorService : Service() {
         )
 
         when (intent?.action) {
+            ACTION_DEFINIR_SIM_MANUAL -> {
+                val simEscolhido = (intent.getIntExtra(EXTRA_SIM, 1)).coerceIn(1, 2)
+                preferencias.edit()
+                    .putBoolean("modo_sim_manual", true)
+                    .putInt("sim_manual", simEscolhido)
+                    .putInt("sim_selecionado", simEscolhido)
+                    .commit()
+                Log.i(TAG, "Modo manual ativado para SIM $simEscolhido.")
+                notificarEstadoAtualizado()
+                processarProximaFila()
+            }
+
+            ACTION_SIM_AUTOMATICO -> {
+                preferencias.edit()
+                    .putBoolean("modo_sim_manual", false)
+                    .commit()
+                Log.i(TAG, "Modo automático de SIM ativado.")
+                notificarEstadoAtualizado()
+                processarProximaFila()
+            }
+
             ACTION_INICIAR,
             ACTION_PROCESSAR_FILA,
             null -> {
@@ -456,6 +485,28 @@ class FilaExecutorService : Service() {
     // PROCESSAR FILA
     // ============================================================
 
+    private fun resolverSimParaExecutar(sim1: Int, sim2: Int, limite: Int): Int? {
+        val modoManual = preferencias.getBoolean("modo_sim_manual", false)
+        if (modoManual) {
+            val escolhido = preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
+            val usadoEscolhido = if (escolhido == 1) sim1 else sim2
+            val outroSim = if (escolhido == 1) 2 else 1
+            val usadoOutro = if (outroSim == 1) sim1 else sim2
+
+            return when {
+                usadoEscolhido < limite -> escolhido
+                usadoOutro < limite -> outroSim
+                else -> null
+            }
+        }
+
+        return when {
+            sim1 < limite -> 1
+            sim2 < limite -> 2
+            else -> null
+        }
+    }
+
     private fun processarProximaFila() {
         if (!preferencias.getBoolean("executor_local_ativo", true)) {
             Log.i(TAG, "Executor local desligado.")
@@ -500,13 +551,10 @@ class FilaExecutorService : Service() {
         val sim1 = preferencias.getInt("sim1_usados", 0)
         val sim2 = preferencias.getInt("sim2_usados", 0)
 
-        val sim = when {
-            sim1 < limite -> 1
-            sim2 < limite -> 2
-            else -> {
-                Log.i(TAG, "Limite diário dos dois SIMs atingido.")
-                return
-            }
+        val sim = resolverSimParaExecutar(sim1, sim2, limite)
+        if (sim == null) {
+            Log.i(TAG, "Limite diário dos dois SIMs atingido.")
+            return
         }
 
         val filaBruta = preferencias.getString(
@@ -584,7 +632,8 @@ class FilaExecutorService : Service() {
             .putLong("timestamp", System.currentTimeMillis())
             .commit()
 
-        Log.i(TAG, "A iniciar pedido: $numero, $megas MB, SIM $sim.")
+        val modoManual = preferencias.getBoolean("modo_sim_manual", false)
+        Log.i(TAG, "A iniciar pedido: $numero, $megas MB, SIM $sim (manual=$modoManual).")
 
         val debugPrefs = getSharedPreferences(
             "ussd_debug",
@@ -624,179 +673,166 @@ class FilaExecutorService : Service() {
     }
 
     @SuppressLint("MissingPermission")
-private fun obterPhoneAccountHandle(slotSim: Int): PhoneAccountHandle? {
-
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-        Log.e(TAG, "Seleção direta do SIM requer Android 8.0 ou superior.")
-        return null
-    }
-
-    if (
-        checkSelfPermission(Manifest.permission.READ_PHONE_STATE) !=
-        PackageManager.PERMISSION_GRANTED
-    ) {
-        Log.e(TAG, "Sem permissão READ_PHONE_STATE.")
-        return null
-    }
-
-    return try {
-        val subscriptionManager =
-            getSystemService(SubscriptionManager::class.java)
-
-        val telecomManager =
-            getSystemService(TelecomManager::class.java)
-
-        val telephonyManager =
-            getSystemService(TelephonyManager::class.java)
-
-        val indiceSlot = slotSim - 1
-
-        // Mais fiável que activeSubscriptionInfoList
-        val subscription = subscriptionManager
-            .getActiveSubscriptionInfoForSimSlotIndex(indiceSlot)
-            ?: subscriptionManager.activeSubscriptionInfoList
-                ?.firstOrNull { it.simSlotIndex == indiceSlot }
-
-        if (subscription == null) {
-            Log.e(TAG, "SIM $slotSim não encontrado ou inativo.")
+    private fun obterPhoneAccountHandle(slotSim: Int): PhoneAccountHandle? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            Log.e(TAG, "Seleção direta do SIM requer Android 8.0 ou superior.")
             return null
         }
 
-        Log.i(TAG, "SIM $slotSim: subId=${subscription.subscriptionId} iccId=${subscription.iccId} carrier=${subscription.carrierName}")
+        if (
+            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.e(TAG, "Sem permissão READ_PHONE_STATE.")
+            return null
+        }
 
-        val contas = telecomManager.callCapablePhoneAccounts
+        return try {
+            val subscriptionManager =
+                getSystemService(SubscriptionManager::class.java)
 
-    
-        // Tentativa 1: pelo subscriptionId (método oficial)
-var contaEncontrada = contas.firstOrNull { handle ->
-    try {
-        val telefone = telephonyManager
-            ?.createForPhoneAccountHandle(handle)
-            ?: return@firstOrNull false
+            val telecomManager =
+                getSystemService(TelecomManager::class.java)
 
-        telefone.subscriptionId == subscription.subscriptionId
-    } catch (e: Exception) {
-        false
-    }
-}
-    
-        // Tentativa 2: fallback para Infinix - pelo iccId / id da conta
-        if (contaEncontrada == null) {
-            Log.w(TAG, "Tentativa 1 falhou, a tentar pelo iccId para SIM $slotSim")
-            contaEncontrada = contas.firstOrNull { handle ->
-                val conta = try {
-                    telecomManager.getPhoneAccount(handle)
-                } catch (e: Exception) { null }
+            val telephonyManager =
+                getSystemService(TelephonyManager::class.java)
 
-                val idConta = handle.id ?: ""
-                val icc = subscription.iccId ?: ""
+            val indiceSlot = slotSim - 1
 
-                // No Infinix o id costuma ser: "SIM1" ou conter o iccId
-                idConta.contains(icc.takeLast(4)) ||
-                idConta.contains(subscription.subscriptionId.toString()) ||
-                (conta?.subscriptionAddress?.encodedSchemeSpecificPart == icc)
+            val subscription = subscriptionManager
+                .getActiveSubscriptionInfoForSimSlotIndex(indiceSlot)
+                ?: subscriptionManager.activeSubscriptionInfoList
+                    ?.firstOrNull { it.simSlotIndex == indiceSlot }
+
+            if (subscription == null) {
+                Log.e(TAG, "SIM $slotSim não encontrado ou inativo.")
+                return null
             }
-        }
 
-        // Tentativa 3: último recurso - pela ordem
-        if (contaEncontrada == null && contas.size > indiceSlot) {
-            Log.w(TAG, "A usar conta pela ordem para SIM $slotSim")
-            contaEncontrada = contas[indiceSlot]
-        }
+            Log.i(TAG, "SIM $slotSim: subId=${subscription.subscriptionId} iccId=${subscription.iccId} carrier=${subscription.carrierName}")
 
-        if (contaEncontrada == null) {
-            Log.e(TAG, "Nenhuma conta telefónica corresponde ao SIM $slotSim.")
-        } else {
-            Log.i(TAG, "Conta telefónica identificada para SIM $slotSim: ${contaEncontrada.id}")
-        }
+            val contas = telecomManager.callCapablePhoneAccounts
 
-        contaEncontrada
+            var contaEncontrada = contas.firstOrNull { handle ->
+                try {
+                    val telefone = telephonyManager
+                        ?.createForPhoneAccountHandle(handle)
+                        ?: return@firstOrNull false
 
-    } catch (e: Exception) {
-        Log.e(TAG, "Erro ao identificar o SIM $slotSim.", e)
-        null
-    }
-}
-
- private fun iniciarUssd(
-    codigoUssd: String,
-    slotSim: Int,
-    pedidoJson: JSONObject,
-    filaRestante: JSONArray
-) {
-
-    fun restaurarPedidoNaFila() {
-        val filaRestaurada = JSONArray().apply {
-            put(pedidoJson)
-
-            for (i in 0 until filaRestante.length()) {
-                put(filaRestante.getJSONObject(i))
+                    telefone.subscriptionId == subscription.subscriptionId
+                } catch (e: Exception) {
+                    false
+                }
             }
+
+            if (contaEncontrada == null) {
+                Log.w(TAG, "Tentativa 1 falhou, a tentar pelo iccId para SIM $slotSim")
+                contaEncontrada = contas.firstOrNull { handle ->
+                    val conta = try {
+                        telecomManager.getPhoneAccount(handle)
+                    } catch (e: Exception) { null }
+
+                    val idConta = handle.id ?: ""
+                    val icc = subscription.iccId ?: ""
+
+                    idConta.contains(icc.takeLast(4)) ||
+                        idConta.contains(subscription.subscriptionId.toString()) ||
+                        (conta?.subscriptionAddress?.encodedSchemeSpecificPart == icc)
+                }
+            }
+
+            if (contaEncontrada == null && contas.size > indiceSlot) {
+                Log.w(TAG, "A usar conta pela ordem para SIM $slotSim")
+                contaEncontrada = contas[indiceSlot]
+            }
+
+            if (contaEncontrada == null) {
+                Log.e(TAG, "Nenhuma conta telefónica corresponde ao SIM $slotSim.")
+            } else {
+                Log.i(TAG, "Conta telefónica identificada para SIM $slotSim: ${contaEncontrada.id}")
+            }
+
+            contaEncontrada
+        } catch (e: Exception) {
+            Log.e(TAG, "Erro ao identificar o SIM $slotSim.", e)
+            null
+        }
+    }
+
+    private fun iniciarUssd(
+        codigoUssd: String,
+        slotSim: Int,
+        pedidoJson: JSONObject,
+        filaRestante: JSONArray
+    ) {
+        fun restaurarPedidoNaFila() {
+            val filaRestaurada = JSONArray().apply {
+                put(pedidoJson)
+
+                for (i in 0 until filaRestante.length()) {
+                    put(filaRestante.getJSONObject(i))
+                }
+            }
+
+            preferencias.edit()
+                .putString("fila_pedidos", filaRestaurada.toString())
+                .remove("pedido_em_curso")
+                .commit()
+
+            ussdPedidoPrefs.edit()
+                .putBoolean("ativo", false)
+                .commit()
+
+            cancelarWatchdog()
+            notificarEstadoAtualizado()
         }
 
-        preferencias.edit()
-            .putString("fila_pedidos", filaRestaurada.toString())
-            .remove("pedido_em_curso")
-            .commit()
+        val phoneAccount = obterPhoneAccountHandle(slotSim)
 
-        ussdPedidoPrefs.edit()
-            .putBoolean("ativo", false)
-            .commit()
-
-        cancelarWatchdog()
-        notificarEstadoAtualizado()
-    }
-
-    // Identificar a conta telefónica correspondente ao SIM.
-    val phoneAccount = obterPhoneAccountHandle(slotSim)
-
-    if (phoneAccount == null) {
-        Log.e(
-            TAG,
-            "Não foi possível identificar o SIM $slotSim. " +
-                "Pedido devolvido à fila."
-        )
-
-        restaurarPedidoNaFila()
-        return
-    }
-
-    try {
-        acordarEcraSeNecessario()
-        agendarWatchdog()
-
-        val uri = Uri.parse(
-            "tel:" + Uri.encode(codigoUssd)
-        )
-
-        val telecomManager = getSystemService(TelecomManager::class.java)
-
-        val extras = android.os.Bundle().apply {
-            putParcelable(
-                TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
-                phoneAccount
+        if (phoneAccount == null) {
+            Log.e(
+                TAG,
+                "Não foi possível identificar o SIM $slotSim. " +
+                    "Pedido devolvido à fila."
             )
+
+            restaurarPedidoNaFila()
+            return
         }
 
-        // CORRETO: vai direto ao sistema, sem abrir o discador
-        telecomManager.placeCall(uri, extras)
+        try {
+            acordarEcraSeNecessario()
+            agendarWatchdog()
 
-        Log.i(
-            TAG,
-            "USSD iniciado com conta telefónica do SIM $slotSim via placeCall."
-        )
+            val uri = Uri.parse(
+                "tel:" + Uri.encode(codigoUssd)
+            )
 
-    } catch (e: Exception) {
+            val telecomManager = getSystemService(TelecomManager::class.java)
 
-        Log.e(
-            TAG,
-            "Falha ao iniciar USSD pelo SIM $slotSim.",
-            e
-        )
+            val extras = android.os.Bundle().apply {
+                putParcelable(
+                    TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
+                    phoneAccount
+                )
+            }
 
-        restaurarPedidoNaFila()
+            telecomManager.placeCall(uri, extras)
+
+            Log.i(
+                TAG,
+                "USSD iniciado com conta telefónica do SIM $slotSim via placeCall."
+            )
+        } catch (e: Exception) {
+            Log.e(
+                TAG,
+                "Falha ao iniciar USSD pelo SIM $slotSim.",
+                e
+            )
+
+            restaurarPedidoNaFila()
+        }
     }
- }
 
     // ============================================================
     // CONTROLO DO NOVO DIA
