@@ -641,6 +641,7 @@ private var limiteDiarioSim: Int
 
         when (aba) {
             "Início" -> telaInicio()
+            "Meta" -> telaMeta()
             "Fila" -> telaFilaExecutores()
             "Concluídos" -> telaConcluidos()
             "SIMs" -> telaSims()
