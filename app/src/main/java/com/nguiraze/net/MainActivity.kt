@@ -1216,6 +1216,24 @@ private var custoPorGb: Double
 // PÁGINA META — NGUIRAZE NET
 // ============================================================
 
+// ============================================================
+// CÁLCULO DOS GB VENDIDOS
+// ============================================================
+
+private fun calcularGbTotal(): Double {
+    return concluidos
+        .filter { it.status.equals("Entregue", ignoreCase = true) }
+        .sumOf { it.megas.toDouble() } / 1024.0
+}
+
+private fun calcularGbPorSim(sim: Int): Double {
+    return concluidos
+        .filter {
+            it.status.equals("Entregue", ignoreCase = true) &&
+            it.simInfo.trim().equals("SIM $sim", ignoreCase = true)
+        }
+        .sumOf { it.megas.toDouble() } / 1024.0
+}
 private fun telaMeta() {
 
     val gbTotal = calcularGbTotal()
