@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -246,7 +247,6 @@ class FilaExecutorService : Service() {
                 val chaveContador = if (sim == 1) "sim1_usados" else "sim2_usados"
                 val novoContador = preferencias.getInt(chaveContador, 0) + 1
 
-                // Se este SIM atingiu o limite e não está forçado manualmente nele, avança para o outro SIM
                 val proximoSimSugerido = if (novoContador >= limite) {
                     if (sim == 1) 2 else 1
                 } else {
@@ -331,7 +331,8 @@ class FilaExecutorService : Service() {
         status: String
     ) {
         val dataHoje = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        val linha = "$numero|$megas|$valor|$hora|$simInfo|$status|$dataHoje"
+        val custoMomento = preferencias.getFloat("custo_por_gb", 15f).toDouble()
+        val linha = "$numero|$megas|$valor|$hora|$simInfo|$status|$dataHoje|$custoMomento"
 
         val antigo = preferencias.getString("historico_transferencias", "") ?: ""
         val novo = if (antigo.isBlank()) linha else "$linha\n$antigo"
@@ -382,7 +383,7 @@ class FilaExecutorService : Service() {
     }
 
     // ============================================================
-    // ROTAÇÃO 1 EXECUTOR -> SIM 1 (ATÉ LIMITE) -> SIM 2 (ATÉ LIMITE)
+    // ROTAÇÃO -> SIM 1 (ATÉ LIMITE) -> SIM 2 (ATÉ LIMITE)
     // ============================================================
 
     private fun resolverSimParaExecutar(sim1: Int, sim2: Int, limite: Int): Int? {
@@ -411,11 +412,19 @@ class FilaExecutorService : Service() {
             return null
         }
 
-        return when {
+        val simAutomatico = when {
             sim1 < limite -> 1
             sim2 < limite -> 2
             else -> null
         }
+
+        if (simAutomatico != null) {
+            preferencias.edit()
+                .putInt("sim_selecionado", simAutomatico)
+                .commit()
+        }
+
+        return simAutomatico
     }
 
     private fun processarProximaFila() {
@@ -655,7 +664,7 @@ class FilaExecutorService : Service() {
 
             val uri = Uri.parse("tel:" + Uri.encode(codigoUssd))
             val telecomManager = getSystemService(TelecomManager::class.java)
-            val extras = android.os.Bundle().apply {
+            val extras = Bundle().apply {
                 putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, phoneAccount)
             }
 
