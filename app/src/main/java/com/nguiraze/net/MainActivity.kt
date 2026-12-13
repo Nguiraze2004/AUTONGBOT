@@ -1211,6 +1211,142 @@ private var custoPorGb: Double
         }
     }
 
+    
+// ============================================================
+// PÁGINA META — NGUIRAZE NET
+// ============================================================
+
+private fun telaMeta() {
+
+    val gbTotal = calcularGbTotal()
+    val gbSim1 = calcularGbPorSim(1)
+    val gbSim2 = calcularGbPorSim(2)
+
+    val progresso = (gbTotal / metaGb.toDouble())
+        .toFloat()
+        .coerceIn(0f, 1f)
+
+    val lucroBruto = concluidos
+        .filter { it.status.equals("Entregue", ignoreCase = true) }
+        .sumOf { it.valorMT.toDouble() }
+
+    val custoTotal = gbTotal * custoPorGb
+    val lucroLiquido = lucroBruto - custoTotal
+
+    val titulo = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(txt("PAINEL DE META", 19f, cyan, true))
+        addView(txt("Acompanhamento do Executor Local", 12f, lightBlue))
+    }
+
+    content.addView(titulo)
+
+    // META DE GB
+    val metaCard = cardBox(cardNavy, borderBlue)
+
+    metaCard.addView(txt("META DE VENDAS", 12f, lightBlue, true))
+    metaCard.addView(
+        txt(
+            String.format(Locale("pt", "MZ"), "%.2f / %d GB", gbTotal, metaGb),
+            25f,
+            white,
+            true
+        )
+    )
+
+    val barra = android.widget.ProgressBar(
+        this,
+        null,
+        android.R.attr.progressBarStyleHorizontal
+    ).apply {
+        max = 100
+        progress = (progresso * 100).toInt()
+    }
+
+    metaCard.addView(
+        barra,
+        LinearLayout.LayoutParams(-1, dp(12)).apply {
+            topMargin = dp(10)
+        }
+    )
+
+    metaCard.addView(
+        txt("${(progresso * 100).toInt()}% da meta alcançada", 11f, green)
+    )
+
+    metaCard.addView(
+        smallActionBtn("Alterar meta", cyan) {
+            val campo = android.widget.EditText(this).apply {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setText(metaGb.toString())
+                setTextColor(white)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Definir meta em GB")
+                .setView(campo)
+                .setPositiveButton("Guardar") { _, _ ->
+                    val valor = campo.text.toString().toIntOrNull()
+                    if (valor != null && valor > 0) {
+                        metaGb = valor
+                        navegarPara("Meta")
+                    }
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+        }
+    )
+
+    content.addView(metaCard)
+
+    // EXECUTOR LOCAL
+    val executorCard = cardBox(cardNavy, borderBlue)
+
+    executorCard.addView(
+        txt("EXECUTOR LOCAL", 14f, cyan, true)
+    )
+
+    executorCard.addView(
+        txt(
+            String.format(Locale("pt", "MZ"), "%.2f GB", gbTotal),
+            28f,
+            white,
+            true
+        )
+    )
+
+    executorCard.addView(txt("SIM 1: %.2f GB".format(gbSim1), 13f, lightBlue))
+    executorCard.addView(txt("SIM 2: %.2f GB".format(gbSim2), 13f, lightBlue))
+
+    content.addView(executorCard)
+
+    // RESULTADO FINANCEIRO
+    val financeiro = cardBox(cardNavy, borderBlue)
+
+    financeiro.addView(txt("RESULTADO FINANCEIRO", 14f, cyan, true))
+    financeiro.addView(
+        txt("Vendas: %.2f MT".format(lucroBruto), 13f, white)
+    )
+    financeiro.addView(
+        txt("Custo: %.2f MT".format(custoTotal), 13f, yellow)
+    )
+    financeiro.addView(
+        txt("Lucro líquido: %.2f MT".format(lucroLiquido), 20f, green, true)
+    )
+    financeiro.addView(
+        txt("Custo configurado: %.2f MT/GB".format(custoPorGb), 11f, lightBlue)
+    )
+
+    content.addView(financeiro)
+
+    content.addView(
+        smallActionBtn("Voltar ao início", cyan) {
+            navegarPara("Início")
+        }
+    )
+}
+
     // ============================================================
     // 6. TELA FILA E EXECUTORES
     // ============================================================
