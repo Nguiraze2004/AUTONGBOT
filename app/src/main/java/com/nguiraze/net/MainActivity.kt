@@ -1010,17 +1010,12 @@ private var custoPorGb: Double
             }
         }
 
-        val atalhos = listOf(
-            Triple("➤", "Enviar megas", { navegarPara("Fila") }),
-            Triple("☰", "Fila", { navegarPara("Fila") }),
-            Triple("▤", "Histórico", { navegarPara("Concluídos") }),
-            Triple("◉", "Meta", {
-                Toast.makeText(
-                    this,
-                    Triple("◉", "Meta", {
-    navegarPara("Meta")
-})
-        )
+      val atalhos = listOf(
+    Triple("➤", "Enviar megas", { navegarPara("Fila") }),
+    Triple("☰", "Fila", { navegarPara("Fila") }),
+    Triple("▤", "Histórico", { navegarPara("Concluídos") }),
+    Triple("◉", "Meta", { navegarPara("Meta") })
+)
 
         atalhos.forEach { item ->
             val col = LinearLayout(this).apply {
