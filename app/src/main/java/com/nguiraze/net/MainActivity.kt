@@ -285,7 +285,7 @@ private var limiteDiarioSim: Int
     }
 
 private var custoPorGb: Double
-    get() = preferencias.getFloat("custo_por_gb", 0f).toDouble()
+    get() = preferencias.getFloat("custo_por_gb", 15f).toDouble()
     set(valor) {
         preferencias.edit()
             .putFloat("custo_por_gb", valor.coerceAtLeast(0.0).toFloat())
