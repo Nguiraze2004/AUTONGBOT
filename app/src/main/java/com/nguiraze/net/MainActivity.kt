@@ -276,7 +276,21 @@ private var limiteDiarioSim: Int
                 .putBoolean("fila_pausada", valor)
                 .apply()
         }
-    private var metaGb = 10
+    private var metaGb: Int
+    get() = preferencias.getInt("meta_gb", 10)
+    set(valor) {
+        preferencias.edit()
+            .putInt("meta_gb", valor.coerceAtLeast(1))
+            .apply()
+    }
+
+private var custoPorGb: Double
+    get() = preferencias.getFloat("custo_por_gb", 0f).toDouble()
+    set(valor) {
+        preferencias.edit()
+            .putFloat("custo_por_gb", valor.coerceAtLeast(0.0).toFloat())
+            .apply()
+    }
 
     private val preferencias by lazy {
         getSharedPreferences("nguiraze_net_dados", Context.MODE_PRIVATE)
