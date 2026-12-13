@@ -1003,10 +1003,9 @@ private var limiteDiarioSim: Int
             Triple("◉", "Meta", {
                 Toast.makeText(
                     this,
-                    "Meta diária: $metaGb GB",
-                    Toast.LENGTH_SHORT
-                ).show()
-            })
+                    Triple("◉", "Meta", {
+    navegarPara("Meta")
+})
         )
 
         atalhos.forEach { item ->
