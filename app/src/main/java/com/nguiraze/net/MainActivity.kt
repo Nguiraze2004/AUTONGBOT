@@ -38,6 +38,7 @@ import androidx.core.app.ActivityCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -216,57 +217,57 @@ class MainActivity : Activity() {
         carregarHistoricoTransferencias()
         sincronizarExecutoresComEstado()
     }
+
     private fun obterSimVisivelNaUi(): Int {
-    if (preferencias.getBoolean("modo_sim_manual", false)) {
-        return preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
+        if (preferencias.getBoolean("modo_sim_manual", false)) {
+            return preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
+        }
+        val limite = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
+        return if (sim1Usados < limite) 1 else 2
     }
-    val limite = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
-    return if (sim1Usados < limite) 1 else 2
-}
 
-private fun definirSimManualNaUi(slot: Int) {
-    val escolhido = slot.coerceIn(1, 2)
-    preferencias.edit()
-        .putBoolean("modo_sim_manual", true)
-        .putInt("sim_manual", escolhido)
-        .putInt("sim_selecionado", escolhido)
-        .apply()
+    private fun definirSimManualNaUi(slot: Int) {
+        val escolhido = slot.coerceIn(1, 2)
+        preferencias.edit()
+            .putBoolean("modo_sim_manual", true)
+            .putInt("sim_manual", escolhido)
+            .putInt("sim_selecionado", escolhido)
+            .apply()
 
-    simSelecionado = escolhido
-    sincronizarExecutoresComEstado()
+        simSelecionado = escolhido
+        sincronizarExecutoresComEstado()
 
-    val intent = Intent(this, FilaExecutorService::class.java).apply {
-        action = FilaExecutorService.ACTION_DEFINIR_SIM_MANUAL
-        putExtra(FilaExecutorService.EXTRA_SIM, escolhido)
+        val intent = Intent(this, FilaExecutorService::class.java).apply {
+            action = FilaExecutorService.ACTION_DEFINIR_SIM_MANUAL
+            putExtra(FilaExecutorService.EXTRA_SIM, escolhido)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        startForegroundService(intent)
-    } else {
-        startService(intent)
-    }
-}
 
     // -------------------- CONTROLO DOS SIMs --------------------
 
     private var simSelecionado: Int
-    get() = preferencias.getInt("sim_selecionado", 1).coerceIn(1, 2)
-    set(valor) {
-        preferencias.edit()
-            .putInt("sim_selecionado", valor.coerceIn(1, 2))
-            .apply()
-    }
+        get() = preferencias.getInt("sim_selecionado", 1).coerceIn(1, 2)
+        set(valor) {
+            preferencias.edit()
+                .putInt("sim_selecionado", valor.coerceIn(1, 2))
+                .apply()
+        }
 
-private var sim1Usados = 0
-private var sim2Usados = 0
+    private var sim1Usados = 0
+    private var sim2Usados = 0
 
-private var limiteDiarioSim: Int
-    get() = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
-    set(valor) {
-        preferencias.edit()
-            .putInt("limite_diario_sim", valor.coerceIn(1, 100))
-            .apply()
-    }
-        
+    private var limiteDiarioSim: Int
+        get() = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
+        set(valor) {
+            preferencias.edit()
+                .putInt("limite_diario_sim", valor.coerceIn(1, 100))
+                .apply()
+        }
 
     private var filtroConclusao = "Todos"
     private var filaPausada: Boolean
@@ -276,21 +277,22 @@ private var limiteDiarioSim: Int
                 .putBoolean("fila_pausada", valor)
                 .apply()
         }
-    private var metaGb: Int
-    get() = preferencias.getInt("meta_gb", 10)
-    set(valor) {
-        preferencias.edit()
-            .putInt("meta_gb", valor.coerceAtLeast(1))
-            .apply()
-    }
 
-private var custoPorGb: Double
-    get() = preferencias.getFloat("custo_por_gb", 15f).toDouble()
-    set(valor) {
-        preferencias.edit()
-            .putFloat("custo_por_gb", valor.coerceAtLeast(0.0).toFloat())
-            .apply()
-    }
+    private var metaGb: Int
+        get() = preferencias.getInt("meta_gb", 10)
+        set(valor) {
+            preferencias.edit()
+                .putInt("meta_gb", valor.coerceAtLeast(1))
+                .apply()
+        }
+
+    private var custoPorGb: Double
+        get() = preferencias.getFloat("custo_por_gb", 15f).toDouble()
+        set(valor) {
+            preferencias.edit()
+                .putFloat("custo_por_gb", valor.coerceAtLeast(0.0).toFloat())
+                .apply()
+        }
 
     private val preferencias by lazy {
         getSharedPreferences("nguiraze_net_dados", Context.MODE_PRIVATE)
@@ -459,7 +461,7 @@ private var custoPorGb: Double
         dados.lines().forEach { linha ->
             val partes = linha.split("|")
 
-            if (partes.size == 6) {
+            if (partes.size >= 6) {
                 concluidos.add(
                     TransacaoConcluida(
                         numeroCliente = partes[0],
@@ -475,8 +477,24 @@ private var custoPorGb: Double
     }
 
     private fun guardarHistoricoTransferencias() {
+        val brutoAnterior = preferencias.getString("historico_transferencias", "") ?: ""
+        val mapaData = mutableMapOf<String, String>()
+        if (brutoAnterior.isNotBlank()) {
+            brutoAnterior.lines().forEach { l ->
+                val p = l.split("|")
+                if (p.size >= 7 && p[6].isNotBlank()) {
+                    mapaData["${p[0]}|${p[1]}|${p[3]}|${p[5]}"] = p[6]
+                }
+            }
+        }
+
         val dados = concluidos.joinToString("\n") { item ->
-            "${item.numeroCliente}|${item.megas}|${item.valorMT}|${item.hora}|${item.simInfo}|${item.status}"
+            val dataPreservada = mapaData["${item.numeroCliente}|${item.megas}|${item.hora}|${item.status}"]
+            if (dataPreservada != null) {
+                "${item.numeroCliente}|${item.megas}|${item.valorMT}|${item.hora}|${item.simInfo}|${item.status}|$dataPreservada"
+            } else {
+                "${item.numeroCliente}|${item.megas}|${item.valorMT}|${item.hora}|${item.simInfo}|${item.status}"
+            }
         }
 
         preferencias.edit()
@@ -555,25 +573,22 @@ private var custoPorGb: Double
         )
     }
 
-    
     private fun sincronizarExecutoresComEstado() {
-    val simAtual = obterSimVisivelNaUi()
-    val rotuloSim = "SIM $simAtual"
+        val simAtual = obterSimVisivelNaUi()
+        val rotuloSim = "SIM $simAtual"
 
-    if (executores.size >= 1) {
-        executores[0].vendas = sim1Usados
-        executores[0].simTag = rotuloSim
-        executores[0].online = preferencias.getBoolean("executor_1_online", executorLocalAtivo)
+        if (executores.size >= 1) {
+            executores[0].vendas = sim1Usados
+            executores[0].simTag = rotuloSim
+            executores[0].online = preferencias.getBoolean("executor_1_online", executorLocalAtivo)
+        }
+
+        if (executores.size >= 2) {
+            executores[1].vendas = sim2Usados
+            executores[1].simTag = rotuloSim
+            executores[1].online = preferencias.getBoolean("executor_2_online", true)
+        }
     }
-
-    if (executores.size >= 2) {
-        executores[1].vendas = sim2Usados
-        executores[1].simTag = rotuloSim
-        executores[1].online = preferencias.getBoolean("executor_2_online", true)
-    }
-}
-
-    
 
     private fun obterNumeroSim(slot: Int): String {
         val chave = if (slot == 1) "sim1_numero" else "sim2_numero"
@@ -789,7 +804,6 @@ private var custoPorGb: Double
                     }
                 }
             }
-
 
             "STATUS" -> {
                 if (partes.size < 6) return
@@ -1010,12 +1024,12 @@ private var custoPorGb: Double
             }
         }
 
-      val atalhos = listOf(
-    Triple("➤", "Enviar megas", { navegarPara("Fila") }),
-    Triple("☰", "Fila", { navegarPara("Fila") }),
-    Triple("▤", "Histórico", { navegarPara("Concluídos") }),
-    Triple("◉", "Meta", { navegarPara("Meta") })
-)
+        val atalhos = listOf(
+            Triple("➤", "Enviar megas", { navegarPara("Fila") }),
+            Triple("☰", "Fila", { navegarPara("Fila") }),
+            Triple("▤", "Histórico", { navegarPara("Concluídos") }),
+            Triple("◉", "Meta", { navegarPara("Meta") })
+        )
 
         atalhos.forEach { item ->
             val col = LinearLayout(this).apply {
@@ -1112,8 +1126,7 @@ private var custoPorGb: Double
                 if (!ativo) {
                     btns.addView(
                         smallActionBtn("Usar", green) {
-                            simSelecionado = numero
-                            guardarContadores()
+                            definirSimManualNaUi(numero)
                             navegarPara("Início")
                         },
                         LinearLayout.LayoutParams(0, dp(30), 1f).apply {
@@ -1211,159 +1224,367 @@ private var custoPorGb: Double
         }
     }
 
-    
-// ============================================================
-// PÁGINA META — NGUIRAZE NET
-// ============================================================
+    // ============================================================
+    // PÁGINA META E PAINEL DE LUCRO — NGUIRAZE NET
+    // ============================================================
 
-// ============================================================
-// CÁLCULO DOS GB VENDIDOS
-// ============================================================
+    private fun telaMeta() {
+        var semanaSelecionada = 1
+        var simFiltro: Int? = null // null = todo o Executor Local, 1 = SIM 1, 2 = SIM 2
 
-private fun calcularGbTotal(): Double {
-    return concluidos
-        .filter { it.status.equals("Entregue", ignoreCase = true) }
-        .sumOf { it.megas.toDouble() } / 1024.0
-}
+        val brutoHistorico = preferencias.getString("historico_transferencias", "") ?: ""
+        val sdfData = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val cal = Calendar.getInstance()
 
-private fun calcularGbPorSim(sim: Int): Double {
-    return concluidos
-        .filter {
-            it.status.equals("Entregue", ignoreCase = true) &&
-            it.simInfo.trim().equals("SIM $sim", ignoreCase = true)
-        }
-        .sumOf { it.megas.toDouble() } / 1024.0
-}
-private fun telaMeta() {
-
-    val gbTotal = calcularGbTotal()
-    val gbSim1 = calcularGbPorSim(1)
-    val gbSim2 = calcularGbPorSim(2)
-
-    val progresso = (gbTotal / metaGb.toDouble())
-        .toFloat()
-        .coerceIn(0f, 1f)
-
-    val lucroBruto = concluidos
-        .filter { it.status.equals("Entregue", ignoreCase = true) }
-        .sumOf { it.valorMT.toDouble() }
-
-    val custoTotal = gbTotal * custoPorGb
-    val lucroLiquido = lucroBruto - custoTotal
-
-    val titulo = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(txt("PAINEL DE META", 19f, cyan, true))
-        addView(txt("Acompanhamento do Executor Local", 12f, lightBlue))
-    }
-
-    content.addView(titulo)
-
-    // META DE GB
-    val metaCard = cardBox(cardNavy, borderBlue)
-
-    metaCard.addView(txt("META DE VENDAS", 12f, lightBlue, true))
-    metaCard.addView(
-        txt(
-            String.format(Locale("pt", "MZ"), "%.2f / %d GB", gbTotal, metaGb),
-            25f,
-            white,
-            true
+        data class ItemPainelReal(
+            val gb: Double,
+            val valorMt: Double,
+            val status: String, // "Entregue", "Incerto", "Falhou"
+            val simSlot: Int?,  // 1, 2 ou null
+            val semana: Int?,   // 1..4 apenas quando há data real
+            val diaIdx: Int?    // 0=Seg .. 6=Dom apenas quando há data real
         )
-    )
 
-    val barra = android.widget.ProgressBar(
-        this,
-        null,
-        android.R.attr.progressBarStyleHorizontal
-    ).apply {
-        max = 100
-        progress = (progresso * 100).toInt()
-    }
-
-    metaCard.addView(
-        barra,
-        LinearLayout.LayoutParams(-1, dp(12)).apply {
-            topMargin = dp(10)
-        }
-    )
-
-    metaCard.addView(
-        txt("${(progresso * 100).toInt()}% da meta alcançada", 11f, green)
-    )
-
-    metaCard.addView(
-        smallActionBtn("Alterar meta", cyan) {
-            val campo = android.widget.EditText(this).apply {
-                inputType = android.text.InputType.TYPE_CLASS_NUMBER
-                setText(metaGb.toString())
-                setTextColor(white)
-                setPadding(dp(12), dp(8), dp(12), dp(8))
+        val mapaDataPorChave = mutableMapOf<String, Pair<Int?, Int?>>()
+        if (brutoHistorico.isNotBlank()) {
+            brutoHistorico.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { linha ->
+                val p = linha.split("|")
+                if (p.size >= 7) {
+                    val dataParsed = try { sdfData.parse(p[6].trim()) } catch (_: Exception) { null }
+                    if (dataParsed != null) {
+                        cal.time = dataParsed
+                        val sem = (((cal.get(Calendar.DAY_OF_MONTH) - 1) / 7) + 1).coerceIn(1, 4)
+                        val dia = when (cal.get(Calendar.DAY_OF_WEEK)) {
+                            Calendar.MONDAY -> 0
+                            Calendar.TUESDAY -> 1
+                            Calendar.WEDNESDAY -> 2
+                            Calendar.THURSDAY -> 3
+                            Calendar.FRIDAY -> 4
+                            Calendar.SATURDAY -> 5
+                            Calendar.SUNDAY -> 6
+                            else -> null
+                        }
+                        val chave = "${p[0].trim()}|${p[1].trim()}|${p[3].trim()}|${p[5].trim()}"
+                        mapaDataPorChave[chave] = sem to dia
+                    }
+                }
             }
+        }
 
-            android.app.AlertDialog.Builder(this)
-                .setTitle("Definir meta em GB")
-                .setView(campo)
-                .setPositiveButton("Guardar") { _, _ ->
-                    val valor = campo.text.toString().toIntOrNull()
-                    if (valor != null && valor > 0) {
-                        metaGb = valor
+        val origemDados: List<ItemPainelReal> = if (concluidos.isNotEmpty()) {
+            concluidos.map { item ->
+                val chave = "${item.numeroCliente}|${item.megas}|${item.hora}|${item.status}"
+                val dataInfo = mapaDataPorChave[chave]
+                val slot = when {
+                    item.simInfo.contains("1") -> 1
+                    item.simInfo.contains("2") -> 2
+                    else -> null
+                }
+                ItemPainelReal(
+                    gb = item.megas.toDouble() / 1024.0,
+                    valorMt = item.valorMT.toDouble(),
+                    status = item.status,
+                    simSlot = slot,
+                    semana = dataInfo?.first,
+                    diaIdx = dataInfo?.second
+                )
+            }
+        } else if (brutoHistorico.isNotBlank()) {
+            brutoHistorico.lines().map { it.trim() }.filter { it.isNotEmpty() }.mapNotNull { linha ->
+                val p = linha.split("|")
+                if (p.size < 6) return@mapNotNull null
+                val megas = p[1].trim().toIntOrNull() ?: 0
+                val valorMt = p[2].trim().toDoubleOrNull() ?: 0.0
+                val status = p[5].trim()
+                val slot = when {
+                    p[4].contains("1") -> 1
+                    p[4].contains("2") -> 2
+                    else -> null
+                }
+                var sem: Int? = null
+                var dia: Int? = null
+                if (p.size >= 7) {
+                    val dataParsed = try { sdfData.parse(p[6].trim()) } catch (_: Exception) { null }
+                    if (dataParsed != null) {
+                        cal.time = dataParsed
+                        sem = (((cal.get(Calendar.DAY_OF_MONTH) - 1) / 7) + 1).coerceIn(1, 4)
+                        dia = when (cal.get(Calendar.DAY_OF_WEEK)) {
+                            Calendar.MONDAY -> 0
+                            Calendar.TUESDAY -> 1
+                            Calendar.WEDNESDAY -> 2
+                            Calendar.THURSDAY -> 3
+                            Calendar.FRIDAY -> 4
+                            Calendar.SATURDAY -> 5
+                            Calendar.SUNDAY -> 6
+                            else -> null
+                        }
+                    }
+                }
+                ItemPainelReal(
+                    gb = megas.toDouble() / 1024.0,
+                    valorMt = valorMt,
+                    status = status,
+                    simSlot = slot,
+                    semana = sem,
+                    diaIdx = dia
+                )
+            }
+        } else {
+            emptyList()
+        }
+
+        val contentorDinamico = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val cabecalho = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(
+                txt("‹", 26f, white, true).apply {
+                    setPadding(0, 0, dp(10), 0)
+                    setOnClickListener { navegarPara("Início") }
+                }
+            )
+            val titCol = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(txt("Painel de Lucro & Meta", 19f, cyan, true))
+                addView(txt("Executor Local · Dados reais", 11f, lightBlue))
+            }
+            addView(titCol, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        content.addView(cabecalho)
+
+        val lblCusto = txt(
+            String.format(Locale("pt", "MZ"), "Custo configurado: %.1f MT/GB (toque p/ alterar)", custoPorGb),
+            12f,
+            cyan,
+            true
+        ).apply {
+            setPadding(0, dp(6), 0, dp(10))
+            setOnClickListener {
+                abrirDialogoEditarTexto(
+                    tituloDialogo = "Custo por GB (MT)",
+                    dica = "Padrão: 15",
+                    valorAtual = custoPorGb.toString(),
+                    tipoEntrada = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                ) { novoTexto ->
+                    val valor = novoTexto.replace(",", ".").toDoubleOrNull()
+                    if (valor != null && valor >= 0.0) {
+                        custoPorGb = valor
                         navegarPara("Meta")
                     }
                 }
-                .setNegativeButton("Cancelar", null)
-                .show()
+            }
         }
-    )
+        content.addView(lblCusto)
+        content.addView(contentorDinamico)
 
-    content.addView(metaCard)
+        fun redesenhar() {
+            contentorDinamico.removeAllViews()
 
-    // EXECUTOR LOCAL
-    val executorCard = cardBox(cardNavy, borderBlue)
+            val filtrados = if (simFiltro == null) {
+                origemDados
+            } else {
+                origemDados.filter { it.simSlot == simFiltro }
+            }
 
-    executorCard.addView(
-        txt("EXECUTOR LOCAL", 14f, cyan, true)
-    )
+            val gbVendidos = filtrados.filter { it.status.equals("Entregue", true) }.sumOf { it.gb }
+            val gbIncerto = filtrados.filter { it.status.equals("Incerto", true) }.sumOf { it.gb }
+            val gbFalhou = filtrados.filter { it.status.equals("Falhou", true) }.sumOf { it.gb }
+            val receitaEntregue = filtrados.filter { it.status.equals("Entregue", true) }.sumOf { it.valorMt }
+            val custoVendido = gbVendidos * custoPorGb
+            val lucro = receitaEntregue - custoVendido
 
-    executorCard.addView(
-        txt(
-            String.format(Locale("pt", "MZ"), "%.2f GB", gbTotal),
-            28f,
-            white,
-            true
-        )
-    )
+            // Cartão Meta
+            val progressoMeta = (gbVendidos / metaGb.toDouble()).toFloat().coerceIn(0f, 1f)
+            val metaCard = cardBox(cardNavy, borderBlue)
+            metaCard.addView(txt("META DE VENDAS", 11f, lightBlue, true))
+            metaCard.addView(
+                txt(
+                    String.format(Locale("pt", "MZ"), "%.2f / %d GB (%d%%)", gbVendidos, metaGb, (progressoMeta * 100).toInt()),
+                    18f,
+                    white,
+                    true
+                )
+            )
+            metaCard.addView(
+                ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progress = (progressoMeta * 100).toInt()
+                    progressTintList = ColorStateList.valueOf(green)
+                    progressBackgroundTintList = ColorStateList.valueOf(borderBlue)
+                },
+                LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(8); bottomMargin = dp(8) }
+            )
+            metaCard.addView(
+                smallActionBtn("Alterar meta", cyan) {
+                    abrirDialogoEditarTexto(
+                        tituloDialogo = "Definir meta em GB",
+                        dica = "Ex: 10",
+                        valorAtual = metaGb.toString(),
+                        tipoEntrada = InputType.TYPE_CLASS_NUMBER
+                    ) { texto ->
+                        val novaMeta = texto.toIntOrNull()
+                        if (novaMeta != null && novaMeta > 0) {
+                            metaGb = novaMeta
+                            redesenhar()
+                        }
+                    }
+                },
+                LinearLayout.LayoutParams(dp(120), dp(32))
+            )
+            contentorDinamico.addView(metaCard)
 
-    executorCard.addView(txt("SIM 1: %.2f GB".format(gbSim1), 13f, lightBlue))
-    executorCard.addView(txt("SIM 2: %.2f GB".format(gbSim2), 13f, lightBlue))
+            // 4 Cartões KPI (GB VENDIDOS, INCERTO, LUCRO, GB FALHOU)
+            fun kpiCard(titulo: String, valor: String, sub: String, cor: Int): LinearLayout {
+                return cardBox(cardDark, borderBlue).apply {
+                    addView(txt(titulo, 10f, lightBlue, true))
+                    addView(txt(valor, 16f, cor, true).apply { setPadding(0, dp(4), 0, dp(2)) })
+                    addView(txt(sub, 10f, lightBlue))
+                }
+            }
 
-    content.addView(executorCard)
+            val qtdEntregues = filtrados.count { it.status.equals("Entregue", true) }
+            val qtdIncertos = filtrados.count { it.status.equals("Incerto", true) }
+            val qtdFalhos = filtrados.count { it.status.equals("Falhou", true) }
 
-    // RESULTADO FINANCEIRO
-    val financeiro = cardBox(cardNavy, borderBlue)
+            val kpiRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            kpiRow1.addView(
+                kpiCard("GB VENDIDOS", String.format(Locale("pt", "MZ"), "%.2f GB", gbVendidos), "$qtdEntregues entregas", green),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(4) }
+            )
+            kpiRow1.addView(
+                kpiCard("INCERTO", String.format(Locale("pt", "MZ"), "%.2f GB", gbIncerto), "$qtdIncertos pendentes", yellow),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(4) }
+            )
+            contentorDinamico.addView(kpiRow1)
 
-    financeiro.addView(txt("RESULTADO FINANCEIRO", 14f, cyan, true))
-    financeiro.addView(
-        txt("Vendas: %.2f MT".format(lucroBruto), 13f, white)
-    )
-    financeiro.addView(
-        txt("Custo: %.2f MT".format(custoTotal), 13f, yellow)
-    )
-    financeiro.addView(
-        txt("Lucro líquido: %.2f MT".format(lucroLiquido), 20f, green, true)
-    )
-    financeiro.addView(
-        txt("Custo configurado: %.2f MT/GB".format(custoPorGb), 11f, lightBlue)
-    )
+            val kpiRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            kpiRow2.addView(
+                kpiCard("LUCRO", String.format(Locale("pt", "MZ"), "%.1f MT", lucro), String.format(Locale("pt", "MZ"), "Custo: %.1f MT", custoVendido), cyan),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(4) }
+            )
+            kpiRow2.addView(
+                kpiCard("GB FALHOU", String.format(Locale("pt", "MZ"), "%.2f GB", gbFalhou), "$qtdFalhos falhas", red),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(4) }
+            )
+            contentorDinamico.addView(kpiRow2)
 
-    content.addView(financeiro)
+            // Gráfico semanal (Sem 1..4 e Seg..Dom apenas para registos com data real)
+            val semanaCard = cardBox(cardDark, borderBlue)
+            val registosSemana = filtrados.filter {
+                it.semana == semanaSelecionada && it.diaIdx != null && !it.status.equals("Falhou", true)
+            }
+            val diasLabels = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+            val totaisDia = (0..6).map { d -> registosSemana.filter { it.diaIdx == d }.sumOf { it.gb } }
+            val somaSemana = totaisDia.sum()
+            val maxDia = (totaisDia.maxOrNull() ?: 0.0).coerceAtLeast(0.1)
 
-    content.addView(
-        smallActionBtn("Voltar ao início", cyan) {
-            navegarPara("Início")
+            val topoSemana = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(txt("GB DISTRIBUÍDOS POR SEMANA", 12f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(txt(String.format(Locale("pt", "MZ"), "%.2f GB", somaSemana), 11f, cyan, true))
+            }
+            semanaCard.addView(topoSemana)
+
+            val pillsSem = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(8), 0, dp(10))
+            }
+            for (s in 1..4) {
+                val sel = s == semanaSelecionada
+                pillsSem.addView(
+                    txt("Sem $s", 11f, if (sel) cyan else lightBlue, true).apply {
+                        gravity = Gravity.CENTER
+                        setPadding(dp(6), dp(6), dp(6), dp(6))
+                        background = roundRect(
+                            if (sel) Color.rgb(12, 46, 98) else bgTop,
+                            if (sel) cyan else borderBlue,
+                            8
+                        )
+                        setOnClickListener {
+                            semanaSelecionada = s
+                            redesenhar()
+                        }
+                    },
+                    LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        if (s > 1) leftMargin = dp(4)
+                    }
+                )
+            }
+            semanaCard.addView(pillsSem)
+
+            val barrasRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.BOTTOM
+            }
+            for (i in 0..6) {
+                val valDia = totaisDia[i]
+                val alturaBarra = if (valDia > 0.0) ((valDia / maxDia) * dp(56)).toInt().coerceAtLeast(dp(10)) else dp(6)
+                val colDia = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    addView(txt(String.format(Locale.US, "%.1f", valDia), 10f, lightBlue).apply { setPadding(0, 0, 0, dp(3)) })
+                    addView(
+                        View(this@MainActivity).apply {
+                            background = roundRect(if (valDia > 0.0) green else borderBlue, Color.TRANSPARENT, 5)
+                        },
+                        LinearLayout.LayoutParams(dp(18), alturaBarra)
+                    )
+                    addView(txt(diasLabels[i], 10f, white, true).apply { setPadding(0, dp(4), 0, 0) })
+                }
+                barrasRow.addView(colDia, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            semanaCard.addView(barrasRow)
+            contentorDinamico.addView(semanaCard)
+
+            // Executor Local único (este aparelho + SIM 1 + SIM 2)
+            val totalExecutorLocal = origemDados.filter { it.status.equals("Entregue", true) }.sumOf { it.gb }
+            val gbSim1 = origemDados.filter { it.simSlot == 1 && it.status.equals("Entregue", true) }.sumOf { it.gb }
+            val gbSim2 = origemDados.filter { it.simSlot == 2 && it.status.equals("Entregue", true) }.sumOf { it.gb }
+
+            val execCard = cardBox(cardDark, borderBlue)
+            execCard.addView(txt("EXECUTOR LOCAL", 12f, cyan, true))
+            execCard.addView(
+                txt(
+                    String.format(Locale("pt", "MZ"), "Total Executor Local: %.2f GB", totalExecutorLocal),
+                    16f,
+                    white,
+                    true
+                ).apply {
+                    setPadding(0, dp(4), 0, dp(8))
+                    setOnClickListener {
+                        simFiltro = null
+                        redesenhar()
+                    }
+                }
+            )
+
+            val simRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            fun simBox(rotulo: String, valorGb: Double, slot: Int): LinearLayout {
+                val ativo = simFiltro == slot
+                return cardBox(
+                    if (ativo) Color.rgb(10, 38, 36) else cardNavy,
+                    if (ativo) cyan else borderBlue
+                ).apply {
+                    addView(txt(rotulo, 11f, if (ativo) cyan else lightBlue, true))
+                    addView(txt(String.format(Locale("pt", "MZ"), "%.2f GB", valorGb), 15f, green, true).apply { setPadding(0, dp(4), 0, 0) })
+                    setOnClickListener {
+                        simFiltro = if (simFiltro == slot) null else slot
+                        redesenhar()
+                    }
+                }
+            }
+            simRow.addView(simBox("SIM 1", gbSim1, 1), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(4) })
+            simRow.addView(simBox("SIM 2", gbSim2, 2), LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(4) })
+            execCard.addView(simRow)
+            contentorDinamico.addView(execCard)
         }
-    )
-}
+
+        redesenhar()
+    }
 
     // ============================================================
     // 6. TELA FILA E EXECUTORES
@@ -1499,11 +1720,11 @@ private fun telaMeta() {
 
                 val cardAgente = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    setPadding(dp(9), dp(9), dp(9), dp(9))
                     background = roundRect(
                         cardDark,
                         if (onlineAgente) Color.rgb(48, 150, 105) else borderBlue,
-                        18
+                        14
                     )
                 }
 
@@ -1512,7 +1733,7 @@ private fun telaMeta() {
                     gravity = Gravity.CENTER_VERTICAL
                 }
 
-                val badgeSigla = txt(agente.sigla, 15f, white, true).apply {
+                val badgeSigla = txt(agente.sigla, 13f, white, true).apply {
                     gravity = Gravity.CENTER
                     background = oval(
                         if (onlineAgente) Color.rgb(14, 72, 52)
@@ -1523,18 +1744,18 @@ private fun telaMeta() {
 
                 val colTit = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(9), 0, 0, 0)
+                    setPadding(dp(7), 0, 0, 0)
 
-                    addView(txt(agente.nome, 13f, white, true).apply {
+                    addView(txt(agente.nome, 12f, white, true).apply {
                         maxLines = 1
                     })
 
-                    addView(txt("#${agente.id}", 11f, lightBlue))
+                    addView(txt("#${agente.id}", 10f, lightBlue))
                 }
 
                 topo.addView(
                     badgeSigla,
-                    LinearLayout.LayoutParams(dp(44), dp(44))
+                    LinearLayout.LayoutParams(dp(36), dp(36))
                 )
 
                 topo.addView(
@@ -1550,13 +1771,13 @@ private fun telaMeta() {
                     fundoEstado,
                     Color.TRANSPARENT
                 ).apply {
-                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                    setPadding(dp(7), dp(3), dp(7), dp(3))
                 }
 
                 cardAgente.addView(
                     pillEstado,
                     LinearLayout.LayoutParams(-2, -2).apply {
-                        topMargin = dp(10)
+                        topMargin = dp(8)
                     }
                 )
 
@@ -1567,13 +1788,13 @@ private fun telaMeta() {
                 cardAgente.addView(
                     separador,
                     LinearLayout.LayoutParams(-1, dp(1)).apply {
-                        topMargin = dp(10)
-                        bottomMargin = dp(8)
+                        topMargin = dp(8)
+                        bottomMargin = dp(6)
                     }
                 )
 
                 cardAgente.addView(
-                    txt("${agente.vendas}", 24f, corEstado, true)
+                    txt("${agente.vendas}", 19f, corEstado, true)
                 )
 
                 val rodapeVendas = LinearLayout(this).apply {
@@ -1617,8 +1838,8 @@ private fun telaMeta() {
 
                 linhaCartoes.addView(
                     cardAgente,
-                    LinearLayout.LayoutParams(dp(182), -2).apply {
-                        if (idx > 0) leftMargin = dp(10)
+                    LinearLayout.LayoutParams(dp(146), -2).apply {
+                        if (idx > 0) leftMargin = dp(8)
                     }
                 )
             }
@@ -2250,8 +2471,7 @@ private fun telaMeta() {
         )
         topoOutro.addView(
             smallActionBtn("Usar", green) {
-                simSelecionado = outroSim
-                guardarContadores()
+                definirSimManualNaUi(outroSim)
                 navegarPara("SIMs")
             },
             LinearLayout.LayoutParams(dp(72), dp(32))
@@ -3731,21 +3951,6 @@ private fun telaMeta() {
                             setPadding(0, 0, 0, dp(14))
                         }
                     )
-                    vazioBox.addView(
-                        smallActionBtn("✦ Carregar Exemplo", cyan) {
-                            val exemplo = listOf(
-                                System.currentTimeMillis().toString(),
-                                "M-Pesa",
-                                "10",
-                                codificarPag("Cliente Teste (841234567)"),
-                                codificarPag("Confirmado MP123456. Recebeu 10.00MT de 841234567."),
-                                "PENDENTE"
-                            ).joinToString("|")
-                            prefs.edit().putString("pag_historico", exemplo).apply()
-                            renderizarAbaResumoHistorico()
-                        },
-                        LinearLayout.LayoutParams(dp(168), dp(36))
-                    )
                     listaItens.addView(vazioBox)
                 } else {
                     filtrados.forEach { reg ->
@@ -4043,13 +4248,12 @@ private fun telaMeta() {
     }
 
     private fun guardarContadores() {
-    preferencias.edit()
-        .putInt("sim1_usados", sim1Usados)
-        .putInt("sim2_usados", sim2Usados)
-        .putString("data_contadores", dataHoje())
-        .apply()
+        preferencias.edit()
+            .putInt("sim1_usados", sim1Usados)
+            .putInt("sim2_usados", sim2Usados)
+            .putString("data_contadores", dataHoje())
+            .apply()
     }
-    
 
     private fun verificarNovoDia() {
         val dataGuardada = preferencias.getString("data_contadores", "")
