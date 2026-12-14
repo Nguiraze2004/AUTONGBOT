@@ -226,19 +226,12 @@ class MainActivity : Activity() {
 
 private fun definirSimManualNaUi(slot: Int) {
     val escolhido = slot.coerceIn(1, 2)
-    preferencias.edit()
-        .putBoolean("modo_sim_manual", true)
-        .putInt("sim_manual", escolhido)
-        .putInt("sim_selecionado", escolhido)
-        .apply()
-
-    simSelecionado = escolhido
-    sincronizarExecutoresComEstado()
 
     val intent = Intent(this, FilaExecutorService::class.java).apply {
         action = FilaExecutorService.ACTION_DEFINIR_SIM_MANUAL
         putExtra(FilaExecutorService.EXTRA_SIM, escolhido)
     }
+
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         startForegroundService(intent)
     } else {
