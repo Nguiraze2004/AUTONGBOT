@@ -4224,7 +4224,7 @@ private fun telaMeta() {
         }
     }
 
-    private fun espacoTopoBarraStatus(): Int {
+        private fun espacoTopoBarraStatus(): Int {
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
         val alturaStatus = if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
         return alturaStatus + dp(14)
