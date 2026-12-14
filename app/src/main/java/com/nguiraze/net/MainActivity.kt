@@ -2856,7 +2856,7 @@ private fun telaMeta() {
     // TABELA DE PREÇOS
     // ============================================================
 
-    private fun telaTabela() {
+    fun telaTabela() {
         val prefs = preferencias
         val pacotes = mutableListOf<Pair<Int, Int>>()
         val dadosGuardados = prefs.getString("tabela_pacotes", "") ?: ""
