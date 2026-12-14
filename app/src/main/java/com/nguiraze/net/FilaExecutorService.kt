@@ -491,67 +491,35 @@ class FilaExecutorService : Service() {
     // PROCESSAR FILA E ESCOLHA DO SIM (AUTOMÁTICA / MANUAL)
     // ============================================================
 
-    private fun resolverSimParaExecutar(
-        sim1: Int,
-        sim2: Int,
-        limite: Int
-    ): Int? {
-        val modoManual = preferencias.getBoolean(
-            "modo_sim_manual",
-            false
-        )
+    private fun resolverSimParaExecutar(sim1: Int, sim2: Int, limite: Int): Int? {
+    val modoManual = preferencias.getBoolean("modo_sim_manual", false)
+    val escolhido = preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
 
-        val escolhido = preferencias.getInt(
-            "sim_manual",
-            1
-        ).coerceIn(1, 2)
-
-        Log.i(
-            TAG,
-            "RESOLVER SIM -> manual=$modoManual escolhido=$escolhido sim1=$sim1 sim2=$sim2 limite=$limite"
-        )
-
-        if (modoManual) {
-            val usadosEscolhido = if (escolhido == 1) sim1 else sim2
-            if (usadosEscolhido < limite) {
-                preferencias.edit()
-                    .putInt("sim_selecionado", escolhido)
-                    .commit()
-                Log.i(TAG, "Modo manual: executar no SIM $escolhido")
-                return escolhido
-            }
-
-            val outro = if (escolhido == 1) 2 else 1
-            val usadosOutro = if (outro == 1) sim1 else sim2
-            if (usadosOutro < limite) {
-                preferencias.edit()
-                    .putBoolean("modo_sim_manual", false)
-                    .putInt("sim_manual", outro)
-                    .putInt("sim_selecionado", outro)
-                    .commit()
-                Log.i(TAG, "SIM $escolhido atingiu o limite; a mudar para SIM $outro")
-                return outro
-            }
-
-            Log.i(TAG, "Ambos os SIMs atingiram o limite no modo manual.")
-            return null
-        }
-
-        val simAutomatico = when {
-            sim1 < limite -> 1
-            sim2 < limite -> 2
-            else -> null
-        }
-
-        if (simAutomatico != null) {
+    if (modoManual) {
+        val usadosEscolhido = if (escolhido == 1) sim1 else sim2
+        if (usadosEscolhido < limite) {
             preferencias.edit()
-                .putInt("sim_selecionado", simAutomatico)
+                .putInt("sim_selecionado", escolhido)
                 .commit()
-            Log.i(TAG, "Modo automático: executar no SIM $simAutomatico")
+            return escolhido
         }
-
-        return simAutomatico
     }
+
+    val simAutomatico = when {
+        sim1 < limite -> 1
+        sim2 < limite -> 2
+        else -> null
+    }
+
+    if (simAutomatico != null) {
+        preferencias.edit()
+            .putInt("sim_selecionado", simAutomatico)
+            .commit()
+    }
+
+    return simAutomatico
+}
+
 
     private fun processarProximaFila() {
         if (!preferencias.getBoolean("executor_local_ativo", true)) {
