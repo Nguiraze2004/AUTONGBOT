@@ -2238,17 +2238,24 @@ private fun telaMeta() {
             gravity = Gravity.CENTER_VERTICAL
         }
         topoOutro.addView(
-            txt("SIM $outroSim", 16f, white, true),
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-        topoOutro.addView(
-            smallActionBtn("Usar", green) {
-                simSelecionado = outroSim
-                guardarContadores()
-                navegarPara("SIMs")
-            },
-            LinearLayout.LayoutParams(dp(72), dp(32))
-        )
+    smallActionBtn("Usar", green) {
+        simSelecionado = outroSim
+        guardarContadores()
+
+        val intentManual = Intent(this@MainActivity, FilaExecutorService::class.java).apply {
+            action = FilaExecutorService.ACTION_DEFINIR_SIM_MANUAL
+            putExtra(FilaExecutorService.EXTRA_SIM, outroSim)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intentManual)
+        } else {
+            startService(intentManual)
+        }
+
+        navegarPara("SIMs")
+    },
+    LinearLayout.LayoutParams(dp(72), dp(32))
+)      
         outroCard.addView(topoOutro)
 
         val progOutro = ProgressBar(
