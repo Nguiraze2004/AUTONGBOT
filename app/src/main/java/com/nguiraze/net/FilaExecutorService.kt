@@ -315,17 +315,22 @@ class FilaExecutorService : Service() {
 
                 verificarNovoDia()
 
+                val limite = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
                 val chaveContador = if (sim == 1) {
                     "sim1_usados"
                 } else {
                     "sim2_usados"
                 }
+                val novoContador = preferencias.getInt(chaveContador, 0) + 1
+                val proximoSim = if (novoContador >= limite) {
+                    if (sim == 1) 2 else 1
+                } else {
+                    sim
+                }
 
                 preferencias.edit()
-                    .putInt(
-                        chaveContador,
-                        preferencias.getInt(chaveContador, 0) + 1
-                    )
+                    .putInt(chaveContador, novoContador)
+                    .putInt("sim_selecionado", proximoSim)
                     .putString("ultimo_pedido_processado_id", id)
                     .commit()
 
@@ -482,51 +487,70 @@ class FilaExecutorService : Service() {
     }
 
     // ============================================================
-    // PROCESSAR FILA
+    // PROCESSAR FILA E ESCOLHA DO SIM (AUTOMÁTICA / MANUAL)
     // ============================================================
+
     private fun resolverSimParaExecutar(
-    sim1: Int,
-    sim2: Int,
-    limite: Int
-): Int? {
+        sim1: Int,
+        sim2: Int,
+        limite: Int
+    ): Int? {
+        val modoManual = preferencias.getBoolean(
+            "modo_sim_manual",
+            false
+        )
 
-    val modoManual = preferencias.getBoolean(
-        "modo_sim_manual",
-        false
-    )
+        val escolhido = preferencias.getInt(
+            "sim_manual",
+            1
+        ).coerceIn(1, 2)
 
-    val escolhido = preferencias.getInt(
-        "sim_manual",
-        1
-    ).coerceIn(1, 2)
+        Log.i(
+            TAG,
+            "RESOLVER SIM -> manual=$modoManual escolhido=$escolhido sim1=$sim1 sim2=$sim2 limite=$limite"
+        )
 
-    Log.i(
-        TAG,
-        "RESOLVER SIM -> manual=$modoManual escolhido=$escolhido sim1=$sim1 sim2=$sim2 limite=$limite"
-    )
+        if (modoManual) {
+            val usadosEscolhido = if (escolhido == 1) sim1 else sim2
+            if (usadosEscolhido < limite) {
+                preferencias.edit()
+                    .putInt("sim_selecionado", escolhido)
+                    .commit()
+                Log.i(TAG, "Modo manual: executar no SIM $escolhido")
+                return escolhido
+            }
 
-    // MODO MANUAL
-    if (modoManual) {
-        val usados = if (escolhido == 1) sim1 else sim2
+            val outro = if (escolhido == 1) 2 else 1
+            val usadosOutro = if (outro == 1) sim1 else sim2
+            if (usadosOutro < limite) {
+                preferencias.edit()
+                    .putBoolean("modo_sim_manual", false)
+                    .putInt("sim_manual", outro)
+                    .putInt("sim_selecionado", outro)
+                    .commit()
+                Log.i(TAG, "SIM $escolhido atingiu o limite; a mudar para SIM $outro")
+                return outro
+            }
 
-        if (usados >= limite) {
-            Log.i(TAG, "SIM $escolhido atingiu o limite. A aguardar escolha manual.")
+            Log.i(TAG, "Ambos os SIMs atingiram o limite no modo manual.")
             return null
         }
 
-        Log.i(TAG, "Modo manual: executar exclusivamente no SIM $escolhido")
-        return escolhido
-    }
+        val simAutomatico = when {
+            sim1 < limite -> 1
+            sim2 < limite -> 2
+            else -> null
+        }
 
-    // MODO AUTOMÁTICO: mantém a lógica anterior.
-    return when {
-        sim1 < limite -> 1
-        sim2 < limite -> 2
-        else -> null
-    }
-    }
+        if (simAutomatico != null) {
+            preferencias.edit()
+                .putInt("sim_selecionado", simAutomatico)
+                .commit()
+            Log.i(TAG, "Modo automático: executar no SIM $simAutomatico")
+        }
 
-
+        return simAutomatico
+    }
 
     private fun processarProximaFila() {
         if (!preferencias.getBoolean("executor_local_ativo", true)) {
@@ -831,7 +855,7 @@ class FilaExecutorService : Service() {
 
             val telecomManager = getSystemService(TelecomManager::class.java)
 
-            val extras = android.os.Bundle().apply {
+            val extras = Bundle().apply {
                 putParcelable(
                     TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
                     phoneAccount
