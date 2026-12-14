@@ -1,4 +1,4 @@
-Package com.nguiraze.net
+package com.nguiraze.net
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
