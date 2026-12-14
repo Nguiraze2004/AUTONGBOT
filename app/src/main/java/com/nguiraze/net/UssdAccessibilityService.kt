@@ -24,9 +24,8 @@ class UssdAccessibilityService : AccessibilityService() {
         private const val TAG = "NGUIRAZE_USSD"
         private const val JANELA_SESSAO_MS = 90_000L
         private const val INTERVALO_MS = 650L
-        private const val ATRASO_ENVIAR_MS = 750L
+        private const val ATRASO_ENVIAR_MS = 300L
         private const val MAX_TENTATIVAS = 45
-        // Cobre toda a janela de 90 s (90_000 / 650 ≈ 138 ciclos) sem permitir estender além de JANELA_SESSAO_MS
         private const val MAX_TENTATIVAS_SESSAO = 140
     }
 
@@ -51,6 +50,8 @@ class UssdAccessibilityService : AccessibilityService() {
     // 5 = Aguardar resultado final da operadora
     private var passoAtual = 1
     private var chaveSessaoAtual = ""
+    private var ultimoCodigoPreenchidoNoPasso = ""
+    private var ultimoPassoPreenchido = -1
 
     private var tentativasLeitura = 0
     private var tentativasGlobaisSessao = 0
@@ -152,13 +153,14 @@ class UssdAccessibilityService : AccessibilityService() {
         val sessaoDebugId = (preferencias.getString("sessao_id", "") ?: "").trim()
         val tsDebugInicio = preferencias.getLong("sessao_inicio_ms", 0L)
 
-        // Se o serviço foi recriado na mesma sessão ativa, recupera o passo persistido
         val mesmaSessaoReativada = chaveAnterior.isEmpty() &&
             sessaoDebugId == idPedido &&
             tsDebugInicio == tsPedido &&
             estadoDebug == "EM_CURSO"
 
         passoAtual = if (mesmaSessaoReativada) passoPersistido else 1
+        ultimoCodigoPreenchidoNoPasso = ""
+        ultimoPassoPreenchido = -1
         tentativasLeitura = 0
         tentativasGlobaisSessao = 0
         ultimoEnvioMs = 0L
@@ -186,6 +188,8 @@ class UssdAccessibilityService : AccessibilityService() {
 
     private fun atualizarPassoSessao(novoPasso: Int) {
         passoAtual = novoPasso.coerceIn(1, 5)
+        ultimoCodigoPreenchidoNoPasso = ""
+        ultimoPassoPreenchido = -1
         pedidoPrefs.edit().putInt("passo_sessao", passoAtual).apply()
     }
 
@@ -544,6 +548,11 @@ class UssdAccessibilityService : AccessibilityService() {
             return
         }
 
+        if (respostaTentadaNoPasso || (ultimoPassoPreenchido == passoAtual && ultimoCodigoPreenchidoNoPasso == resposta)) {
+            if (!verificacaoAtiva) iniciarTentativas()
+            return
+        }
+
         preencherEAguardarEnviar(resposta)
     }
 
@@ -624,36 +633,92 @@ class UssdAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun textoNoCampoCorresponde(campo: AccessibilityNodeInfo, esperado: String): Boolean {
-        val atual = campo.text?.toString()?.trim().orEmpty()
-        if (atual == esperado) return true
-        val digAtual = atual.filter { it.isDigit() }
-        val digEsperado = esperado.filter { it.isDigit() }
-        return digEsperado.isNotBlank() && digAtual == digEsperado
+    private fun lerTextoExatoCampo(campo: AccessibilityNodeInfo): String {
+        val raw = campo.text?.toString().orEmpty()
+        return raw.trim()
+    }
+
+    private fun textoNoCampoCorrespondeExato(campo: AccessibilityNodeInfo, esperado: String): Boolean {
+        val atual = lerTextoExatoCampo(campo)
+        val alvo = esperado.trim()
+        return alvo.isNotEmpty() && atual == alvo
+    }
+
+    private fun limparCampoAntesDePreencher(campo: AccessibilityNodeInfo, textoAlvo: String): Boolean {
+        val atual = lerTextoExatoCampo(campo)
+        if (atual.isEmpty()) return true
+
+        val argsVazio = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+        }
+        if (campo.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, argsVazio) &&
+            lerTextoExatoCampo(campo).isEmpty()
+        ) {
+            return true
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
+            val fim = campo.text?.length ?: atual.length
+            if (fim > 0) {
+                val selArgs = Bundle().apply {
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, fim)
+                }
+                campo.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selArgs)
+                val argsSubstituir = Bundle().apply {
+                    putCharSequence(
+                        AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                        textoAlvo.trim()
+                    )
+                }
+                if (campo.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, argsSubstituir) &&
+                    textoNoCampoCorrespondeExato(campo, textoAlvo)
+                ) {
+                    return true
+                }
+            }
+        }
+
+        return lerTextoExatoCampo(campo).isEmpty()
     }
 
     private fun preencherCampoTexto(
         campo: AccessibilityNodeInfo,
         texto: String
     ): Boolean {
+        val esperado = texto.trim()
+        if (esperado.isEmpty()) return false
+
         campo.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         campo.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+
+        if (textoNoCampoCorrespondeExato(campo, esperado)) {
+            return true
+        }
 
         val args = Bundle().apply {
             putCharSequence(
                 AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                texto
+                esperado
             )
         }
 
         if (campo.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) &&
-            textoNoCampoCorresponde(campo, texto)
+            textoNoCampoCorrespondeExato(campo, esperado)
         ) {
             return true
         }
 
         val cm = clipboard ?: return false
-        cm.setPrimaryClip(ClipData.newPlainText("ussd_input", texto))
+        val campoLimpo = limparCampoAntesDePreencher(campo, esperado)
+        if (textoNoCampoCorrespondeExato(campo, esperado)) {
+            return true
+        }
+        if (!campoLimpo) {
+            return false
+        }
+
+        cm.setPrimaryClip(ClipData.newPlainText("ussd_input", esperado))
         if (!campo.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
             return false
         }
@@ -665,14 +730,18 @@ class UssdAccessibilityService : AccessibilityService() {
             campo
         }
 
-        return campoRefrescado != null && textoNoCampoCorresponde(campoRefrescado, texto)
+        return campoRefrescado != null && textoNoCampoCorrespondeExato(campoRefrescado, esperado)
     }
 
     private fun preencherEAguardarEnviar(texto: String) {
+        val esperado = texto.trim()
+        if (esperado.isEmpty()) return
+        if (envioEmAndamento || respostaTentadaNoPasso) return
+
         val raizAtual = rootInActiveWindow
         if (raizAtual == null) {
             preferencias.edit()
-                .putString("ultimo_erro_ussd", "Janela USSD indisponível para preencher '$texto' no passo $passoAtual")
+                .putString("ultimo_erro_ussd", "Janela USSD indisponível para preencher '$esperado' no passo $passoAtual")
                 .apply()
             if (!verificacaoAtiva) iniciarTentativas()
             return
@@ -681,7 +750,7 @@ class UssdAccessibilityService : AccessibilityService() {
         val campo = encontrarCampoEditavel(raizAtual, 0)
         if (campo == null) {
             preferencias.edit()
-                .putString("ultimo_erro_ussd", "Campo editável não encontrado no passo $passoAtual para '$texto'")
+                .putString("ultimo_erro_ussd", "Campo editável não encontrado no passo $passoAtual para '$esperado'")
                 .apply()
             if (!verificacaoAtiva) iniciarTentativas()
             return
@@ -689,23 +758,27 @@ class UssdAccessibilityService : AccessibilityService() {
 
         envioEmAndamento = true
         respostaTentadaNoPasso = true
+        ultimoCodigoPreenchidoNoPasso = esperado
+        ultimoPassoPreenchido = passoAtual
         cancelarTimers()
 
         val passoDoEnvio = passoAtual
-        val preencheu = preencherCampoTexto(campo, texto)
+        val preencheu = preencherCampoTexto(campo, esperado)
 
         if (!preencheu) {
             envioEmAndamento = false
             respostaTentadaNoPasso = false
+            ultimoCodigoPreenchidoNoPasso = ""
+            ultimoPassoPreenchido = -1
             preferencias.edit()
-                .putString("ultimo_erro_ussd", "Falha ao confirmar texto '$texto' no campo editável (passo $passoDoEnvio)")
+                .putString("ultimo_erro_ussd", "Falha ao confirmar igualdade exata de '$esperado' no campo (passo $passoDoEnvio)")
                 .apply()
             iniciarTentativas()
             return
         }
 
         preferencias.edit()
-            .putString("ultimo_erro_ussd", "Texto '$texto' confirmado no campo; a aguardar envio (passo $passoDoEnvio)")
+            .putString("ultimo_erro_ussd", "Valor exato '$esperado' confirmado no campo; a aguardar envio (passo $passoDoEnvio)")
             .apply()
 
         handler.postDelayed({
@@ -717,23 +790,47 @@ class UssdAccessibilityService : AccessibilityService() {
                 val janela = rootInActiveWindow
                 if (janela == null) {
                     preferencias.edit()
-                        .putString("ultimo_erro_ussd", "Janela fechou antes de clicar Enviar para '$texto'")
+                        .putString("ultimo_erro_ussd", "Janela fechou antes de clicar Enviar para '$esperado'")
                         .apply()
                     respostaTentadaNoPasso = false
+                    ultimoCodigoPreenchidoNoPasso = ""
+                    ultimoPassoPreenchido = -1
                     iniciarTentativas()
                     return@postDelayed
                 }
 
                 val campoVerificado = encontrarCampoEditavel(janela, 0)
-                if (campoVerificado != null && !textoNoCampoCorresponde(campoVerificado, texto)) {
-                    if (!preencherCampoTexto(campoVerificado, texto)) {
+                if (campoVerificado != null && !textoNoCampoCorrespondeExato(campoVerificado, esperado)) {
+                    val valorAtualErrado = lerTextoExatoCampo(campoVerificado)
+                    if (!preencherCampoTexto(campoVerificado, esperado)) {
                         preferencias.edit()
-                            .putString("ultimo_erro_ussd", "Texto '$texto' perdeu-se antes de clicar Enviar")
+                            .putString(
+                                "ultimo_erro_ussd",
+                                "Divergência no campo antes de Enviar (atual='$valorAtualErrado', esperado='$esperado')"
+                            )
                             .apply()
                         respostaTentadaNoPasso = false
+                        ultimoCodigoPreenchidoNoPasso = ""
+                        ultimoPassoPreenchido = -1
                         iniciarTentativas()
                         return@postDelayed
                     }
+                }
+
+                val campoFinal = encontrarCampoEditavel(janela, 0)
+                if (campoFinal == null || !textoNoCampoCorrespondeExato(campoFinal, esperado)) {
+                    val valorFinal = campoFinal?.let { lerTextoExatoCampo(it) }.orEmpty()
+                    preferencias.edit()
+                        .putString(
+                            "ultimo_erro_ussd",
+                            "Bloqueado clique Enviar: texto não corresponde exatamente (atual='$valorFinal', esperado='$esperado')"
+                        )
+                        .apply()
+                    respostaTentadaNoPasso = false
+                    ultimoCodigoPreenchidoNoPasso = ""
+                    ultimoPassoPreenchido = -1
+                    iniciarTentativas()
+                    return@postDelayed
                 }
 
                 val clicou = clicarBotaoEnvio(janela, 0)
@@ -749,16 +846,18 @@ class UssdAccessibilityService : AccessibilityService() {
                     }
                     atualizarPassoSessao(proximo)
                     preferencias.edit()
-                        .putString("ultimo_erro_ussd", "Enviado '$texto' com sucesso; próximo passo=$passoAtual")
+                        .putString("ultimo_erro_ussd", "Enviado '$esperado' com igualdade exata; próximo passo=$passoAtual")
                         .apply()
-                    Log.d(TAG, "Resposta enviada: $texto | próximo passo=$passoAtual")
+                    Log.d(TAG, "Resposta enviada: $esperado | próximo passo=$passoAtual")
                     respostaTentadaNoPasso = false
                     iniciarTentativas()
                 } else {
                     preferencias.edit()
-                        .putString("ultimo_erro_ussd", "Botão Enviar/Send não encontrado para '$texto' (passo $passoDoEnvio)")
+                        .putString("ultimo_erro_ussd", "Botão Enviar/Send não encontrado para '$esperado' (passo $passoDoEnvio)")
                         .apply()
                     respostaTentadaNoPasso = false
+                    ultimoCodigoPreenchidoNoPasso = ""
+                    ultimoPassoPreenchido = -1
                     iniciarTentativas()
                 }
             } finally {
@@ -814,6 +913,8 @@ class UssdAccessibilityService : AccessibilityService() {
         envioEmAndamento = false
         respostaTentadaNoPasso = false
         resultadoJaTratado = false
+        ultimoCodigoPreenchidoNoPasso = ""
+        ultimoPassoPreenchido = -1
         passoAtual = 1
         ultimoEnvioMs = 0L
 
