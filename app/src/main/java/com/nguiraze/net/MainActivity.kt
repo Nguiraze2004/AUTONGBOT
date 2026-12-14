@@ -1101,32 +1101,42 @@ private var custoPorGb: Double
                 val btns = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
                 }
+                    if (!ativo) {
+    btns.addView(
+        smallActionBtn("Usar", green) {
+            simSelecionado = numero
+            guardarContadores()
 
-                if (!ativo) {
-                    btns.addView(
-                        smallActionBtn("Usar", green) {
-                            simSelecionado = numero
-                            guardarContadores()
-                            navegarPara("Início")
-                        },
-                        LinearLayout.LayoutParams(0, dp(30), 1f).apply {
-                            rightMargin = dp(4)
-                        }
-                    )
-                }
-
-                btns.addView(
-                    smallActionBtn("Reset", yellow) {
-                        if (numero == 1) sim1Usados = 0 else sim2Usados = 0
-                        guardarContadores()
-                        navegarPara("Início")
-                    },
-                    LinearLayout.LayoutParams(0, dp(30), 1f)
-                )
-
-                addView(btns)
+            val intentManual = Intent(this@MainActivity, FilaExecutorService::class.java).apply {
+                action = FilaExecutorService.ACTION_DEFINIR_SIM_MANUAL
+                putExtra(FilaExecutorService.EXTRA_SIM, numero)
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intentManual)
+            } else {
+                startService(intentManual)
+            }
+
+            navegarPara("Início")
+        },
+        LinearLayout.LayoutParams(0, dp(30), 1f).apply {
+            rightMargin = dp(4)
         }
+    )
+}
+
+btns.addView(
+    smallActionBtn("Reset", yellow) {
+        if (numero == 1) sim1Usados = 0 else sim2Usados = 0
+        guardarContadores()
+        navegarPara("Início")
+    },
+    LinearLayout.LayoutParams(0, dp(30), 1f)
+)
+
+addView(btns)
+
+     
 
         simsRow.addView(
             miniSimBox(1, sim1Usados),
