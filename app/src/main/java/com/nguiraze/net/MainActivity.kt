@@ -128,7 +128,7 @@ class MainActivity : Activity() {
 
         preferencias.edit()
             .putString("fila_pedidos", json.toString())
-            .apply()
+            .commit()
     }
 
     private fun carregarFila() {
@@ -168,7 +168,7 @@ class MainActivity : Activity() {
         if (pedido == null) {
             preferencias.edit()
                 .remove("pedido_em_curso")
-                .apply()
+                .commit()
             return
         }
 
@@ -182,7 +182,7 @@ class MainActivity : Activity() {
 
         preferencias.edit()
             .putString("pedido_em_curso", json.toString())
-            .apply()
+            .commit()
     }
 
     private fun carregarPedidoEmCurso() {
@@ -235,7 +235,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun resolverSimAutomaticoComFallback(notificarServico: Boolean = true): Int {
+    private fun resolverSimAutomaticoComFallback(notificarServico: Boolean = false): Int {
         val limite = limiteDiarioSim
         val manualAtivo = preferencias.getBoolean("modo_sim_manual", false)
 
@@ -249,8 +249,10 @@ class MainActivity : Activity() {
                 val usadosOutro = if (outro == 1) sim1Usados else sim2Usados
                 if (usadosOutro < limite) {
                     preferencias.edit()
+                        .putBoolean("modo_sim_manual", false)
                         .putInt("sim_manual", outro)
-                        .apply()
+                        .putInt("sim_selecionado", outro)
+                        .commit()
                     outro
                 } else {
                     manual
@@ -268,14 +270,13 @@ class MainActivity : Activity() {
         simSelecionado = simEscolhido
         preferencias.edit()
             .putInt("sim_selecionado", simEscolhido)
-            .apply()
+            .commit()
 
         sincronizarExecutoresComEstado()
 
-        if (notificarServico && mudou) {
+        if (notificarServico && mudou && !manualAtivo) {
             val intent = Intent(this, FilaExecutorService::class.java).apply {
-                action = FilaExecutorService.ACTION_DEFINIR_SIM_MANUAL
-                putExtra(FilaExecutorService.EXTRA_SIM, simEscolhido)
+                action = FilaExecutorService.ACTION_SIM_AUTOMATICO
             }
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -284,7 +285,7 @@ class MainActivity : Activity() {
                     startService(intent)
                 }
             } catch (e: Exception) {
-                Log.e("NGUIRAZE_FILA", "Erro ao notificar troca de SIM ao serviço", e)
+                Log.e("NGUIRAZE_FILA", "Erro ao notificar modo automático ao serviço", e)
             }
         }
 
@@ -297,7 +298,7 @@ class MainActivity : Activity() {
             .putBoolean("modo_sim_manual", true)
             .putInt("sim_manual", escolhido)
             .putInt("sim_selecionado", escolhido)
-            .apply()
+            .commit()
 
         simSelecionado = escolhido
         sincronizarExecutoresComEstado()
@@ -320,7 +321,7 @@ class MainActivity : Activity() {
         set(valor) {
             preferencias.edit()
                 .putInt("sim_selecionado", valor.coerceIn(1, 2))
-                .apply()
+                .commit()
         }
 
     private var sim1Usados = 0
@@ -331,7 +332,7 @@ class MainActivity : Activity() {
         set(valor) {
             preferencias.edit()
                 .putInt("limite_diario_sim", valor.coerceIn(1, 100))
-                .apply()
+                .commit()
         }
 
     private var filtroConclusao = "Todos"
@@ -340,7 +341,7 @@ class MainActivity : Activity() {
         set(valor) {
             preferencias.edit()
                 .putBoolean("fila_pausada", valor)
-                .apply()
+                .commit()
         }
 
     private var metaGb: Int
@@ -348,7 +349,7 @@ class MainActivity : Activity() {
         set(valor) {
             preferencias.edit()
                 .putInt("meta_gb", valor.coerceAtLeast(1))
-                .apply()
+                .commit()
         }
 
     private var custoPorGb: Double
@@ -356,7 +357,7 @@ class MainActivity : Activity() {
         set(valor) {
             preferencias.edit()
                 .putFloat("custo_por_gb", valor.coerceAtLeast(0.0).toFloat())
-                .apply()
+                .commit()
         }
 
     private val preferencias by lazy {
@@ -372,7 +373,7 @@ class MainActivity : Activity() {
         set(valor) {
             preferencias.edit()
                 .putBoolean("executor_local_ativo", valor)
-                .apply()
+                .commit()
         }
 
     private val ussdDebugPrefs by lazy {
@@ -390,7 +391,6 @@ class MainActivity : Activity() {
                     Log.i("NGUIRAZE_FILA", "Novo pedido SMS recebido.")
                     consumirNgsyncPendentes()
                     sincronizarEstadoCompleto()
-                    processarProximaFilaSePossivel()
                 }
                 "com.nguiraze.net.USSD_TERMINADO",
                 FilaExecutorService.ACTION_ESTADO_ATUALIZADO -> {
@@ -569,14 +569,13 @@ class MainActivity : Activity() {
 
         preferencias.edit()
             .putString("historico_transferencias", dados)
-            .apply()
+            .commit()
     }
 
     override fun onResume() {
         super.onResume()
         consumirNgsyncPendentes()
         sincronizarEstadoCompleto()
-        processarProximaFilaSePossivel()
         if (::content.isInitialized) {
             navegarPara(abaAtual)
         }
@@ -866,7 +865,9 @@ class MainActivity : Activity() {
 
                         filaEspera.add(pedido)
                         guardarFila()
-                        processarProximaFilaSePossivel()
+                        if (!filaPausada && executorLocalAtivo) {
+                            processarProximaFilaSePossivel()
+                        }
                     }
 
                     if (::content.isInitialized && (abaAtual == "Fila" || abaAtual == "Início")) {
@@ -952,7 +953,9 @@ class MainActivity : Activity() {
             Toast.LENGTH_SHORT
         ).show()
 
-        processarProximaFilaSePossivel()
+        if (!filaPausada && executorLocalAtivo) {
+            processarProximaFilaSePossivel()
+        }
     }
 
     private fun processarProximaFilaSePossivel() {
@@ -1210,7 +1213,7 @@ class MainActivity : Activity() {
                     smallActionBtn("Reset", yellow) {
                         if (numero == 1) {
                             sim1Usados = 0
-                            preferencias.edit().putBoolean("modo_sim_manual", false).apply()
+                            preferencias.edit().putBoolean("modo_sim_manual", false).commit()
                         } else {
                             sim2Usados = 0
                         }
@@ -1261,9 +1264,11 @@ class MainActivity : Activity() {
                     if (filaPausada) "▶ Retomar" else "❚❚ Pausar",
                     yellow
                 ) {
-                    filaPausada = !filaPausada
+                    val novoEstadoPausa = !filaPausada
+                    filaPausada = novoEstadoPausa
+                    preferencias.edit().putBoolean("fila_pausada", novoEstadoPausa).commit()
 
-                    if (!filaPausada) {
+                    if (!novoEstadoPausa && executorLocalAtivo) {
                         carregarFila()
                         processarProximaFilaSePossivel()
                     }
@@ -1307,7 +1312,7 @@ class MainActivity : Activity() {
 
     private fun telaMeta() {
         var semanaSelecionada = 1
-        var simFiltro: Int? = null // null = todo o Executor Local, 1 = SIM 1, 2 = SIM 2
+        var simFiltro: Int? = null
 
         val brutoHistorico = preferencias.getString("historico_transferencias", "") ?: ""
         val sdfData = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -1318,10 +1323,10 @@ class MainActivity : Activity() {
             val megas: Int,
             val valorRecebidoMt: Double,
             val custoPorGbNoPedido: Double,
-            val status: String, // "Entregue", "Incerto", "Falhou"
-            val simSlot: Int?,  // 1, 2 ou null
-            val semana: Int?,   // 1..4 apenas quando há data real
-            val diaIdx: Int?    // 0=Seg .. 6=Dom apenas quando há data real
+            val status: String,
+            val simSlot: Int?,
+            val semana: Int?,
+            val diaIdx: Int?
         )
 
         val mapaMetaPorChave = mutableMapOf<String, Triple<Int?, Int?, Double?>>()
@@ -1928,9 +1933,9 @@ class MainActivity : Activity() {
 
                     preferencias.edit()
                         .putBoolean("executor_${agente.id}_online", agente.online)
-                        .apply()
+                        .commit()
 
-                    if (agente.id == 1 && agente.online) {
+                    if (agente.id == 1 && agente.online && !filaPausada) {
                         processarProximaFilaSePossivel()
                     }
 
@@ -2068,7 +2073,7 @@ class MainActivity : Activity() {
             } else if (megas == null || megas < 100) {
                 Toast.makeText(this, "O mínimo é 100 MB.", Toast.LENGTH_SHORT).show()
             } else {
-                val simParaUsar = resolverSimAutomaticoComFallback(notificarServico = true)
+                val simParaUsar = resolverSimAutomaticoComFallback(notificarServico = false)
                 val numeroLimpo = normalizarNumeroMocambique(numero)
                 val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
                 val novoPedido = PedidoFila(
@@ -2125,9 +2130,11 @@ class MainActivity : Activity() {
                     val num = pedidoEmCurso!!.numeroCliente
                     pedidoEmCurso = null
                     guardarPedidoEmCurso()
-                    ussdPedidoPrefs.edit().putBoolean("ativo", false).apply()
+                    ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
                     Toast.makeText(this, "Ordem em curso ($num) removida.", Toast.LENGTH_SHORT).show()
-                    processarProximaFilaSePossivel()
+                    if (!filaPausada && executorLocalAtivo) {
+                        processarProximaFilaSePossivel()
+                    }
                     navegarPara("Fila")
                 } else {
                     Toast.makeText(this, "Nenhuma ordem em curso.", Toast.LENGTH_SHORT).show()
@@ -2155,7 +2162,7 @@ class MainActivity : Activity() {
                 val num = pedidoEmCurso!!.numeroCliente
                 pedidoEmCurso = null
                 guardarPedidoEmCurso()
-                ussdPedidoPrefs.edit().putBoolean("ativo", false).apply()
+                ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
                 Toast.makeText(this, "Pedido $num interrompido.", Toast.LENGTH_SHORT).show()
                 navegarPara("Fila")
             }
@@ -4354,7 +4361,7 @@ class MainActivity : Activity() {
             .putInt("sim1_usados", sim1Usados)
             .putInt("sim2_usados", sim2Usados)
             .putString("data_contadores", dataHoje())
-            .apply()
+            .commit()
     }
 
     private fun verificarNovoDia() {
