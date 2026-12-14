@@ -47,7 +47,6 @@ class FilaExecutorService : Service() {
         private const val CHANNEL_ID = "nguiraze_executor"
         private const val NOTIFICATION_ID = 2001
 
-        // Janela máxima da sessão USSD: 90 segundos. Watchdog com 82 segundos dá margem de fecho/broadcast.
         private const val DURACAO_MAXIMA_SESSAO_MS = 90_000L
         private const val TIMEOUT_USSD_MS = 82_000L
         private const val DEBOUNCE_FILA_MS = 400L
@@ -320,7 +319,6 @@ class FilaExecutorService : Service() {
             }
         }
 
-        // Formato esperado de tabela_pacotes: entradas no formato "preco:mb" (separadas por vírgula, ponto e vírgula ou linha)
         val tabelaBruta = (preferencias.getString("tabela_pacotes", "") ?: "").trim()
         if (tabelaBruta.isNotBlank() && megas > 0) {
             val entradas = tabelaBruta.split(',', ';', '\n')
@@ -643,10 +641,6 @@ class FilaExecutorService : Service() {
         }
     }
 
-    // ============================================================
-    // ROTAÇÃO -> SIM 1 (ATÉ LIMITE) -> SIM 2 (ATÉ LIMITE) / MODO MANUAL
-    // ============================================================
-
     private fun resolverSimParaExecutar(sim1: Int, sim2: Int, limite: Int): Int? {
         val modoManual = preferencias.getBoolean("modo_sim_manual", false)
         val escolhido = preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
@@ -927,11 +921,15 @@ class FilaExecutorService : Service() {
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val telephonyManager = getSystemService(TelephonyManager::class.java) ?: return null
+                val telephonyManager = getSystemService(TelephonyManager::class.java)
+                if (telephonyManager == null) {
+                    Log.e(TAG, "TelephonyManager indisponível para verificar subscriptionId no SIM $slotSim.")
+                    return null
+                }
                 val porSubId = contas.firstOrNull { handle ->
                     try {
                         val telefoneConta = telephonyManager.createForPhoneAccountHandle(handle)
-                        telefoneConta.subscriptionId == subIdEsperado
+                        telefoneConta?.subscriptionId == subIdEsperado
                     } catch (_: Exception) {
                         false
                     }
