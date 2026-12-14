@@ -47,6 +47,7 @@ class FilaExecutorService : Service() {
         private const val CHANNEL_ID = "nguiraze_executor"
         private const val NOTIFICATION_ID = 2001
         private const val TIMEOUT_USSD_MS = 25_000L
+        private const val DEBOUNCE_FILA_MS = 400L
     }
 
     private val preferencias by lazy {
@@ -57,22 +58,29 @@ class FilaExecutorService : Service() {
         getSharedPreferences("ussd_pedido_ativo", Context.MODE_PRIVATE)
     }
 
+    private val debugPrefs by lazy {
+        getSharedPreferences("ussd_debug", Context.MODE_PRIVATE)
+    }
+
     private val handler = Handler(Looper.getMainLooper())
     private var receptorRegistado = false
+    private var processandoFila = false
+
+    private val runnableProcessarFila = Runnable {
+        processarProximaFilaInterno()
+    }
 
     private val watchdogUssd = Runnable {
         val pedidoAtual = preferencias.getString("pedido_em_curso", "") ?: ""
         if (pedidoAtual.isBlank()) return@Runnable
 
-        val debugPrefs = getSharedPreferences("ussd_debug", Context.MODE_PRIVATE)
         val estadoAtual = debugPrefs.getString("ultimo_estado_ussd", "") ?: ""
-
-        if (estadoAtual.isBlank()) {
-            Log.w(TAG, "Timeout USSD atingido sem resposta do diálogo *162#. A encerrar tentativa.")
+        if (estadoAtual.isBlank() || estadoAtual == "EM_CURSO") {
+            Log.w(TAG, "Timeout USSD atingido sem resposta terminal do *162#. A encerrar tentativa.")
             debugPrefs.edit()
                 .putString("ultimo_estado_ussd", "ENCERRADO_TIMEOUT")
                 .putString("ultimo_resultado", "Tempo esgotado ao abrir/ler *162#")
-                .apply()
+                .commit()
             finalizarPedidoEContinuar()
         }
     }
@@ -83,7 +91,7 @@ class FilaExecutorService : Service() {
                 ACTION_NOVO_PEDIDO -> {
                     Log.i(TAG, "Novo pedido SMS recebido. A verificar fila.")
                     notificarEstadoAtualizado()
-                    processarProximaFila()
+                    agendarProcessamentoFila()
                 }
                 ACTION_USSD_TERMINADO -> {
                     Log.i(TAG, "USSD terminado. A finalizar pedido.")
@@ -104,6 +112,7 @@ class FilaExecutorService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_PARAR) {
             cancelarWatchdog()
+            handler.removeCallbacks(runnableProcessarFila)
             stopForeground(true)
             stopSelf()
             return START_NOT_STICKY
@@ -129,7 +138,7 @@ class FilaExecutorService : Service() {
                     .commit()
                 Log.i(TAG, "Modo manual ativado para SIM $simEscolhido.")
                 notificarEstadoAtualizado()
-                processarProximaFila()
+                agendarProcessamentoFila()
             }
             ACTION_SIM_AUTOMATICO -> {
                 preferencias.edit()
@@ -137,16 +146,21 @@ class FilaExecutorService : Service() {
                     .commit()
                 Log.i(TAG, "Modo automático de SIM ativado.")
                 notificarEstadoAtualizado()
-                processarProximaFila()
+                agendarProcessamentoFila()
             }
             ACTION_INICIAR,
             ACTION_PROCESSAR_FILA,
             null -> {
-                processarProximaFila()
+                agendarProcessamentoFila()
             }
         }
 
         return START_STICKY
+    }
+
+    private fun agendarProcessamentoFila(atrasoMs: Long = DEBOUNCE_FILA_MS) {
+        handler.removeCallbacks(runnableProcessarFila)
+        handler.postDelayed(runnableProcessarFila, atrasoMs)
     }
 
     private fun agendarWatchdog() {
@@ -173,7 +187,7 @@ class FilaExecutorService : Service() {
             Log.i(TAG, "Não existe pedido pendente de finalização.")
             ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
             notificarEstadoAtualizado()
-            processarProximaFila()
+            agendarProcessamentoFila()
             return
         }
 
@@ -183,6 +197,7 @@ class FilaExecutorService : Service() {
             Log.e(TAG, "Erro ao recuperar pedido em curso.", e)
             preferencias.edit().remove("pedido_em_curso").commit()
             ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
+            agendarProcessamentoFila()
             return
         }
 
@@ -192,7 +207,6 @@ class FilaExecutorService : Service() {
         val hora = pedido.optString("hora")
         val origemRemota = pedido.optString("origemRemota")
 
-        val debugPrefs = getSharedPreferences("ussd_debug", Context.MODE_PRIVATE)
         val estado = debugPrefs.getString("ultimo_estado_ussd", "") ?: ""
         val resultado = debugPrefs.getString("ultimo_resultado", "") ?: ""
         val assinatura = debugPrefs.getString("ultima_assinatura", "") ?: ""
@@ -209,12 +223,12 @@ class FilaExecutorService : Service() {
         )
 
         if (!sucesso && !falha) {
-            Log.w(TAG, "Estado USSD ainda não permite finalizar: $estado")
+            Log.w(TAG, "Estado USSD ainda não é terminal ($estado). A aguardar.")
             return
         }
 
         val ultimoPedidoProcessadoId = preferencias.getString("ultimo_pedido_processado_id", "") ?: ""
-        val chaveFalha = "$estado|$numero|$megas|$resultado"
+        val chaveFalha = "$id|$estado|$numero|$megas|$resultado"
         val ultimaChaveFalha = preferencias.getString("ultima_chave_falha_ussd", "") ?: ""
 
         var deveEnviarStatus = false
@@ -319,7 +333,7 @@ class FilaExecutorService : Service() {
 
         Log.i(TAG, "Pedido finalizado: $numero - $estado")
         notificarEstadoAtualizado()
-        processarProximaFila()
+        agendarProcessamentoFila(800L)
     }
 
     private fun guardarLinhaHistorico(
@@ -427,123 +441,134 @@ class FilaExecutorService : Service() {
         return simAutomatico
     }
 
-    private fun processarProximaFila() {
-        if (!preferencias.getBoolean("executor_local_ativo", true)) {
-            Log.i(TAG, "Executor local desligado.")
+    @Synchronized
+    private fun processarProximaFilaInterno() {
+        if (processandoFila) {
+            Log.i(TAG, "Já a processar a fila. A ignorar chamada duplicada.")
             return
         }
 
-        if (preferencias.getBoolean("fila_pausada", false)) {
-            Log.i(TAG, "Fila pausada.")
-            return
-        }
+        processandoFila = true
+        try {
+            if (!preferencias.getBoolean("executor_local_ativo", true)) {
+                Log.i(TAG, "Executor local desligado.")
+                return
+            }
 
-        val pedidoAtivo = preferencias.getString("pedido_em_curso", "") ?: ""
-        if (pedidoAtivo.isNotBlank()) {
-            Log.i(TAG, "Já existe um pedido em curso.")
-            return
-        }
+            if (preferencias.getBoolean("fila_pausada", false)) {
+                Log.i(TAG, "Fila pausada.")
+                return
+            }
 
-        if (ussdPedidoPrefs.getBoolean("ativo", false)) {
-            Log.i(TAG, "Já existe uma sessão USSD ativa.")
-            return
-        }
+            val pedidoAtivo = preferencias.getString("pedido_em_curso", "") ?: ""
+            if (pedidoAtivo.isNotBlank()) {
+                Log.i(TAG, "Já existe um pedido em curso.")
+                return
+            }
 
-        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-            Log.e(TAG, "Permissão CALL_PHONE não concedida.")
-            return
-        }
+            if (ussdPedidoPrefs.getBoolean("ativo", false)) {
+                Log.i(TAG, "Já existe uma sessão USSD ativa.")
+                return
+            }
 
-        verificarNovoDia()
+            if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+                Log.e(TAG, "Permissão CALL_PHONE não concedida.")
+                return
+            }
 
-        val limite = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
-        val sim1 = preferencias.getInt("sim1_usados", 0)
-        val sim2 = preferencias.getInt("sim2_usados", 0)
+            verificarNovoDia()
 
-        val sim = resolverSimParaExecutar(sim1, sim2, limite)
-        if (sim == null) {
-            Log.i(TAG, "Limite diário dos dois SIMs atingido.")
-            return
-        }
+            val limite = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
+            val sim1 = preferencias.getInt("sim1_usados", 0)
+            val sim2 = preferencias.getInt("sim2_usados", 0)
 
-        val filaBruta = preferencias.getString("fila_pedidos", "") ?: ""
-        if (filaBruta.isBlank()) {
-            Log.i(TAG, "Fila vazia.")
-            return
-        }
+            val sim = resolverSimParaExecutar(sim1, sim2, limite)
+            if (sim == null) {
+                Log.i(TAG, "Limite diário dos dois SIMs atingido.")
+                return
+            }
 
-        val fila = try {
-            JSONArray(filaBruta)
-        } catch (e: Exception) {
-            Log.e(TAG, "Erro ao ler fila.", e)
-            return
-        }
+            val filaBruta = preferencias.getString("fila_pedidos", "") ?: ""
+            if (filaBruta.isBlank()) {
+                Log.i(TAG, "Fila vazia.")
+                return
+            }
 
-        if (fila.length() == 0) return
+            val fila = try {
+                JSONArray(filaBruta)
+            } catch (e: Exception) {
+                Log.e(TAG, "Erro ao ler fila.", e)
+                return
+            }
 
-        val item = fila.optJSONObject(0) ?: return
-        val id = item.optString("id")
-        val numero = item.optString("numero")
-        val megas = item.optInt("megas")
-        val hora = item.optString("hora")
-        val origemRemota = item.optString("origemRemota")
+            if (fila.length() == 0) return
 
-        if (id.isBlank() || numero.isBlank() || megas <= 0) {
-            Log.e(TAG, "Pedido inválido. A remover item inválido da fila.")
-            val filaSemInvalido = JSONArray()
+            val item = fila.optJSONObject(0) ?: return
+            val id = item.optString("id")
+            val numero = item.optString("numero")
+            val megas = item.optInt("megas")
+            val hora = item.optString("hora")
+            val origemRemota = item.optString("origemRemota")
+
+            if (id.isBlank() || numero.isBlank() || megas <= 0) {
+                Log.e(TAG, "Pedido inválido. A remover item inválido da fila.")
+                val filaSemInvalido = JSONArray()
+                for (i in 1 until fila.length()) {
+                    filaSemInvalido.put(fila.getJSONObject(i))
+                }
+                preferencias.edit()
+                    .putString("fila_pedidos", filaSemInvalido.toString())
+                    .commit()
+                notificarEstadoAtualizado()
+                if (filaSemInvalido.length() > 0) {
+                    agendarProcessamentoFila(200L)
+                }
+                return
+            }
+
+            val pedidoJson = JSONObject().apply {
+                put("id", id)
+                put("numero", numero)
+                put("megas", megas)
+                put("hora", hora)
+                put("origemRemota", origemRemota)
+            }
+
+            val novaFila = JSONArray()
             for (i in 1 until fila.length()) {
-                filaSemInvalido.put(fila.getJSONObject(i))
+                novaFila.put(fila.getJSONObject(i))
             }
+
             preferencias.edit()
-                .putString("fila_pedidos", filaSemInvalido.toString())
+                .putString("fila_pedidos", novaFila.toString())
+                .putString("pedido_em_curso", pedidoJson.toString())
+                .putInt("sim_selecionado", sim)
                 .commit()
+
+            ussdPedidoPrefs.edit()
+                .putBoolean("ativo", true)
+                .putString("id", id)
+                .putString("numero", numero)
+                .putInt("megas", megas)
+                .putInt("sim", sim)
+                .putLong("timestamp", System.currentTimeMillis())
+                .commit()
+
+            val modoManual = preferencias.getBoolean("modo_sim_manual", false)
+            Log.i(TAG, "A iniciar pedido: $numero, $megas MB, SIM $sim (manual=$modoManual).")
+
+            debugPrefs.edit()
+                .putString("ultimo_estado_ussd", "EM_CURSO")
+                .putString("ultima_assinatura", "")
+                .putString("ultimo_resultado", "")
+                .putString("ultima_leitura", "")
+                .commit()
+
             notificarEstadoAtualizado()
-            if (filaSemInvalido.length() > 0) {
-                processarProximaFila()
-            }
-            return
+            iniciarUssd("*162#", sim, pedidoJson, novaFila)
+        } finally {
+            processandoFila = false
         }
-
-        val pedidoJson = JSONObject().apply {
-            put("id", id)
-            put("numero", numero)
-            put("megas", megas)
-            put("hora", hora)
-            put("origemRemota", origemRemota)
-        }
-
-        val novaFila = JSONArray()
-        for (i in 1 until fila.length()) {
-            novaFila.put(fila.getJSONObject(i))
-        }
-
-        preferencias.edit()
-            .putString("fila_pedidos", novaFila.toString())
-            .putString("pedido_em_curso", pedidoJson.toString())
-            .putInt("sim_selecionado", sim)
-            .commit()
-
-        ussdPedidoPrefs.edit()
-            .putBoolean("ativo", true)
-            .putString("id", id)
-            .putString("numero", numero)
-            .putInt("megas", megas)
-            .putInt("sim", sim)
-            .putLong("timestamp", System.currentTimeMillis())
-            .commit()
-
-        val modoManual = preferencias.getBoolean("modo_sim_manual", false)
-        Log.i(TAG, "A iniciar pedido: $numero, $megas MB, SIM $sim (manual=$modoManual).")
-
-        val debugPrefs = getSharedPreferences("ussd_debug", Context.MODE_PRIVATE)
-        debugPrefs.edit()
-            .putString("ultimo_estado_ussd", "")
-            .putString("ultima_assinatura", "")
-            .putString("ultimo_resultado", "")
-            .commit()
-
-        notificarEstadoAtualizado()
-        iniciarUssd("*162#", sim, pedidoJson, novaFila)
     }
 
     private fun acordarEcraSeNecessario() {
@@ -581,43 +606,50 @@ class FilaExecutorService : Service() {
             val telecomManager = getSystemService(TelecomManager::class.java)
             val telephonyManager = getSystemService(TelephonyManager::class.java)
 
-            val indiceSlot = slotSim - 1
+            val indiceSlot = (slotSim - 1).coerceIn(0, 1)
+            val ativas = subscriptionManager.activeSubscriptionInfoList.orEmpty()
+                .sortedBy { it.simSlotIndex }
+
             val subscription = subscriptionManager
                 .getActiveSubscriptionInfoForSimSlotIndex(indiceSlot)
-                ?: subscriptionManager.activeSubscriptionInfoList
-                    ?.firstOrNull { it.simSlotIndex == indiceSlot }
+                ?: ativas.firstOrNull { it.simSlotIndex == indiceSlot }
+                ?: ativas.getOrNull(indiceSlot)
 
-            if (subscription == null) {
-                Log.e(TAG, "SIM $slotSim não encontrado ou inativo.")
+            val contas = telecomManager.callCapablePhoneAccounts
+            if (contas.isEmpty()) {
+                Log.e(TAG, "Nenhuma conta telefónica capaz de chamada encontrada para SIM $slotSim.")
                 return null
             }
 
-            val contas = telecomManager.callCapablePhoneAccounts
-            var contaEncontrada = contas.firstOrNull { handle ->
-                try {
-                    val telefone = telephonyManager?.createForPhoneAccountHandle(handle) ?: return@firstOrNull false
-                    telefone.subscriptionId == subscription.subscriptionId
-                } catch (_: Exception) {
-                    false
+            if (subscription != null) {
+                val porSubId = contas.firstOrNull { handle ->
+                    try {
+                        val telefone = telephonyManager?.createForPhoneAccountHandle(handle)
+                        telefone?.subscriptionId == subscription.subscriptionId
+                    } catch (_: Exception) {
+                        false
+                    }
                 }
-            }
+                if (porSubId != null) return porSubId
 
-            if (contaEncontrada == null) {
-                contaEncontrada = contas.firstOrNull { handle ->
+                val iccUltimos4 = subscription.iccId?.takeLast(4).orEmpty()
+                val subIdStr = subscription.subscriptionId.toString()
+                val porIdOuIcc = contas.firstOrNull { handle ->
                     val conta = try { telecomManager.getPhoneAccount(handle) } catch (_: Exception) { null }
                     val idConta = handle.id ?: ""
                     val icc = subscription.iccId ?: ""
-                    idConta.contains(icc.takeLast(4)) ||
-                        idConta.contains(subscription.subscriptionId.toString()) ||
-                        (conta?.subscriptionAddress?.encodedSchemeSpecificPart == icc)
+                    (iccUltimos4.isNotEmpty() && idConta.contains(iccUltimos4)) ||
+                        idConta.contains(subIdStr) ||
+                        (icc.isNotEmpty() && conta?.subscriptionAddress?.encodedSchemeSpecificPart == icc)
                 }
+                if (porIdOuIcc != null) return porIdOuIcc
             }
 
-            if (contaEncontrada == null && contas.size > indiceSlot) {
-                contaEncontrada = contas[indiceSlot]
+            if (contas.size > indiceSlot) {
+                contas[indiceSlot]
+            } else {
+                contas.lastOrNull()
             }
-
-            contaEncontrada
         } catch (e: Exception) {
             Log.e(TAG, "Erro ao identificar o SIM $slotSim.", e)
             null
@@ -631,10 +663,20 @@ class FilaExecutorService : Service() {
         filaRestante: JSONArray
     ) {
         fun restaurarPedidoNaFila() {
+            val filaAtual = try {
+                val bruto = preferencias.getString("fila_pedidos", "") ?: ""
+                if (bruto.isBlank()) JSONArray() else JSONArray(bruto)
+            } catch (_: Exception) {
+                JSONArray()
+            }
+
             val filaRestaurada = JSONArray().apply {
                 put(pedidoJson)
                 for (i in 0 until filaRestante.length()) {
                     put(filaRestante.getJSONObject(i))
+                }
+                for (i in 0 until filaAtual.length()) {
+                    put(filaAtual.getJSONObject(i))
                 }
             }
 
@@ -645,6 +687,11 @@ class FilaExecutorService : Service() {
 
             ussdPedidoPrefs.edit()
                 .putBoolean("ativo", false)
+                .commit()
+
+            debugPrefs.edit()
+                .putString("ultimo_estado_ussd", "FALHOU")
+                .putString("ultimo_resultado", "Falha ao abrir SIM $slotSim")
                 .commit()
 
             cancelarWatchdog()
@@ -722,6 +769,7 @@ class FilaExecutorService : Service() {
 
     override fun onDestroy() {
         cancelarWatchdog()
+        handler.removeCallbacks(runnableProcessarFila)
         if (receptorRegistado) {
             unregisterReceiver(novoPedidoReceiver)
             receptorRegistado = false
