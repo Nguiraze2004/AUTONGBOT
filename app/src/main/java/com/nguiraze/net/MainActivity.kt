@@ -4278,6 +4278,7 @@ private fun telaMeta() {
 
     private fun dp(valor: Int): Int {
         return (valor * resources.displayMetrics.density).toInt()
+       }
     }
 
     private fun cardBox(corFundo: Int, corBorda: Int): LinearLayout {
