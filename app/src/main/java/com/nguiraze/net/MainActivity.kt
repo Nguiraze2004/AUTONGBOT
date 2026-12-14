@@ -1,4 +1,4 @@
-Package com.nguiraze.net
+package com.nguiraze.net
 
 import android.Manifest
 import android.app.Activity
