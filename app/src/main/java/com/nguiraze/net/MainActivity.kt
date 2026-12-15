@@ -2526,7 +2526,7 @@ class MainActivity : Activity() {
             corEstado: Int = yellow
         ) {
             val cartao = cardBox(cardDark, borderBlue)
-            var expandida = true
+            var expandida = false 
 
             val titulo = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -3032,7 +3032,7 @@ private fun testarVoz() {
         content.addView(txt("Pacotes e custos de venda", 12f, lightBlue))
 
         val cartao = cardBox(cardDark, borderBlue)
-        var expandida = true
+        var expandida = false 
 
         val titulo = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
