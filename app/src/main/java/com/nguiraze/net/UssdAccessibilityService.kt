@@ -323,21 +323,24 @@ val mensagemSucesso =
             val clicouOk = clicarBotaoOk(raiz, 0)
 
             if (mensagemSucesso) {
-        val megas = megasConfirmados ?: 0
+val megas = megasConfirmados ?: 0
 val numero = numeroConfirmado ?: ""
 val assinatura = "$numero-$megas"
 
-                preferencias.edit()
-                    .putString("ultima_assinatura", assinatura)
-                    .putLong("hora_ultima_assinatura", agora)
-                    .putString("ultimo_resultado", "CONCLUIDO: $megas MB para $numero")
-                    .putString("ultimo_estado_ussd", "CONCLUIDO")
-                    .putString(
-                        "ultimo_erro_ussd",
-                        if (clicouOk) "Sucesso confirmado e OK acionado"
-                        else "Sucesso confirmado (OK não necessário ou ausente)"
-                    )
-                    .apply()
+val idAtual = pedidoPrefs.getString("id", "") ?: ""
+
+preferencias.edit()
+    .putString("ultimo_id_ussd", idAtual)
+    .putString("ultima_assinatura", assinatura)
+    .putLong("hora_ultima_assinatura", agora)
+    .putString("ultimo_resultado", "CONCLUIDO: $megas MB para $numero")
+    .putString("ultimo_estado_ussd", "CONCLUIDO")
+    .putString(
+        "ultimo_erro_ussd",
+        if (clicouOk) "Sucesso confirmado e OK acionado"
+        else "Sucesso confirmado (OK não necessário ou ausente)"
+    )
+    .apply()
 
                 encerrarExecucao("CONCLUIDO")
             } else {
