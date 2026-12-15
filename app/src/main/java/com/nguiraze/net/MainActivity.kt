@@ -42,6 +42,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 
 // ============================================================
 // 1. MODELOS
