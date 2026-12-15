@@ -324,8 +324,7 @@ private fun processarJanela(
     if (envioEmAndamento) return
     if (resultadoJaTratado) return
 
-    val idAtual =
-        pedidoPrefs.getString("id", "") ?: ""
+    val idAtual = pedidoPrefs.getString("id", "") ?: ""
 
     if (idAtual.isBlank()) {
         Log.e(TAG, "Pedido sem ID. A ignorar leitura USSD.")
@@ -339,29 +338,25 @@ private fun processarJanela(
         (pedidoPrefs.getString("numero", "") ?: "")
             .filter { it.isDigit() }
 
-    val megasPedido =
-        pedidoPrefs.getInt("megas", 0)
+    val megasPedido = pedidoPrefs.getInt("megas", 0)
 
-    // Mensagem de sucesso da operadora.
+    // SUCESSO: confirmar número e quantidade.
     val padraoSucesso = Regex(
         """transferiste com sucesso\s+(\d+)\s*mb[\s\S]*?para o numero\s+(\d{9,15})"""
     )
 
-    val confirmacaoSucesso =
-        padraoSucesso.find(normalizada)
+    val confirmacaoSucesso = padraoSucesso.find(normalizada)
 
     val megasConfirmados =
-        confirmacaoSucesso?.groupValues
-            ?.get(1)?.toIntOrNull()
+        confirmacaoSucesso?.groupValues?.get(1)?.toIntOrNull()
 
     val numeroConfirmado =
-        confirmacaoSucesso?.groupValues
-            ?.get(2)?.let { normalizarNumero(it) }
+        confirmacaoSucesso?.groupValues?.get(2)
+            ?.let { normalizarNumero(it) }
 
     val numeroPedidoNormalizado =
         normalizarNumero(numeroPedido)
 
-    // Só aceita sucesso se número e quantidade forem iguais.
     val mensagemSucesso =
         confirmacaoSucesso != null &&
             megasConfirmados == megasPedido &&
@@ -369,6 +364,7 @@ private fun processarJanela(
             megasPedido > 0 &&
             numeroPedido.isNotBlank()
 
+    // FALHAS EXPLÍCITAS.
     val frasesDeFalha = listOf(
         "transacao sem sucesso",
         "transacao falhou",
@@ -416,6 +412,10 @@ private fun processarJanela(
                     normalizada.contains("is invalid")
             )
 
+    // INCERTO: transferência não permitida.
+    val mensagemIncerta =
+        normalizada.contains("transferencia nao permitida")
+
     val pareceConfirmacao =
         normalizada.contains("deseja confirmar") ||
             normalizada.contains("pretende confirmar") ||
@@ -429,9 +429,9 @@ private fun processarJanela(
             normalizada.contains("a processar") ||
             normalizada.contains("aguarde")
 
-    // Um botão OK sozinho nunca confirma sucesso nem falha.
+    // Um botão OK sozinho nunca confirma resultado.
     val resultadoFinal =
-        mensagemSucesso || mensagemFalha
+        mensagemSucesso || mensagemFalha || mensagemIncerta
 
     if (resultadoFinal) {
         resultadoJaTratado = true
@@ -442,10 +442,7 @@ private fun processarJanela(
             val numero = numeroConfirmado ?: ""
             val assinatura = "$numero-$megas"
 
-            Log.i(
-                TAG,
-                "SUCESSO CONFIRMADO: $megas MB para $numero"
-            )
+            Log.i(TAG, "SUCESSO CONFIRMADO: $megas MB para $numero")
 
             preferencias.edit()
                 .putString("ultimo_id_ussd", idAtual)
@@ -458,7 +455,7 @@ private fun processarJanela(
                 .putString("ultimo_estado_ussd", "CONCLUIDO")
                 .putString(
                     "ultimo_erro_ussd",
-                    "Sucesso confirmado pela mensagem da operadora"
+                    "Sucesso confirmado pela operadora"
                 )
                 .commit()
 
@@ -468,11 +465,39 @@ private fun processarJanela(
                 "CONCLUIDO"
             )
 
+        } else if (mensagemIncerta) {
+            val clicouOk = clicarBotaoOk(raiz, 0)
+
+            preferencias.edit()
+                .putString("ultimo_id_ussd", idAtual)
+                .putString("ultima_assinatura", "")
+                .putString(
+                    "ultimo_resultado",
+                    "INCERTO: $normalizada"
+                )
+                .putString("ultimo_estado_ussd", "INCERTO")
+                .putString(
+                    "ultimo_erro_ussd",
+                    if (clicouOk) {
+                        "Transferência não permitida. OK acionado."
+                    } else {
+                        "Transferência não permitida. OK não encontrado."
+                    }
+                )
+                .commit()
+
+            encerrarExecucao(
+                "RESULTADO_INCERTO",
+                idAtual,
+                "INCERTO"
+            )
+
         } else {
             val clicouOk = clicarBotaoOk(raiz, 0)
 
             preferencias.edit()
                 .putString("ultimo_id_ussd", idAtual)
+                .putString("ultima_assinatura", "")
                 .putString(
                     "ultimo_resultado",
                     "NAO_CONCLUIDO: $normalizada"
@@ -497,34 +522,33 @@ private fun processarJanela(
 
         return
     }
+
+    // Se estiver a confirmar ou a processar, não enviar outra resposta.
+    if (pareceConfirmacao || emProcessamento) {
+        if (!verificacaoAtiva) iniciarTentativas()
+        return
+    }
+
+    if (respostaTentadaNoPasso) return
+    if (agora - ultimoEnvioMs < 700L) return
+
+    val numero =
+        (pedidoPrefs.getString("numero", "") ?: "").trim()
+
+    val megas = pedidoPrefs.getInt("megas", 0)
+
+    val resposta = resolverPassoAtual(
+        normalizada,
+        numero,
+        megas
+    ) ?: run {
+        if (!verificacaoAtiva) iniciarTentativas()
+        return
+    }
+
+    preencherEAguardarEnviar(resposta)
 }
 
-        // Se estiver a confirmar ou a processar, não enviar outra resposta.
-        if (pareceConfirmacao || emProcessamento) {
-            if (!verificacaoAtiva) iniciarTentativas()
-            return
-        }
-
-        if (respostaTentadaNoPasso) return
-        if (agora - ultimoEnvioMs < 700L) return
-
-        val numero =
-            (pedidoPrefs.getString("numero", "") ?: "").trim()
-
-        val megas =
-            pedidoPrefs.getInt("megas", 0)
-
-        val resposta = resolverPassoAtual(
-            normalizada,
-            numero,
-            megas
-        ) ?: run {
-            if (!verificacaoAtiva) iniciarTentativas()
-            return
-        }
-
-        preencherEAguardarEnviar(resposta)
-    }
 
 // ============================================================
 // TENTAR CLICAR OK APÓS SUCESSO
@@ -537,10 +561,7 @@ private fun tentarClicarOkEAguardar(
     tentativa: Int = 0
 ) {
     if (tentativa >= 5) {
-        Log.w(
-            TAG,
-            "Sucesso confirmado, mas não foi possível clicar OK."
-        )
+        Log.w(TAG, "Sucesso confirmado, mas não foi possível clicar OK.")
 
         encerrarExecucao(
             "CONCLUIDO",
@@ -577,7 +598,6 @@ private fun tentarClicarOkEAguardar(
         }, 400L)
     }
 }
-
 
     // ============================================================
     // RESOLVER PASSO USSD
