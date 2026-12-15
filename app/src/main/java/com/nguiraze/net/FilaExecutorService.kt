@@ -91,10 +91,14 @@ class FilaExecutorService : Service() {
 
         if (estadoAtual.isBlank()) {
             Log.w(TAG, "Timeout USSD atingido sem resposta do diálogo *162#. A encerrar tentativa.")
-            debugPrefs.edit()
-                .putString("ultimo_estado_ussd", "ENCERRADO_TIMEOUT")
-                .putString("ultimo_resultado", "Tempo esgotado ao abrir/ler *162#")
-                .apply()
+            
+            val idAtual = ussdPedidoPrefs.getString("id", "") ?: ""
+debugPrefs.edit()
+    .putString("ultimo_id_ussd", idAtual)
+    .putString("ultima_assinatura", "")
+    .putString("ultimo_estado_ussd", "ENCERRADO_TIMEOUT")
+    .putString("ultimo_resultado", "Tempo esgotado ao abrir/ler *162#")
+    .apply()
             finalizarPedidoEContinuar()
         }
     }
