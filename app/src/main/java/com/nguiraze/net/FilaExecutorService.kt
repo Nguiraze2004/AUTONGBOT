@@ -653,6 +653,120 @@ motor = TextToSpeech(this) { status ->
     }
 }
 
+private fun anunciarInicioVoz(
+    id: String,
+    numero: String,
+    megas: Int
+) {
+    val prefs = getSharedPreferences(
+        "nguiraze_voz_config",
+        Context.MODE_PRIVATE
+    )
+
+    if (!prefs.getBoolean("voz_ativa", true)) return
+    if (id.isBlank()) return
+
+    val chave = "voz_inicio_anunciado_$id"
+
+    if (preferencias.getBoolean(chave, false)) return
+
+    if (!preferencias.edit().putBoolean(chave, true).commit()) {
+        return
+    }
+
+    val mensagem = (
+        prefs.getString(
+            "voz_inicio",
+            "A enviar {megas} megabytes para o cliente {numero}."
+        ) ?: "A enviar {megas} megabytes para o cliente {numero}."
+    )
+        .replace("{numero}", numero)
+        .replace("{megas}", megas.toString())
+
+    val velocidade = (
+        prefs.getString("voz_velocidade", "1.0")?.toFloatOrNull()
+            ?: 1.0f
+    ).coerceIn(0.5f, 2f)
+
+    val tipoVoz = prefs.getString(
+        "voz_tipo", "masculina"
+    ) ?: "masculina"
+
+    val volume = prefs.getInt(
+        "voz_volume", 80
+    ).coerceIn(0, 100) / 100f
+
+    val repeticoes = prefs.getInt(
+        "voz_repeticao", 1
+    ).coerceIn(1, 2)
+
+    lateinit var motor: TextToSpeech
+
+    motor = TextToSpeech(this) { status ->
+        if (status != TextToSpeech.SUCCESS) {
+            Log.e(TAG, "Erro ao iniciar anúncio de envio.")
+            return@TextToSpeech
+        }
+
+        val idioma = motor.setLanguage(Locale("pt", "PT"))
+
+        if (
+            idioma == TextToSpeech.LANG_MISSING_DATA ||
+            idioma == TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
+            motor.setLanguage(Locale("pt", "BR"))
+        }
+
+        motor.setSpeechRate(velocidade)
+        motor.setPitch(
+            if (tipoVoz == "feminina") 1.15f else 0.90f
+        )
+
+        motor.setOnUtteranceProgressListener(
+            object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId == "inicio_final_$id") {
+                        motor.shutdown()
+                    }
+                }
+
+                override fun onError(utteranceId: String?) {
+                    motor.shutdown()
+                }
+            }
+        )
+
+        for (i in 1..repeticoes) {
+            val parametros = Bundle().apply {
+                putFloat(
+                    TextToSpeech.Engine.KEY_PARAM_VOLUME,
+                    volume
+                )
+            }
+
+            val fila = if (i == 1) {
+                TextToSpeech.QUEUE_FLUSH
+            } else {
+                TextToSpeech.QUEUE_ADD
+            }
+
+            val identificador = if (i == repeticoes) {
+                "inicio_final_$id"
+            } else {
+                "inicio_${id}_$i"
+            }
+
+            motor.speak(
+                mensagem,
+                fila,
+                parametros,
+                identificador
+            )
+        }
+    }
+}
 
     // ============================================================
     // HISTÓRICO
