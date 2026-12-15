@@ -2557,6 +2557,8 @@ class MainActivity : Activity() {
 
             area.addView(conteudo)
             cartao.addView(area)
+            area.visibility = View.GONE
+seta.text = "⌄"
 
             titulo.setOnClickListener {
                 expandida = !expandida
