@@ -138,7 +138,11 @@ class UssdAccessibilityService : AccessibilityService() {
         val pedidoAtivo = pedidoPrefs.getBoolean("ativo", false)
         val idPedidoAtivo = pedidoPrefs.getString("id", "") ?: ""
         val timestampPedido = pedidoPrefs.getLong("timestamp", 0L)
-        val sessaoValida = pedidoAtivo && (agora - timestampPedido in 0..90_000L)
+        val sessaoValida =
+    pedidoAtivo &&
+    idPedidoAtivo.isNotBlank() &&
+    timestampPedido > 0L &&
+    (agora - timestampPedido in 0..90_000L)
 
         preferencias.edit()
             .putString("ultima_leitura", leitura)
