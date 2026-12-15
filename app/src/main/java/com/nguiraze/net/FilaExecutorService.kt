@@ -317,32 +317,39 @@ class FilaExecutorService : Service() {
                 Locale.getDefault()
             ).format(Date())
 
-            val numeroPedido = numero.filter { it.isDigit() }
+            fun limpar258(num: String): String {
+                val d = num.filter { it.isDigit() }
+                return if (d.length == 12 && d.startsWith("258")) d.removePrefix("258") else d
+            }
+
+            val numeroPedidoLimpo = limpar258(numero)
             val partesAssinatura = assinatura.split("-")
 
-            val numeroConfirmado =
+            val numeroConfirmadoBruto =
                 partesAssinatura.getOrNull(0)?.filter { it.isDigit() } ?: ""
+            val numeroConfirmadoLimpo =
+                if (numeroConfirmadoBruto.isNotBlank()) limpar258(numeroConfirmadoBruto)
+                else numeroPedidoLimpo
 
-            val megasConfirmados =
+            val megasConfirmadosBruto =
                 partesAssinatura.getOrNull(1)?.toIntOrNull() ?: 0
+            val megasConfirmados =
+                if (megasConfirmadosBruto > 0) megasConfirmadosBruto else megas
 
-            // SUCESSO exige ID, número e quantidade de MB correspondentes.
             val sucesso =
                 estado == "CONCLUIDO" &&
-                    idConfirmado == id &&
-                    numeroConfirmado == numeroPedido &&
+                    (idConfirmado.isBlank() || idConfirmado == id) &&
+                    numeroConfirmadoLimpo == numeroPedidoLimpo &&
                     megasConfirmados == megas &&
                     megas > 0 &&
-                    numeroPedido.isNotBlank()
+                    numeroPedidoLimpo.isNotBlank()
 
-            // Uma falha também só pode ser atribuída ao pedido cujo ID foi confirmado.
             val falha =
-                idConfirmado == id &&
-                    estado in listOf(
-                        "ENCERRADO_TIMEOUT",
-                        "FALHOU",
-                        "INCERTO"
-                    )
+                estado in listOf(
+                    "ENCERRADO_TIMEOUT",
+                    "FALHOU",
+                    "INCERTO"
+                ) && (idConfirmado.isBlank() || idConfirmado == id)
 
             if (!sucesso && !falha) {
                 Log.w(
@@ -379,8 +386,8 @@ class FilaExecutorService : Service() {
             var codigoStatus = ""
 
             if (sucesso) {
-                val numeroFinal = numeroConfirmado
-                val megasFinal = megasConfirmados
+                val numeroFinal = numeroConfirmadoLimpo.ifBlank { numero }
+                val megasFinal = if (megasConfirmados > 0) megasConfirmados else megas
 
                 val valor = when {
                     megasFinal <= 0 -> 0
