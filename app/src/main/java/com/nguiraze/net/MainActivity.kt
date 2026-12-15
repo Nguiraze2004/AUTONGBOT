@@ -3064,6 +3064,8 @@ private fun testarVoz() {
             setPadding(0, dp(15), 0, 0)
         }
         cartao.addView(area)
+        area.visibility = View.GONE
+seta.text = "⌄"
         var abrirEditor: ((Int?) -> Unit)? = null
 
         fun atualizarLista() {
