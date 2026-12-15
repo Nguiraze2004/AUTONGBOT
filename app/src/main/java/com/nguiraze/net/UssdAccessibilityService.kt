@@ -320,6 +320,48 @@ class UssdAccessibilityService : AccessibilityService() {
         pacote: String,
         leitura: String
     ) {
+
+        private fun tentarClicarOkEAguardar(
+    raizInicial: AccessibilityNodeInfo,
+    idPedido: String,
+    estado: String,
+    tentativa: Int = 0
+) {
+    if (tentativa >= 5) {
+        Log.w(TAG, "Sucesso confirmado, mas não foi possível clicar OK.")
+
+        encerrarExecucao(
+            "CONCLUIDO",
+            idPedido,
+            estado
+        )
+        return
+    }
+
+    val raizAtual = rootInActiveWindow ?: raizInicial
+
+    if (clicarBotaoOk(raizAtual, 0)) {
+        Log.i(TAG, "OK acionado após sucesso. Tentativa ${tentativa + 1}")
+
+        handler.postDelayed({
+            encerrarExecucao(
+                "CONCLUIDO",
+                idPedido,
+                estado
+            )
+        }, 700L)
+
+    } else {
+        handler.postDelayed({
+            tentarClicarOkEAguardar(
+                raizInicial,
+                idPedido,
+                estado,
+                tentativa + 1
+            )
+        }, 400L)
+    }
+        }
         if (!pedidoPrefs.getBoolean("ativo", false)) return
         if (envioEmAndamento) return
         if (resultadoJaTratado) return
