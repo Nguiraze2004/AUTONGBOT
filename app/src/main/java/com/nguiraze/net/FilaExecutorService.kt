@@ -86,27 +86,59 @@ class FilaExecutorService : Service() {
     private var aFinalizarPedido = false
 
     private val watchdogUssd = Runnable {
-        val pedidoAtual = preferencias.getString("pedido_em_curso", "") ?: ""
-        if (pedidoAtual.isBlank()) return@Runnable
+    val pedidoAtual = preferencias.getString("pedido_em_curso", "") ?: ""
+    if (pedidoAtual.isBlank()) return@Runnable
 
-        val idEmCurso = try {
-            JSONObject(pedidoAtual).optString("id")
-        } catch (_: Exception) {
-            ""
-        }
+    val idEmCurso = try {
+        JSONObject(pedidoAtual).optString("id")
+    } catch (_: Exception) {
+        ""
+    }
 
-        val debugPrefs = getSharedPreferences("ussd_debug", Context.MODE_PRIVATE)
-        val estadoAtual = debugPrefs.getString("ultimo_estado_ussd", "") ?: ""
+    if (idEmCurso.isBlank()) return@Runnable
 
-        if (estadoAtual.isBlank() || estadoAtual == "PROCESSADO") {
-            Log.w(TAG, "Timeout USSD atingido sem resposta do diálogo *162# para id=$idEmCurso. A encerrar tentativa.")
-            debugPrefs.edit()
-                .putString("ultimo_id_ussd", idEmCurso)
-                .putString("ultimo_estado_ussd", "ENCERRADO_TIMEOUT")
-                .putString("ultimo_resultado", "Tempo esgotado ao abrir/ler *162#")
-                .apply()
-            finalizarPedidoEContinuar(idEmCurso)
-        }
+    val debugPrefs = getSharedPreferences("ussd_debug", Context.MODE_PRIVATE)
+
+    val estado = debugPrefs.getString("ultimo_estado_ussd", "") ?: ""
+    val idResultado = debugPrefs.getString("ultimo_id_ussd", "") ?: ""
+
+    val estadosTerminais = setOf(
+        "CONCLUIDO",
+        "FALHOU",
+        "INCERTO",
+        "ENCERRADO_TIMEOUT"
+    )
+
+    Log.w(
+        TAG,
+        "Watchdog: pedido=$idEmCurso, resultado=$idResultado, estado=$estado"
+    )
+
+    // Se já existe um resultado pertencente a este pedido,
+    // finaliza usando esse resultado. Não o substitui.
+    if (idResultado == idEmCurso && estado in estadosTerminais) {
+        finalizarPedidoEContinuar(idEmCurso)
+        return@Runnable
+    }
+
+    // Se não existe resultado válido deste pedido,
+    // encerra como incerto/timeout.
+    debugPrefs.edit()
+        .putString("ultimo_id_ussd", idEmCurso)
+        .putString("ultimo_estado_ussd", "ENCERRADO_TIMEOUT")
+        .putString(
+            "ultimo_resultado",
+            "Tempo esgotado sem resultado confirmado da operadora"
+        )
+        .putString(
+            "ultimo_erro_ussd",
+            "Watchdog: não foi recebido resultado válido para este pedido"
+        )
+        .commit()
+
+    finalizarPedidoEContinuar(idEmCurso)
+    
+      }
     }
 
     // ============================================================
