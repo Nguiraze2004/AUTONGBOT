@@ -664,7 +664,10 @@ private fun anunciarInicioVoz(
     )
 
     if (!prefs.getBoolean("voz_ativa", true)) return
-    if (id.isBlank()) return
+
+if (!prefs.getBoolean("voz_inicio_ativa", true)) return
+
+if (id.isBlank()) return
 
     val chave = "voz_inicio_anunciado_$id"
 
