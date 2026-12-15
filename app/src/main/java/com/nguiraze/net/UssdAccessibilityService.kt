@@ -503,8 +503,8 @@ class UssdAccessibilityService : AccessibilityService() {
             }
 
             return
-
-
+        }
+        
         // Se estiver a confirmar ou a processar, não enviar outra resposta.
         if (pareceConfirmacao || emProcessamento) {
             if (!verificacaoAtiva) iniciarTentativas()
