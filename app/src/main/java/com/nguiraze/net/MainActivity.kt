@@ -2605,33 +2605,297 @@ seta.text = "⌄"
             addView(txt("$metaGb GB", 17f, cyan, true))
         }
         adicionarSecao("Meta diária", "● Meta atual: $metaGb GB", conteudoMeta)
-
-        // ============================================================
+        
+// ============================================================
 // AVISOS POR VOZ
 // ============================================================
+
+val vozPrefs = getSharedPreferences("nguiraze_voz_config", MODE_PRIVATE)
 
 val conteudoVoz = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
 }
 
-conteudoVoz.addView(
-    txt(
-        "Anúncios de transferências",
-        15f,
-        white,
-        true
+fun adicionarTituloVoz(texto: String) {
+    conteudoVoz.addView(
+        txt(texto, 13f, yellow, true).apply {
+            setPadding(0, dp(12), 0, dp(5))
+        }
     )
+}
+
+fun adicionarCampoVoz(
+    chave: String,
+    textoPadrao: String,
+    descricao: String
+): EditText {
+    conteudoVoz.addView(txt(descricao, 12f, lightBlue))
+
+    val campo = EditText(this).apply {
+        setText(vozPrefs.getString(chave, textoPadrao))
+        setTextColor(white)
+        setHintTextColor(lightBlue)
+        textSize = 13f
+        minLines = 2
+        maxLines = 4
+        gravity = Gravity.TOP
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = roundRect(cardNavy, borderBlue, 10)
+    }
+
+    campo.addTextChangedListener(object : android.text.TextWatcher {
+        override fun beforeTextChanged(
+            s: CharSequence?, start: Int, count: Int, after: Int
+        ) {}
+
+        override fun onTextChanged(
+            s: CharSequence?, start: Int, before: Int, count: Int
+        ) {
+            vozPrefs.edit().putString(chave, s.toString()).apply()
+        }
+
+        override fun afterTextChanged(s: android.text.Editable?) {}
+    })
+
+    conteudoVoz.addView(
+        campo,
+        LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(5)
+        }
+    )
+
+    return campo
+}
+
+// ATIVAR OU DESATIVAR
+adicionarTituloVoz("CONTROLO DE VOZ")
+
+val switchVoz = Switch(this).apply {
+    text = "Ativar avisos automáticos"
+    textSize = 14f
+    setTextColor(white)
+    isChecked = vozPrefs.getBoolean("voz_ativa", true)
+
+    setOnCheckedChangeListener { _, ativo ->
+        vozPrefs.edit().putBoolean("voz_ativa", ativo).apply()
+    }
+}
+
+conteudoVoz.addView(switchVoz)
+
+// MENSAGENS PERSONALIZADAS
+adicionarTituloVoz("TRANSFERÊNCIA CONCLUÍDA")
+
+adicionarCampoVoz(
+    "voz_concluido",
+    "Transferência concluída com sucesso! Cliente {numero}, {megas} megabytes enviados.",
+    "Mensagem falada quando a transferência for concluída:"
+)
+
+adicionarTituloVoz("TRANSFERÊNCIA INCERTA")
+
+adicionarCampoVoz(
+    "voz_incerto",
+    "Atenção! Transferência incerta para o cliente {numero}. Verifique o resultado.",
+    "Mensagem falada quando o resultado for incerto:"
+)
+
+adicionarTituloVoz("TRANSFERÊNCIA FALHOU")
+
+adicionarCampoVoz(
+    "voz_falhou",
+    "Transferência falhou para o cliente {numero}. {megas} megabytes não confirmados.",
+    "Mensagem falada quando a transferência falhar:"
+)
+
+adicionarTituloVoz("TEMPO ESGOTADO")
+
+adicionarCampoVoz(
+    "voz_timeout",
+    "Atenção! Tempo de confirmação esgotado para o cliente {numero}.",
+    "Mensagem falada quando o tempo terminar:"
+)
+
+// TIPO DE VOZ
+adicionarTituloVoz("TIPO DE VOZ")
+
+val grupoTipoVoz = RadioGroup(this).apply {
+    orientation = RadioGroup.HORIZONTAL
+}
+
+val vozMasculina = RadioButton(this).apply {
+    id = View.generateViewId()
+    text = "Masculina"
+    textSize = 13f
+    setTextColor(white)
+}
+
+val vozFeminina = RadioButton(this).apply {
+    id = View.generateViewId()
+    text = "Feminina"
+    textSize = 13f
+    setTextColor(white)
+}
+
+grupoTipoVoz.addView(vozMasculina)
+grupoTipoVoz.addView(vozFeminina)
+
+val tipoGuardado =
+    vozPrefs.getString("voz_tipo", "masculina") ?: "masculina"
+
+grupoTipoVoz.check(
+    if (tipoGuardado == "feminina") vozFeminina.id
+    else vozMasculina.id
+)
+
+grupoTipoVoz.setOnCheckedChangeListener { _, id ->
+    vozPrefs.edit()
+        .putString(
+            "voz_tipo",
+            if (id == vozFeminina.id) "feminina" else "masculina"
+        )
+        .apply()
+}
+
+conteudoVoz.addView(grupoTipoVoz)
+
+// VOLUME
+adicionarTituloVoz("VOLUME DOS AVISOS")
+
+val textoVolume = txt(
+    "",
+    13f,
+    white,
+    true
+)
+
+val volumeGuardado = vozPrefs.getInt("voz_volume", 80)
+    .coerceIn(0, 100)
+
+textoVolume.text = "Volume: $volumeGuardado%"
+
+conteudoVoz.addView(textoVolume)
+
+val controleVolume = SeekBar(this).apply {
+    max = 100
+    progress = volumeGuardado
+
+    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(
+            seekBar: SeekBar?,
+            progress: Int,
+            fromUser: Boolean
+        ) {
+            textoVolume.text = "Volume: $progress%"
+
+            if (fromUser) {
+                vozPrefs.edit()
+                    .putInt("voz_volume", progress)
+                    .apply()
+            }
+        }
+
+        override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+
+        override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+    })
+}
+
+conteudoVoz.addView(
+    controleVolume,
+    LinearLayout.LayoutParams(-1, -2)
 )
 
 conteudoVoz.addView(
     txt(
-        "O aplicativo poderá falar os resultados das transferências, incluindo concluídas, incertas e falhadas.",
-        12f,
+        "Este volume controla a intensidade dos anúncios, sem alterar diretamente o volume das chamadas.",
+        11f,
         lightBlue
-    ).apply {
-        setPadding(0, dp(5), 0, dp(12))
-    }
+    )
 )
+
+// VELOCIDADE
+adicionarTituloVoz("VELOCIDADE DA FALA")
+
+val grupoVelocidade = RadioGroup(this).apply {
+    orientation = RadioGroup.HORIZONTAL
+}
+
+val velocidades = listOf(
+    "0.8" to "Lenta",
+    "1.0" to "Normal",
+    "1.2" to "Rápida"
+)
+
+velocidades.forEach { (valor, nome) ->
+    val opcao = RadioButton(this).apply {
+        text = nome
+        textSize = 12f
+        setTextColor(white)
+        tag = valor
+    }
+    grupoVelocidade.addView(opcao)
+}
+
+val velocidadeGuardada =
+    vozPrefs.getString("voz_velocidade", "1.0") ?: "1.0"
+
+for (i in 0 until grupoVelocidade.childCount) {
+    val opcao = grupoVelocidade.getChildAt(i) as RadioButton
+    if (opcao.tag.toString() == velocidadeGuardada) {
+        opcao.isChecked = true
+    }
+}
+
+grupoVelocidade.setOnCheckedChangeListener { grupo, id ->
+    val selecionado = grupo.findViewById<RadioButton>(id)
+    vozPrefs.edit()
+        .putString("voz_velocidade", selecionado.tag.toString())
+        .apply()
+}
+
+conteudoVoz.addView(grupoVelocidade)
+
+// REPETIÇÃO
+adicionarTituloVoz("REPETIÇÃO DOS AVISOS")
+
+val grupoRepeticao = RadioGroup(this).apply {
+    orientation = RadioGroup.HORIZONTAL
+}
+
+val umaVez = RadioButton(this).apply {
+    id = View.generateViewId()
+    text = "Uma vez"
+    textSize = 12f
+    setTextColor(white)
+}
+
+val duasVezes = RadioButton(this).apply {
+    id = View.generateViewId()
+    text = "Duas vezes"
+    textSize = 12f
+    setTextColor(white)
+}
+
+grupoRepeticao.addView(umaVez)
+grupoRepeticao.addView(duasVezes)
+
+val repeticaoGuardada = vozPrefs.getInt("voz_repeticao", 1)
+
+grupoRepeticao.check(
+    if (repeticaoGuardada == 2) duasVezes.id else umaVez.id
+)
+
+grupoRepeticao.setOnCheckedChangeListener { _, id ->
+    vozPrefs.edit()
+        .putInt("voz_repeticao", if (id == duasVezes.id) 2 else 1)
+        .apply()
+}
+
+conteudoVoz.addView(grupoRepeticao)
+
+// TESTAR VOZ
+adicionarTituloVoz("TESTE DE ÁUDIO")
 
 val btnTestarVoz = TextView(this).apply {
     text = "🔊  TESTAR VOZ"
@@ -2649,12 +2913,14 @@ val btnTestarVoz = TextView(this).apply {
 
 conteudoVoz.addView(
     btnTestarVoz,
-    LinearLayout.LayoutParams(-1, -2)
+    LinearLayout.LayoutParams(-1, -2).apply {
+        topMargin = dp(12)
+    }
 )
 
 adicionarSecao(
     "Avisos por voz",
-    "● Teste de áudio",
+    "● Configurável",
     conteudoVoz,
     green
 )
