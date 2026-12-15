@@ -2685,6 +2685,27 @@ val switchVoz = Switch(this).apply {
 
 conteudoVoz.addView(switchVoz)
 
+// ANÚNCIO DE INÍCIO DO ENVIO
+adicionarTituloVoz("INÍCIO DA TRANSFERÊNCIA")
+
+val switchInicioVoz = Switch(this).apply {
+    text = "Anunciar quando iniciar o envio"
+    textSize = 14f
+    setTextColor(white)
+
+    isChecked = vozPrefs.getBoolean(
+        "voz_inicio_ativa", true
+    )
+
+    setOnCheckedChangeListener { _, ativo ->
+        vozPrefs.edit()
+            .putBoolean("voz_inicio_ativa", ativo)
+            .apply()
+    }
+}
+
+conteudoVoz.addView(switchInicioVoz)
+
 // MENSAGENS PERSONALIZADAS
 adicionarTituloVoz("TRANSFERÊNCIA CONCLUÍDA")
 
