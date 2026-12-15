@@ -2603,6 +2603,59 @@ class MainActivity : Activity() {
         }
         adicionarSecao("Meta diária", "● Meta atual: $metaGb GB", conteudoMeta)
 
+        // ============================================================
+// AVISOS POR VOZ
+// ============================================================
+
+val conteudoVoz = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+}
+
+conteudoVoz.addView(
+    txt(
+        "Anúncios de transferências",
+        15f,
+        white,
+        true
+    )
+)
+
+conteudoVoz.addView(
+    txt(
+        "O aplicativo poderá falar os resultados das transferências, incluindo concluídas, incertas e falhadas.",
+        12f,
+        lightBlue
+    ).apply {
+        setPadding(0, dp(5), 0, dp(12))
+    }
+)
+
+val btnTestarVoz = TextView(this).apply {
+    text = "🔊  TESTAR VOZ"
+    textSize = 15f
+    setTextColor(Color.BLACK)
+    setTypeface(null, Typeface.BOLD)
+    gravity = Gravity.CENTER
+    setPadding(0, dp(16), 0, dp(16))
+    background = roundRect(green, green, 14)
+
+    setOnClickListener {
+        testarVoz()
+    }
+}
+
+conteudoVoz.addView(
+    btnTestarVoz,
+    LinearLayout.LayoutParams(-1, -2)
+)
+
+adicionarSecao(
+    "Avisos por voz",
+    "● Teste de áudio",
+    conteudoVoz,
+    green
+)
+
         var numeroSync = prefsSmsSync.getString("numero_outro_telemovel", "") ?: ""
         var enviarAuto = prefsSmsSync.getBoolean("enviar_dados_auto", false)
         var receberAuto = prefsSmsSync.getBoolean("receber_dados_auto", true)
