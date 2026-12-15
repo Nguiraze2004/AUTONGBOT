@@ -2706,6 +2706,15 @@ val switchInicioVoz = Switch(this).apply {
 
 conteudoVoz.addView(switchInicioVoz)
 
+// MENSAGEM PERSONALIZADA DO INÍCIO
+adicionarCampoVoz(
+    "voz_inicio",
+    "A enviar {megas} megabytes para o cliente {numero}.",
+    "Mensagem falada quando o executor iniciar o envio:"
+)
+
+// MENSAGENS PERSONALIZADAS
+
 // MENSAGENS PERSONALIZADAS
 adicionarTituloVoz("TRANSFERÊNCIA CONCLUÍDA")
 
