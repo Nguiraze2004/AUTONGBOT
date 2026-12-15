@@ -227,12 +227,32 @@ class UssdAccessibilityService : AccessibilityService() {
 
         val temOk = temBotaoOk(raiz, 0)
         val temCampoEditavel = encontrarCampoEditavel(raiz, 0) != null
+           
+val numeroPedido = (pedidoPrefs.getString("numero", "") ?: "")
+    .filter { it.isDigit() }
 
-        val mensagemSucesso =
-            normalizada.contains("transferiste com sucesso") ||
-                normalizada.contains("transferencia com sucesso") ||
-                normalizada.contains("transferencia concluida") ||
-                normalizada.contains("transferencia realizada com sucesso")
+val megasPedido = pedidoPrefs.getInt("megas", 0)
+
+val padraoSucesso = Regex(
+    """transferiste com sucesso\s+(\d+)\s*mb[\s\S]*?para o numero\s+(\d{9,15})"""
+)
+
+val confirmacaoSucesso = padraoSucesso.find(normalizada)
+
+val megasConfirmados = confirmacaoSucesso
+    ?.groupValues?.get(1)?.toIntOrNull()
+
+val numeroConfirmado = confirmacaoSucesso
+    ?.groupValues?.get(2)
+    ?.filter { it.isDigit() }
+
+val mensagemSucesso =
+    confirmacaoSucesso != null &&
+        megasConfirmados == megasPedido &&
+        numeroConfirmado == numeroPedido &&
+        megasPedido > 0 &&
+        numeroPedido.isNotBlank()
+
 
         val frasesDeFalha = listOf(
             "transacao sem sucesso",
