@@ -44,6 +44,7 @@ import java.util.UUID
 import kotlin.math.abs
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.widget.SeekBar
 
 // ============================================================
 // 1. MODELOS
