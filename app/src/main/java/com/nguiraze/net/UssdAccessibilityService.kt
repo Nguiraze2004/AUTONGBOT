@@ -315,6 +315,11 @@ class UssdAccessibilityService : AccessibilityService() {
     // PROCESSAR JANELA USSD
     // ============================================================
 
+    private fun limparPrefixo258(num: String): String {
+        val d = num.filter { it.isDigit() }
+        return if (d.length == 12 && d.startsWith("258")) d.removePrefix("258") else d
+    }
+
     private fun processarJanela(
         raiz: AccessibilityNodeInfo,
         pacote: String,
@@ -360,12 +365,15 @@ class UssdAccessibilityService : AccessibilityService() {
             confirmacaoSucesso?.groupValues
                 ?.get(2)?.filter { it.isDigit() }
 
+        val numeroPedidoLimpo = limparPrefixo258(numeroPedido)
+        val numeroConfirmadoLimpo = numeroConfirmado?.let { limparPrefixo258(it) }
+
         val mensagemSucesso =
             confirmacaoSucesso != null &&
                 megasConfirmados == megasPedido &&
-                numeroConfirmado == numeroPedido &&
+                numeroConfirmadoLimpo == numeroPedidoLimpo &&
                 megasPedido > 0 &&
-                numeroPedido.isNotBlank()
+                numeroPedidoLimpo.isNotBlank()
 
         val frasesDeFalha = listOf(
             "transacao sem sucesso",
@@ -437,19 +445,11 @@ class UssdAccessibilityService : AccessibilityService() {
             cancelarTimers()
 
             val clicouOk = clicarBotaoOk(raiz, 0)
-            
+
             if (mensagemSucesso) {
-                val numeroFinal = numeroConfirmado
-                    ?.takeIf { it.isNotBlank() }
-                    ?: numeroPedido.let { dig ->
-                        if (dig.length == 12 && dig.startsWith("258")) dig.removePrefix("258") else dig
-                    }
-
-                val megasFinal = megasConfirmados
-                    ?.takeIf { it > 0 }
-                    ?: megasPedido
-
-                val assinatura = "$numeroFinal-$megasFinal"
+                val megas = megasConfirmados ?: megasPedido
+                val numero = numeroConfirmadoLimpo ?: numeroPedidoLimpo
+                val assinatura = "$numero-$megas"
 
                 preferencias.edit()
                     .putString("ultimo_id_ussd", idAtual)
@@ -457,7 +457,7 @@ class UssdAccessibilityService : AccessibilityService() {
                     .putLong("hora_ultima_assinatura", agora)
                     .putString(
                         "ultimo_resultado",
-                        "CONCLUIDO: $megasFinal MB para $numeroFinal"
+                        "CONCLUIDO: $megas MB para $numero"
                     )
                     .putString("ultimo_estado_ussd", "CONCLUIDO")
                     .putString(
@@ -504,7 +504,7 @@ class UssdAccessibilityService : AccessibilityService() {
 
             return
         }
-        
+
         // Se estiver a confirmar ou a processar, não enviar outra resposta.
         if (pareceConfirmacao || emProcessamento) {
             if (!verificacaoAtiva) iniciarTentativas()
