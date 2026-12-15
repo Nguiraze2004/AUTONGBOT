@@ -311,232 +311,192 @@ class UssdAccessibilityService : AccessibilityService() {
         }
     }
 
-    // ============================================================
-    // PROCESSAR JANELA USSD
-    // ============================================================
+// ============================================================
+// PROCESSAR JANELA USSD
+// ============================================================
 
-    private fun processarJanela(
-        raiz: AccessibilityNodeInfo,
-        pacote: String,
-        leitura: String
-    ) {
-
-        private fun tentarClicarOkEAguardar(
-    raizInicial: AccessibilityNodeInfo,
-    idPedido: String,
-    estado: String,
-    tentativa: Int = 0
+private fun processarJanela(
+    raiz: AccessibilityNodeInfo,
+    pacote: String,
+    leitura: String
 ) {
-    if (tentativa >= 5) {
-        Log.w(TAG, "Sucesso confirmado, mas não foi possível clicar OK.")
+    if (!pedidoPrefs.getBoolean("ativo", false)) return
+    if (envioEmAndamento) return
+    if (resultadoJaTratado) return
 
-        encerrarExecucao(
-            "CONCLUIDO",
-            idPedido,
-            estado
-        )
+    val idAtual =
+        pedidoPrefs.getString("id", "") ?: ""
+
+    if (idAtual.isBlank()) {
+        Log.e(TAG, "Pedido sem ID. A ignorar leitura USSD.")
         return
     }
 
-    val raizAtual = rootInActiveWindow ?: raizInicial
+    val agora = System.currentTimeMillis()
+    val normalizada = normalizarTexto(leitura)
 
-    if (clicarBotaoOk(raizAtual, 0)) {
-        Log.i(TAG, "OK acionado após sucesso. Tentativa ${tentativa + 1}")
+    val numeroPedido =
+        (pedidoPrefs.getString("numero", "") ?: "")
+            .filter { it.isDigit() }
 
-        handler.postDelayed({
-            encerrarExecucao(
-                "CONCLUIDO",
-                idPedido,
-                estado
+    val megasPedido =
+        pedidoPrefs.getInt("megas", 0)
+
+    // Mensagem de sucesso da operadora.
+    val padraoSucesso = Regex(
+        """transferiste com sucesso\s+(\d+)\s*mb[\s\S]*?para o numero\s+(\d{9,15})"""
+    )
+
+    val confirmacaoSucesso =
+        padraoSucesso.find(normalizada)
+
+    val megasConfirmados =
+        confirmacaoSucesso?.groupValues
+            ?.get(1)?.toIntOrNull()
+
+    val numeroConfirmado =
+        confirmacaoSucesso?.groupValues
+            ?.get(2)?.let { normalizarNumero(it) }
+
+    val numeroPedidoNormalizado =
+        normalizarNumero(numeroPedido)
+
+    // Só aceita sucesso se número e quantidade forem iguais.
+    val mensagemSucesso =
+        confirmacaoSucesso != null &&
+            megasConfirmados == megasPedido &&
+            numeroConfirmado == numeroPedidoNormalizado &&
+            megasPedido > 0 &&
+            numeroPedido.isNotBlank()
+
+    val frasesDeFalha = listOf(
+        "transacao sem sucesso",
+        "transacao falhou",
+        "transacao falhada",
+        "transferencia sem sucesso",
+        "transferencia falhou",
+        "transferencia falhada",
+        "transferencia nao concluida",
+        "transferencia nao realizada",
+        "transferencia nao foi realizada",
+        "transferencia nao foi possivel",
+        "nao foi possivel transferir",
+        "nao foi possivel concluir",
+        "nao foi possivel processar",
+        "nao foi possivel realizar",
+        "nao foi possivel efetuar",
+        "pedido nao processado",
+        "pedido nao foi processado",
+        "operacao falhou",
+        "operacao nao concluida",
+        "operacao nao foi concluida",
+        "falha na transferencia",
+        "erro ao transferir",
+        "erro ao efetuar transferencia",
+        "saldo insuficiente",
+        "saldo indisponivel",
+        "nao tens saldo suficiente",
+        "nao tem saldo suficiente",
+        "problema de ligacao",
+        "codigo mmi invalido",
+        "connection problem",
+        "invalid mmi code",
+        "numero do destinatario invalido",
+        "destinatario invalido",
+        "servico indisponivel",
+        "servico temporariamente indisponivel",
+        "limite diario atingido",
+        "limite excedido"
+    )
+
+    val mensagemFalha =
+        frasesDeFalha.any { normalizada.contains(it) } ||
+            (
+                normalizada.contains("msisdn") &&
+                    normalizada.contains("is invalid")
             )
-        }, 700L)
 
-    } else {
-        handler.postDelayed({
+    val pareceConfirmacao =
+        normalizada.contains("deseja confirmar") ||
+            normalizada.contains("pretende confirmar") ||
+            normalizada.contains("confirma a transferencia") ||
+            normalizada.contains("confirmar transferencia") ||
+            normalizada.contains("confirme a transferencia") ||
+            normalizada.contains("para confirmar")
+
+    val emProcessamento =
+        normalizada.contains("ussd code running") ||
+            normalizada.contains("a processar") ||
+            normalizada.contains("aguarde")
+
+    // Um botão OK sozinho nunca confirma sucesso nem falha.
+    val resultadoFinal =
+        mensagemSucesso || mensagemFalha
+
+    if (resultadoFinal) {
+        resultadoJaTratado = true
+        cancelarTimers()
+
+        if (mensagemSucesso) {
+            val megas = megasConfirmados ?: 0
+            val numero = numeroConfirmado ?: ""
+            val assinatura = "$numero-$megas"
+
+            Log.i(
+                TAG,
+                "SUCESSO CONFIRMADO: $megas MB para $numero"
+            )
+
+            preferencias.edit()
+                .putString("ultimo_id_ussd", idAtual)
+                .putString("ultima_assinatura", assinatura)
+                .putLong("hora_ultima_assinatura", agora)
+                .putString(
+                    "ultimo_resultado",
+                    "CONCLUIDO: $megas MB para $numero"
+                )
+                .putString("ultimo_estado_ussd", "CONCLUIDO")
+                .putString(
+                    "ultimo_erro_ussd",
+                    "Sucesso confirmado pela mensagem da operadora"
+                )
+                .commit()
+
             tentarClicarOkEAguardar(
-                raizInicial,
-                idPedido,
-                estado,
-                tentativa + 1
+                raiz,
+                idAtual,
+                "CONCLUIDO"
             )
-        }, 400L)
-    }
+
+        } else {
+            val clicouOk = clicarBotaoOk(raiz, 0)
+
+            preferencias.edit()
+                .putString("ultimo_id_ussd", idAtual)
+                .putString(
+                    "ultimo_resultado",
+                    "NAO_CONCLUIDO: $normalizada"
+                )
+                .putString("ultimo_estado_ussd", "FALHOU")
+                .putString(
+                    "ultimo_erro_ussd",
+                    if (clicouOk) {
+                        "Mensagem explícita de falha. OK acionado."
+                    } else {
+                        "Mensagem explícita de falha. OK não encontrado."
+                    }
+                )
+                .commit()
+
+            encerrarExecucao(
+                "FALHOU",
+                idAtual,
+                "FALHOU"
+            )
         }
-        if (!pedidoPrefs.getBoolean("ativo", false)) return
-        if (envioEmAndamento) return
-        if (resultadoJaTratado) return
 
-        val idAtual =
-            pedidoPrefs.getString("id", "") ?: ""
-
-        if (idAtual.isBlank()) {
-            Log.e(TAG, "Pedido sem ID. A ignorar leitura USSD.")
-            return
-        }
-
-        val agora = System.currentTimeMillis()
-        val normalizada = normalizarTexto(leitura)
-
-        val numeroPedido =
-            (pedidoPrefs.getString("numero", "") ?: "")
-                .filter { it.isDigit() }
-
-        val megasPedido =
-            pedidoPrefs.getInt("megas", 0)
-
-        // Mensagem de sucesso da operadora.
-val padraoSucesso = Regex(
-    """transferiste com sucesso\s+(\d+)\s*mb[\s\S]*?para o numero\s+(\d{9,15})"""
-)
-
-val confirmacaoSucesso = padraoSucesso.find(normalizada)
-
-val megasConfirmados =
-    confirmacaoSucesso?.groupValues
-        ?.get(1)?.toIntOrNull()
-
-val numeroConfirmado =
-    confirmacaoSucesso?.groupValues
-        ?.get(2)?.let { normalizarNumero(it) }
-
-val numeroPedidoNormalizado =
-    normalizarNumero(numeroPedido)
-
-// Só aceita sucesso se número e quantidade forem iguais.
-val mensagemSucesso =
-    confirmacaoSucesso != null &&
-        megasConfirmados == megasPedido &&
-        numeroConfirmado == numeroPedidoNormalizado &&
-        megasPedido > 0 &&
-        numeroPedido.isNotBlank()
-
-        val frasesDeFalha = listOf(
-            "transacao sem sucesso",
-            "transacao falhou",
-            "transacao falhada",
-            "transferencia sem sucesso",
-            "transferencia falhou",
-            "transferencia falhada",
-            "transferencia nao concluida",
-            "transferencia nao realizada",
-            "transferencia nao foi realizada",
-            "transferencia nao foi possivel",
-            "nao foi possivel transferir",
-            "nao foi possivel concluir",
-            "nao foi possivel processar",
-            "nao foi possivel realizar",
-            "nao foi possivel efetuar",
-            "pedido nao processado",
-            "pedido nao foi processado",
-            "operacao falhou",
-            "operacao nao concluida",
-            "operacao nao foi concluida",
-            "falha na transferencia",
-            "erro ao transferir",
-            "erro ao efetuar transferencia",
-            "saldo insuficiente",
-            "saldo indisponivel",
-            "nao tens saldo suficiente",
-            "nao tem saldo suficiente",
-            "problema de ligacao",
-            "codigo mmi invalido",
-            "connection problem",
-            "invalid mmi code",
-            "numero do destinatario invalido",
-            "destinatario invalido",
-            "servico indisponivel",
-            "servico temporariamente indisponivel",
-            "limite diario atingido",
-            "limite excedido"
-        )
-
-        val mensagemFalha =
-            frasesDeFalha.any { normalizada.contains(it) } ||
-                (
-                    normalizada.contains("msisdn") &&
-                        normalizada.contains("is invalid")
-                    )
-
-        val pareceConfirmacao =
-            normalizada.contains("deseja confirmar") ||
-                normalizada.contains("pretende confirmar") ||
-                normalizada.contains("confirma a transferencia") ||
-                normalizada.contains("confirmar transferencia") ||
-                normalizada.contains("confirme a transferencia") ||
-                normalizada.contains("para confirmar")
-
-        val emProcessamento =
-            normalizada.contains("ussd code running") ||
-                normalizada.contains("a processar") ||
-                normalizada.contains("aguarde")
-
-        // IMPORTANTE:
-        // Um botão OK sozinho nunca confirma sucesso nem falha.
-        val resultadoFinal =
-            mensagemSucesso || mensagemFalha
-if (resultadoFinal) {
-    resultadoJaTratado = true
-    cancelarTimers()
-
-    if (mensagemSucesso) {
-        val megas = megasConfirmados ?: 0
-        val numero = numeroConfirmado ?: ""
-        val assinatura = "$numero-$megas"
-
-        Log.i(
-            TAG,
-            "SUCESSO CONFIRMADO: $megas MB para $numero"
-        )
-
-        preferencias.edit()
-            .putString("ultimo_id_ussd", idAtual)
-            .putString("ultima_assinatura", assinatura)
-            .putLong("hora_ultima_assinatura", agora)
-            .putString(
-                "ultimo_resultado",
-                "CONCLUIDO: $megas MB para $numero"
-            )
-            .putString("ultimo_estado_ussd", "CONCLUIDO")
-            .putString(
-                "ultimo_erro_ussd",
-                "Sucesso confirmado pela mensagem da operadora"
-            )
-            .commit()
-
-        tentarClicarOkEAguardar(
-            raiz,
-            idAtual,
-            "CONCLUIDO"
-        )
-
-    } else {
-        val clicouOk = clicarBotaoOk(raiz, 0)
-
-        preferencias.edit()
-            .putString("ultimo_id_ussd", idAtual)
-            .putString(
-                "ultimo_resultado",
-                "NAO_CONCLUIDO: $normalizada"
-            )
-            .putString("ultimo_estado_ussd", "FALHOU")
-            .putString(
-                "ultimo_erro_ussd",
-                if (clicouOk) {
-                    "Mensagem explícita de falha. OK acionado."
-                } else {
-                    "Mensagem explícita de falha. OK não encontrado."
-                }
-            )
-            .commit()
-
-        encerrarExecucao(
-            "FALHOU",
-            idAtual,
-            "FALHOU"
-        )
+        return
     }
-
-    return
 }
 
         // Se estiver a confirmar ou a processar, não enviar outra resposta.
