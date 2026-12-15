@@ -640,7 +640,7 @@ motor = TextToSpeech(this) { status ->
             val identificador = if (i == repeticoes) {
                 "voz_final_$id"
             } else {
-                "voz_$id_$i"
+                "voz_${id}_$i"
             }
 
             motor.speak(
