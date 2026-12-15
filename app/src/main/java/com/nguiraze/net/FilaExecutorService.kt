@@ -462,6 +462,15 @@ class FilaExecutorService : Service() {
                 codigoStatus =
                     if (statusFinal == "Incerto") "INCERTO" else "FALHOU"
             }
+            // ANÚNCIO AUTOMÁTICO POR VOZ
+if (deveEnviarStatus) {
+    anunciarResultadoVoz(
+        id,
+        numero,
+        megas,
+        codigoStatus
+    )
+}
 
             if (
                 deveEnviarStatus &&
