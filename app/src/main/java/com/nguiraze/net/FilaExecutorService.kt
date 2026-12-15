@@ -259,7 +259,19 @@ class FilaExecutorService : Service() {
             Locale.getDefault()
         ).format(Date())
 
-        val sucesso = estado == "CONCLUIDO"
+        val idConfirmado = debugPrefs.getString("ultimo_id_ussd", "") ?: ""
+        val numeroPedido = numero.filter { it.isDigit() }
+        val partesAssinatura = assinatura.split("-")
+        val numeroConfirmado = partesAssinatura.getOrNull(0)?.filter { it.isDigit() } ?: ""
+        val megasConfirmados = partesAssinatura.getOrNull(1)?.toIntOrNull() ?: 0
+
+        val sucesso =
+            estado == "CONCLUIDO" &&
+                id.isNotBlank() &&
+                idConfirmado == id &&
+                numeroConfirmado == numeroPedido &&
+                megasConfirmados == megas &&
+                megas > 0
 
         val falha = estado in listOf(
             "SEM_CONFIRMACAO_SUCESSO",
@@ -268,6 +280,7 @@ class FilaExecutorService : Service() {
             "FALHOU",
             "INCERTO"
         )
+
 
         if (!sucesso && !falha) {
             Log.w(TAG, "Estado USSD ainda não permite finalizar: $estado")
