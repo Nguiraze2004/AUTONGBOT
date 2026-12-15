@@ -232,8 +232,14 @@ class UssdAccessibilityService : AccessibilityService() {
         if (resultadoJaTratado) return
 
         val idAtual = pedidoPrefs.getString("id", "") ?: ""
-        val agora = System.currentTimeMillis()
-        val normalizada = normalizarTexto(leitura)
+
+if (idAtual.isBlank()) {
+    Log.e(TAG, "Sessão USSD sem ID de pedido. A ignorar leitura.")
+    return
+}
+
+val agora = System.currentTimeMillis()
+val normalizada = normalizarTexto(leitura)
 
         val temOk = temBotaoOk(raiz, 0)
         val temCampoEditavel = encontrarCampoEditavel(raiz, 0) != null
