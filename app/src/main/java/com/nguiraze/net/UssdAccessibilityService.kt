@@ -23,6 +23,8 @@ class UssdAccessibilityService : AccessibilityService() {
         private const val MAX_TENTATIVAS = 50
         private const val INTERVALO_MS = 650L
         private const val ATRASO_ENVIAR_MS = 750L
+        const val EXTRA_PEDIDO_ID = "extra_pedido_id"
+        const val EXTRA_ESTADO_USSD = "extra_estado_ussd"
     }
 
     private val preferencias by lazy {
@@ -46,6 +48,7 @@ class UssdAccessibilityService : AccessibilityService() {
     // 5 = Aguardar resultado final
     private var passoAtual = 1
     private var ultimoTimestampVisto = 0L
+    private var ultimoIdVisto = ""
 
     private var tentativasLeitura = 0
     private var pacoteUltimaJanela = ""
@@ -97,8 +100,12 @@ class UssdAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun sincronizarNovoPedidoSeNecessario(tsPedido: Long) {
-        if (tsPedido > 0L && tsPedido != ultimoTimestampVisto) {
+    private fun sincronizarNovoPedidoSeNecessario(idPedido: String, tsPedido: Long) {
+        val mudouId = idPedido.isNotBlank() && idPedido != ultimoIdVisto
+        val mudouTs = tsPedido > 0L && tsPedido != ultimoTimestampVisto
+
+        if (mudouId || mudouTs) {
+            ultimoIdVisto = idPedido
             ultimoTimestampVisto = tsPedido
             passoAtual = 1
             tentativasLeitura = 0
@@ -129,6 +136,7 @@ class UssdAccessibilityService : AccessibilityService() {
 
         val agora = System.currentTimeMillis()
         val pedidoAtivo = pedidoPrefs.getBoolean("ativo", false)
+        val idPedidoAtivo = pedidoPrefs.getString("id", "") ?: ""
         val timestampPedido = pedidoPrefs.getLong("timestamp", 0L)
         val sessaoValida = pedidoAtivo && (agora - timestampPedido in 0..90_000L)
 
@@ -138,17 +146,17 @@ class UssdAccessibilityService : AccessibilityService() {
             .putBoolean("sessao_ativa", sessaoValida)
             .apply()
 
-        Log.d(TAG, "[$pacote | passo=$passoAtual | ativo=$sessaoValida]\n$leitura")
+        Log.d(TAG, "[$pacote | id=$idPedidoAtivo | passo=$passoAtual | ativo=$sessaoValida]\n$leitura")
 
         if (!sessaoValida) {
             cancelarTimers()
             if (pedidoAtivo) {
-                encerrarExecucao("SESSAO_EXPIRADA")
+                encerrarExecucao("SESSAO_EXPIRADA", idPedidoAtivo, "ENCERRADO_TIMEOUT")
             }
             return
         }
 
-        sincronizarNovoPedidoSeNecessario(timestampPedido)
+        sincronizarNovoPedidoSeNecessario(idPedidoAtivo, timestampPedido)
         pacoteUltimaJanela = pacote
 
         val janelaSimOuMarcador = ehDialogoEscolhaSim(leitura) || ehTelaMarcadorOuChamada(pacote, leitura)
@@ -167,7 +175,7 @@ class UssdAccessibilityService : AccessibilityService() {
                 tentativasLeitura = 0
                 respostaTentadaNoPasso = false
                 iniciarTentativas()
-                Log.d(TAG, "SIM $simDesejado selecionado")
+                Log.d(TAG, "SIM $simDesejado selecionado para id=$idPedidoAtivo")
             }
             return
         }
@@ -221,38 +229,39 @@ class UssdAccessibilityService : AccessibilityService() {
     ) {
         if (!pedidoPrefs.getBoolean("ativo", false)) return
         if (envioEmAndamento) return
+        if (resultadoJaTratado) return
 
+        val idAtual = pedidoPrefs.getString("id", "") ?: ""
         val agora = System.currentTimeMillis()
         val normalizada = normalizarTexto(leitura)
 
         val temOk = temBotaoOk(raiz, 0)
         val temCampoEditavel = encontrarCampoEditavel(raiz, 0) != null
-           
-val numeroPedido = (pedidoPrefs.getString("numero", "") ?: "")
-    .filter { it.isDigit() }
 
-val megasPedido = pedidoPrefs.getInt("megas", 0)
+        val numeroPedido = (pedidoPrefs.getString("numero", "") ?: "")
+            .filter { it.isDigit() }
 
-val padraoSucesso = Regex(
-    """transferiste com sucesso\s+(\d+)\s*mb[\s\S]*?para o numero\s+(\d{9,15})"""
-)
+        val megasPedido = pedidoPrefs.getInt("megas", 0)
 
-val confirmacaoSucesso = padraoSucesso.find(normalizada)
+        val padraoSucesso = Regex(
+            """transferiste com sucesso\s+(\d+)\s*mb[\s\S]*?para o numero\s+(\d{9,15})"""
+        )
 
-val megasConfirmados = confirmacaoSucesso
-    ?.groupValues?.get(1)?.toIntOrNull()
+        val confirmacaoSucesso = padraoSucesso.find(normalizada)
 
-val numeroConfirmado = confirmacaoSucesso
-    ?.groupValues?.get(2)
-    ?.filter { it.isDigit() }
+        val megasConfirmados = confirmacaoSucesso
+            ?.groupValues?.get(1)?.toIntOrNull()
 
-val mensagemSucesso =
-    confirmacaoSucesso != null &&
-        megasConfirmados == megasPedido &&
-        numeroConfirmado == numeroPedido &&
-        megasPedido > 0 &&
-        numeroPedido.isNotBlank()
+        val numeroConfirmado = confirmacaoSucesso
+            ?.groupValues?.get(2)
+            ?.filter { it.isDigit() }
 
+        val mensagemSucesso =
+            confirmacaoSucesso != null &&
+                megasConfirmados == megasPedido &&
+                numeroConfirmado == numeroPedido &&
+                megasPedido > 0 &&
+                numeroPedido.isNotBlank()
 
         val frasesDeFalha = listOf(
             "transacao sem sucesso",
@@ -316,37 +325,38 @@ val mensagemSucesso =
                 mensagemFalha ||
                 (passoAtual >= 5 && temOk && !temCampoEditavel && !pareceConfirmacao && !emProcessamento)
 
-        if (resultadoFinal && !resultadoJaTratado) {
+        if (resultadoFinal) {
             resultadoJaTratado = true
             cancelarTimers()
 
             val clicouOk = clicarBotaoOk(raiz, 0)
 
             if (mensagemSucesso) {
-val megas = megasConfirmados ?: 0
-val numero = numeroConfirmado ?: ""
-val assinatura = "$numero-$megas"
+                val megas = megasConfirmados ?: 0
+                val numero = numeroConfirmado ?: ""
+                val assinatura = "$numero-$megas"
 
-val idAtual = pedidoPrefs.getString("id", "") ?: ""
-
-preferencias.edit()
-    .putString("ultimo_id_ussd", idAtual)
-    .putString("ultima_assinatura", assinatura)
-    .putLong("hora_ultima_assinatura", agora)
-    .putString("ultimo_resultado", "CONCLUIDO: $megas MB para $numero")
-    .putString("ultimo_estado_ussd", "CONCLUIDO")
-    .putString(
-        "ultimo_erro_ussd",
-        if (clicouOk) "Sucesso confirmado e OK acionado"
-        else "Sucesso confirmado (OK não necessário ou ausente)"
-    )
-    .apply()
-
-                encerrarExecucao("CONCLUIDO")
-            } else {
                 preferencias.edit()
+                    .putString("ultimo_id_ussd", idAtual)
+                    .putString("ultima_assinatura", assinatura)
+                    .putLong("hora_ultima_assinatura", agora)
+                    .putString("ultimo_resultado", "CONCLUIDO: $megas MB para $numero")
+                    .putString("ultimo_estado_ussd", "CONCLUIDO")
+                    .putString(
+                        "ultimo_erro_ussd",
+                        if (clicouOk) "Sucesso confirmado e OK acionado"
+                        else "Sucesso confirmado (OK não necessário ou ausente)"
+                    )
+                    .apply()
+
+                encerrarExecucao("CONCLUIDO", idAtual, "CONCLUIDO")
+            } else {
+                val estadoFinal = if (mensagemFalha) "FALHOU" else "INCERTO"
+
+                preferencias.edit()
+                    .putString("ultimo_id_ussd", idAtual)
                     .putString("ultimo_resultado", "NAO_CONCLUIDO: $normalizada")
-                    .putString("ultimo_estado_ussd", if (mensagemFalha) "FALHOU" else "INCERTO")
+                    .putString("ultimo_estado_ussd", estadoFinal)
                     .putString(
                         "ultimo_erro_ussd",
                         if (clicouOk) "Resultado sem confirmação de sucesso. OK acionado."
@@ -354,7 +364,11 @@ preferencias.edit()
                     )
                     .apply()
 
-                encerrarExecucao(if (mensagemFalha) "FALHOU" else "RESULTADO_INCERTO")
+                encerrarExecucao(
+                    if (mensagemFalha) "FALHOU" else "RESULTADO_INCERTO",
+                    idAtual,
+                    estadoFinal
+                )
             }
             return
         }
@@ -442,6 +456,7 @@ preferencias.edit()
         cancelarTimers()
 
         val passoDoEnvio = passoAtual
+        val idNoEnvio = pedidoPrefs.getString("id", "") ?: ""
         val preencheu = preencherCampoTexto(campo, texto)
 
         if (!preencheu) {
@@ -457,6 +472,7 @@ preferencias.edit()
         handler.postDelayed({
             try {
                 if (!pedidoPrefs.getBoolean("ativo", false)) return@postDelayed
+                if ((pedidoPrefs.getString("id", "") ?: "") != idNoEnvio) return@postDelayed
                 if (passoAtual != passoDoEnvio) return@postDelayed
 
                 val janela = rootInActiveWindow
@@ -480,7 +496,7 @@ preferencias.edit()
                     preferencias.edit()
                         .putString("ultimo_erro_ussd", "Enviado: $texto")
                         .apply()
-                    Log.d(TAG, "Resposta enviada: $texto | próximo passo=$passoAtual")
+                    Log.d(TAG, "Resposta enviada ($idNoEnvio): $texto | próximo passo=$passoAtual")
                     respostaTentadaNoPasso = false
                     iniciarTentativas()
                 } else {
@@ -511,6 +527,11 @@ preferencias.edit()
 
     private fun finalizarPorTimeout() {
         if (!pedidoPrefs.getBoolean("ativo", false)) return
+        if (resultadoJaTratado) return
+
+        resultadoJaTratado = true
+        val idAtual = pedidoPrefs.getString("id", "") ?: ""
+        val estadoTimeout = if (passoAtual >= 5) "INCERTO" else "ENCERRADO_TIMEOUT"
 
         val motivo = if (passoAtual >= 5) {
             "Tempo esgotado sem resultado final da operadora"
@@ -519,18 +540,20 @@ preferencias.edit()
         }
 
         preferencias.edit()
+            .putString("ultimo_id_ussd", idAtual)
             .putString("ultimo_erro_ussd", motivo)
-            .putString(
-                "ultimo_estado_ussd",
-                if (passoAtual >= 5) "INCERTO" else "ENCERRADO_TIMEOUT"
-            )
+            .putString("ultimo_estado_ussd", estadoTimeout)
             .apply()
 
-        Log.d(TAG, motivo)
-        encerrarExecucao(if (passoAtual >= 5) "RESULTADO_INCERTO" else "TIMEOUT_50_TENTATIVAS")
+        Log.d(TAG, "[$idAtual] $motivo")
+        encerrarExecucao(
+            if (passoAtual >= 5) "RESULTADO_INCERTO" else "TIMEOUT_50_TENTATIVAS",
+            idAtual,
+            estadoTimeout
+        )
     }
 
-    private fun encerrarExecucao(motivo: String) {
+    private fun encerrarExecucao(motivo: String, idPedido: String, estadoFinal: String) {
         cancelarTimers()
         envioEmAndamento = false
         respostaTentadaNoPasso = false
@@ -546,9 +569,11 @@ preferencias.edit()
         sendBroadcast(
             Intent("com.nguiraze.net.USSD_TERMINADO")
                 .setPackage(applicationContext.packageName)
+                .putExtra(EXTRA_PEDIDO_ID, idPedido)
+                .putExtra(EXTRA_ESTADO_USSD, estadoFinal)
         )
 
-        Log.d(TAG, "Execução encerrada: $motivo")
+        Log.d(TAG, "Execução encerrada ($idPedido): $motivo")
     }
 
     private fun normalizarTexto(entrada: String): String {
