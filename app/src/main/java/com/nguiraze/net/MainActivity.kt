@@ -1652,7 +1652,7 @@ class MainActivity : Activity() {
         }
 
         val megasCampo = EditText(this).apply {
-            hint = "⌁🛜  Megabytes"
+            hint = "⌁  Megabytes"
             setHintTextColor(lightBlue)
             setTextColor(white)
             textSize = 14f
@@ -1820,7 +1820,7 @@ class MainActivity : Activity() {
                 addView(txt("Aguardando confirmação da operadora.", 11f, yellow))
             }
 
-            val btnPararCurso = smallActionBtn("⏸️ Parar", red) {
+            val btnPararCurso = smallActionBtn("🔴 Parar", red) {
                 val num = pedidoEmCurso!!.numeroCliente
                 pedidoEmCurso = null
                 guardarPedidoEmCurso()
@@ -1892,7 +1892,7 @@ class MainActivity : Activity() {
                 addView(txt("${pedido.megas} MB · ${pedido.hora}", 11f, lightBlue))
             }
 
-            val btnInterromperPedido = smallActionBtn("⏹", red) {
+            val btnInterromperPedido = smallActionBtn("🟡", red) {
                 filaEspera.removeAll { it.id == pedido.id }
                 guardarFila()
                 Toast.makeText(
