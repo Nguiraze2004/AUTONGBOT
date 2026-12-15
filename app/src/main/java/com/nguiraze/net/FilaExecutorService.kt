@@ -11,8 +11,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Bundle
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -58,6 +58,8 @@ class FilaExecutorService : Service() {
             "com.nguiraze.net.SIM_AUTOMATICO"
 
         const val EXTRA_SIM = "extra_sim"
+        const val EXTRA_PEDIDO_ID = "extra_pedido_id"
+        const val EXTRA_ESTADO_USSD = "extra_estado_ussd"
 
         private const val TAG = "NGUIRAZE_FILA"
         private const val CHANNEL_ID = "nguiraze_executor"
@@ -81,21 +83,29 @@ class FilaExecutorService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var receptorRegistado = false
+    private var aFinalizarPedido = false
 
     private val watchdogUssd = Runnable {
         val pedidoAtual = preferencias.getString("pedido_em_curso", "") ?: ""
         if (pedidoAtual.isBlank()) return@Runnable
 
+        val idEmCurso = try {
+            JSONObject(pedidoAtual).optString("id")
+        } catch (_: Exception) {
+            ""
+        }
+
         val debugPrefs = getSharedPreferences("ussd_debug", Context.MODE_PRIVATE)
         val estadoAtual = debugPrefs.getString("ultimo_estado_ussd", "") ?: ""
 
-        if (estadoAtual.isBlank()) {
-            Log.w(TAG, "Timeout USSD atingido sem resposta do diálogo *162#. A encerrar tentativa.")
+        if (estadoAtual.isBlank() || estadoAtual == "PROCESSADO") {
+            Log.w(TAG, "Timeout USSD atingido sem resposta do diálogo *162# para id=$idEmCurso. A encerrar tentativa.")
             debugPrefs.edit()
+                .putString("ultimo_id_ussd", idEmCurso)
                 .putString("ultimo_estado_ussd", "ENCERRADO_TIMEOUT")
                 .putString("ultimo_resultado", "Tempo esgotado ao abrir/ler *162#")
                 .apply()
-            finalizarPedidoEContinuar()
+            finalizarPedidoEContinuar(idEmCurso)
         }
     }
 
@@ -116,9 +126,10 @@ class FilaExecutorService : Service() {
                 }
 
                 ACTION_USSD_TERMINADO -> {
-                    Log.i(TAG, "USSD terminado. A finalizar pedido.")
+                    val idRecebido = intent.getStringExtra(EXTRA_PEDIDO_ID) ?: ""
+                    Log.i(TAG, "USSD terminado (id=$idRecebido). A finalizar pedido.")
                     cancelarWatchdog()
-                    finalizarPedidoEContinuar()
+                    finalizarPedidoEContinuar(idRecebido)
                 }
             }
         }
@@ -215,213 +226,227 @@ class FilaExecutorService : Service() {
         sendBroadcast(intent)
     }
 
-    private fun finalizarPedidoEContinuar() {
-        cancelarWatchdog()
-
-        val bruto = preferencias.getString("pedido_em_curso", "") ?: ""
-
-        if (bruto.isBlank()) {
-            Log.i(TAG, "Não existe pedido pendente de finalização.")
-            ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
-            notificarEstadoAtualizado()
-            processarProximaFila()
+    private fun finalizarPedidoEContinuar(idEvento: String = "") {
+        if (aFinalizarPedido) {
+            Log.w(TAG, "Finalização já em curso. A ignorar chamada concorrente.")
             return
         }
+        aFinalizarPedido = true
 
-        val pedido = try {
-            JSONObject(bruto)
-        } catch (e: Exception) {
-            Log.e(TAG, "Erro ao recuperar pedido em curso.", e)
-            preferencias.edit().remove("pedido_em_curso").commit()
-            ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
-            return
-        }
+        try {
+            cancelarWatchdog()
 
-        val id = pedido.optString("id")
-        val numero = pedido.optString("numero")
-        val megas = pedido.optInt("megas")
-        val hora = pedido.optString("hora")
-        val origemRemota = pedido.optString("origemRemota")
+            val bruto = preferencias.getString("pedido_em_curso", "") ?: ""
 
-        val debugPrefs = getSharedPreferences(
-            "ussd_debug",
-            Context.MODE_PRIVATE
-        )
-
-        val estado = debugPrefs.getString("ultimo_estado_ussd", "") ?: ""
-        val resultado = debugPrefs.getString("ultimo_resultado", "") ?: ""
-        val assinatura = debugPrefs.getString("ultima_assinatura", "") ?: ""
-
-        val sim = ussdPedidoPrefs.getInt("sim", 1).coerceIn(1, 2)
-
-        val horaAtual = SimpleDateFormat(
-            "HH:mm",
-            Locale.getDefault()
-        ).format(Date())
-
-        val idConfirmado = debugPrefs.getString("ultimo_id_ussd", "") ?: ""
-        val numeroPedido = numero.filter { it.isDigit() }
-        val partesAssinatura = assinatura.split("-")
-        val numeroConfirmado = partesAssinatura.getOrNull(0)?.filter { it.isDigit() } ?: ""
-        val megasConfirmados = partesAssinatura.getOrNull(1)?.toIntOrNull() ?: 0
-
-        val sucesso =
-            estado == "CONCLUIDO" &&
-                id.isNotBlank() &&
-                idConfirmado == id &&
-                numeroConfirmado == numeroPedido &&
-                megasConfirmados == megas &&
-                megas > 0
-
-        val falha = estado in listOf(
-            "SEM_CONFIRMACAO_SUCESSO",
-            "INCERTO_OU_FALHA",
-            "ENCERRADO_TIMEOUT",
-            "FALHOU",
-            "INCERTO"
-        )
-
-        if (!sucesso && !falha) {
-            Log.w(TAG, "Estado USSD ainda não permite finalizar: $estado")
-            return
-        }
-
-        val ultimoPedidoProcessadoId = preferencias.getString(
-            "ultimo_pedido_processado_id",
-            ""
-        ) ?: ""
-
-        if (id.isNotBlank() && id == ultimoPedidoProcessadoId) {
-            Log.w(TAG, "Pedido $id já foi processado anteriormente. A ignorar duplicação.")
-            preferencias.edit().remove("pedido_em_curso").commit()
-            ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
-            notificarEstadoAtualizado()
-            processarProximaFila()
-            return
-        }
-
-        val chaveFalha = "$id|$estado|$numero|$megas|$resultado"
-
-        val ultimaChaveFalha = preferencias.getString(
-            "ultima_chave_falha_ussd",
-            ""
-        ) ?: ""
-
-        var deveEnviarStatus = false
-        var codigoStatus = ""
-
-        if (sucesso) {
-            val numeroFinal = numeroConfirmado.takeIf { it.isNotBlank() } ?: numero
-            val megasFinal = if (megasConfirmados > 0) megasConfirmados else megas
-
-            val valor = when {
-                megasFinal <= 0 -> 0
-                megasFinal == 100 -> 10
-                else -> ((megasFinal / 100.0) * 10.0)
-                    .toInt().coerceAtLeast(10)
+            if (bruto.isBlank()) {
+                Log.i(TAG, "Não existe pedido pendente de finalização.")
+                ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
+                notificarEstadoAtualizado()
+                processarProximaFila()
+                return
             }
 
-            guardarLinhaHistorico(
-                numeroFinal,
-                megasFinal,
-                valor,
-                hora.ifBlank { horaAtual },
-                "SIM $sim",
-                "Entregue"
-            )
-
-            verificarNovoDia()
-
-            val limite = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
-            val chaveContador = if (sim == 1) {
-                "sim1_usados"
-            } else {
-                "sim2_usados"
-            }
-            val novoContador = preferencias.getInt(chaveContador, 0) + 1
-            val proximoSim = if (novoContador >= limite) {
-                if (sim == 1) 2 else 1
-            } else {
-                sim
+            val pedido = try {
+                JSONObject(bruto)
+            } catch (e: Exception) {
+                Log.e(TAG, "Erro ao recuperar pedido em curso.", e)
+                preferencias.edit().remove("pedido_em_curso").commit()
+                ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
+                return
             }
 
-            preferencias.edit()
-                .putInt(chaveContador, novoContador)
-                .putInt("sim_selecionado", proximoSim)
-                .putString("ultimo_pedido_processado_id", id)
-                .commit()
+            val id = pedido.optString("id")
+            val numero = pedido.optString("numero")
+            val megas = pedido.optInt("megas")
+            val hora = pedido.optString("hora")
+            val origemRemota = pedido.optString("origemRemota")
 
-            deveEnviarStatus = true
-            codigoStatus = "CONCLUIDO"
-        } else if (falha && chaveFalha != ultimaChaveFalha) {
-            val statusFinal = if (
-                estado == "INCERTO_OU_FALHA" ||
-                estado == "INCERTO"
-            ) {
-                "Incerto"
-            } else {
-                "Falhou"
+            if (idEvento.isNotBlank() && id.isNotBlank() && idEvento != id) {
+                Log.w(TAG, "Evento de término para id=$idEvento não corresponde ao pedido em curso id=$id. A ignorar.")
+                return
             }
 
-            val valor = when {
-                megas <= 0 -> 0
-                megas == 100 -> 10
-                else -> ((megas / 100.0) * 10.0)
-                    .toInt().coerceAtLeast(10)
-            }
-
-            guardarLinhaHistorico(
-                numero,
-                megas,
-                valor,
-                hora.ifBlank { horaAtual },
-                "SIM $sim",
-                statusFinal
-            )
-
-            preferencias.edit()
-                .putString("ultima_chave_falha_ussd", chaveFalha)
-                .putString("ultimo_pedido_processado_id", id)
-                .commit()
-
-            deveEnviarStatus = true
-            codigoStatus = if (statusFinal == "Incerto") {
-                "INCERTO"
-            } else {
-                "FALHOU"
-            }
-        }
-
-        if (
-            deveEnviarStatus &&
-            id.isNotBlank() &&
-            origemRemota.isNotBlank() &&
-            getSharedPreferences(
-                "nguiraze_sms_sync",
+            val debugPrefs = getSharedPreferences(
+                "ussd_debug",
                 Context.MODE_PRIVATE
-            ).getBoolean("enviar_dados_auto", true)
-        ) {
-            enviarSmsSyncServico(
-                "NGSYNC|STATUS|$id|$numero|$megas|$codigoStatus",
-                origemRemota
             )
+
+            val estado = debugPrefs.getString("ultimo_estado_ussd", "") ?: ""
+            val resultado = debugPrefs.getString("ultimo_resultado", "") ?: ""
+            val assinatura = debugPrefs.getString("ultima_assinatura", "") ?: ""
+            val idConfirmado = debugPrefs.getString("ultimo_id_ussd", "") ?: ""
+
+            val sim = ussdPedidoPrefs.getInt("sim", 1).coerceIn(1, 2)
+
+            val horaAtual = SimpleDateFormat(
+                "HH:mm",
+                Locale.getDefault()
+            ).format(Date())
+
+            val numeroPedido = numero.filter { it.isDigit() }
+            val partesAssinatura = assinatura.split("-")
+            val numeroConfirmado = partesAssinatura.getOrNull(0)?.filter { it.isDigit() } ?: ""
+            val megasConfirmados = partesAssinatura.getOrNull(1)?.toIntOrNull() ?: 0
+
+            val sucesso =
+                estado == "CONCLUIDO" &&
+                    id.isNotBlank() &&
+                    idConfirmado == id &&
+                    numeroConfirmado == numeroPedido &&
+                    megasConfirmados == megas &&
+                    megas > 0
+
+            val falha = estado in listOf(
+                "SEM_CONFIRMACAO_SUCESSO",
+                "INCERTO_OU_FALHA",
+                "ENCERRADO_TIMEOUT",
+                "FALHOU",
+                "INCERTO"
+            )
+
+            if (!sucesso && !falha) {
+                Log.w(TAG, "Estado USSD ainda não permite finalizar ($id): $estado")
+                return
+            }
+
+            val ultimoPedidoProcessadoId = preferencias.getString(
+                "ultimo_pedido_processado_id",
+                ""
+            ) ?: ""
+
+            if (id.isNotBlank() && id == ultimoPedidoProcessadoId) {
+                Log.w(TAG, "Pedido $id já foi processado anteriormente. A ignorar duplicação.")
+                preferencias.edit().remove("pedido_em_curso").commit()
+                ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
+                notificarEstadoAtualizado()
+                processarProximaFila()
+                return
+            }
+
+            val chaveFalha = "$id|$estado|$numero|$megas|$resultado"
+            val ultimaChaveFalha = preferencias.getString(
+                "ultima_chave_falha_ussd",
+                ""
+            ) ?: ""
+
+            var deveEnviarStatus = false
+            var codigoStatus = ""
+
+            if (sucesso) {
+                val numeroFinal = numeroConfirmado.takeIf { it.isNotBlank() } ?: numero
+                val megasFinal = if (megasConfirmados > 0) megasConfirmados else megas
+
+                val valor = when {
+                    megasFinal <= 0 -> 0
+                    megasFinal == 100 -> 10
+                    else -> ((megasFinal / 100.0) * 10.0)
+                        .toInt().coerceAtLeast(10)
+                }
+
+                guardarLinhaHistorico(
+                    numeroFinal,
+                    megasFinal,
+                    valor,
+                    hora.ifBlank { horaAtual },
+                    "SIM $sim",
+                    "Entregue"
+                )
+
+                verificarNovoDia()
+
+                val limite = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
+                val chaveContador = if (sim == 1) {
+                    "sim1_usados"
+                } else {
+                    "sim2_usados"
+                }
+                val novoContador = preferencias.getInt(chaveContador, 0) + 1
+                val proximoSim = if (novoContador >= limite) {
+                    if (sim == 1) 2 else 1
+                } else {
+                    sim
+                }
+
+                preferencias.edit()
+                    .putInt(chaveContador, novoContador)
+                    .putInt("sim_selecionado", proximoSim)
+                    .putString("ultimo_pedido_processado_id", id)
+                    .commit()
+
+                deveEnviarStatus = true
+                codigoStatus = "CONCLUIDO"
+            } else if (falha && chaveFalha != ultimaChaveFalha) {
+                val statusFinal = if (
+                    estado == "INCERTO_OU_FALHA" ||
+                    estado == "INCERTO"
+                ) {
+                    "Incerto"
+                } else {
+                    "Falhou"
+                }
+
+                val valor = when {
+                    megas <= 0 -> 0
+                    megas == 100 -> 10
+                    else -> ((megas / 100.0) * 10.0)
+                        .toInt().coerceAtLeast(10)
+                }
+
+                guardarLinhaHistorico(
+                    numero,
+                    megas,
+                    valor,
+                    hora.ifBlank { horaAtual },
+                    "SIM $sim",
+                    statusFinal
+                )
+
+                preferencias.edit()
+                    .putString("ultima_chave_falha_ussd", chaveFalha)
+                    .putString("ultimo_pedido_processado_id", id)
+                    .commit()
+
+                deveEnviarStatus = true
+                codigoStatus = if (statusFinal == "Incerto") {
+                    "INCERTO"
+                } else {
+                    "FALHOU"
+                }
+            }
+
+            if (
+                deveEnviarStatus &&
+                id.isNotBlank() &&
+                origemRemota.isNotBlank() &&
+                getSharedPreferences(
+                    "nguiraze_sms_sync",
+                    Context.MODE_PRIVATE
+                ).getBoolean("enviar_dados_auto", true)
+            ) {
+                enviarSmsSyncServico(
+                    "NGSYNC|STATUS|$id|$numero|$megas|$codigoStatus",
+                    origemRemota
+                )
+            }
+
+            preferencias.edit()
+                .remove("pedido_em_curso")
+                .commit()
+
+            ussdPedidoPrefs.edit()
+                .putBoolean("ativo", false)
+                .commit()
+
+            debugPrefs.edit()
+                .putString("ultimo_estado_ussd", "PROCESSADO")
+                .commit()
+
+            Log.i(TAG, "Pedido finalizado ($id): $numero - $estado")
+            notificarEstadoAtualizado()
+            processarProximaFila()
+        } finally {
+            aFinalizarPedido = false
         }
-
-        preferencias.edit()
-            .remove("pedido_em_curso")
-            .commit()
-
-        ussdPedidoPrefs.edit()
-            .putBoolean("ativo", false)
-            .commit()
-
-        debugPrefs.edit()
-            .putString("ultimo_estado_ussd", "PROCESSADO")
-            .commit()
-
-        Log.i(TAG, "Pedido finalizado: $numero - $estado")
-        notificarEstadoAtualizado()
-        processarProximaFila()
     }
 
     private fun guardarLinhaHistorico(
@@ -508,34 +533,33 @@ class FilaExecutorService : Service() {
     // ============================================================
 
     private fun resolverSimParaExecutar(sim1: Int, sim2: Int, limite: Int): Int? {
-    val modoManual = preferencias.getBoolean("modo_sim_manual", false)
-    val escolhido = preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
+        val modoManual = preferencias.getBoolean("modo_sim_manual", false)
+        val escolhido = preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
 
-    if (modoManual) {
-        val usadosEscolhido = if (escolhido == 1) sim1 else sim2
-        if (usadosEscolhido < limite) {
-            preferencias.edit()
-                .putInt("sim_selecionado", escolhido)
-                .commit()
-            return escolhido
+        if (modoManual) {
+            val usadosEscolhido = if (escolhido == 1) sim1 else sim2
+            if (usadosEscolhido < limite) {
+                preferencias.edit()
+                    .putInt("sim_selecionado", escolhido)
+                    .commit()
+                return escolhido
+            }
         }
+
+        val simAutomatico = when {
+            sim1 < limite -> 1
+            sim2 < limite -> 2
+            else -> null
+        }
+
+        if (simAutomatico != null) {
+            preferencias.edit()
+                .putInt("sim_selecionado", simAutomatico)
+                .commit()
+        }
+
+        return simAutomatico
     }
-
-    val simAutomatico = when {
-        sim1 < limite -> 1
-        sim2 < limite -> 2
-        else -> null
-    }
-
-    if (simAutomatico != null) {
-        preferencias.edit()
-            .putInt("sim_selecionado", simAutomatico)
-            .commit()
-    }
-
-    return simAutomatico
-}
-
 
     private fun processarProximaFila() {
         if (!preferencias.getBoolean("executor_local_ativo", true)) {
@@ -663,7 +687,7 @@ class FilaExecutorService : Service() {
             .commit()
 
         val modoManual = preferencias.getBoolean("modo_sim_manual", false)
-        Log.i(TAG, "A iniciar pedido: $numero, $megas MB, SIM $sim (manual=$modoManual).")
+        Log.i(TAG, "A iniciar pedido ($id): $numero, $megas MB, SIM $sim (manual=$modoManual).")
 
         val debugPrefs = getSharedPreferences(
             "ussd_debug",
@@ -674,6 +698,7 @@ class FilaExecutorService : Service() {
             .putString("ultimo_estado_ussd", "")
             .putString("ultima_assinatura", "")
             .putString("ultimo_resultado", "")
+            .putString("ultimo_id_ussd", "")
             .commit()
 
         notificarEstadoAtualizado()
