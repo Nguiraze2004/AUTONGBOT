@@ -91,14 +91,10 @@ class FilaExecutorService : Service() {
 
         if (estadoAtual.isBlank()) {
             Log.w(TAG, "Timeout USSD atingido sem resposta do diálogo *162#. A encerrar tentativa.")
-            
-            val idAtual = ussdPedidoPrefs.getString("id", "") ?: ""
-debugPrefs.edit()
-    .putString("ultimo_id_ussd", idAtual)
-    .putString("ultima_assinatura", "")
-    .putString("ultimo_estado_ussd", "ENCERRADO_TIMEOUT")
-    .putString("ultimo_resultado", "Tempo esgotado ao abrir/ler *162#")
-    .apply()
+            debugPrefs.edit()
+                .putString("ultimo_estado_ussd", "ENCERRADO_TIMEOUT")
+                .putString("ultimo_resultado", "Tempo esgotado ao abrir/ler *162#")
+                .apply()
             finalizarPedidoEContinuar()
         }
     }
@@ -277,17 +273,13 @@ debugPrefs.edit()
                 megasConfirmados == megas &&
                 megas > 0
 
-        val falha =
-    id.isNotBlank() &&
-    idConfirmado == id &&
-    estado in listOf(
-        "SEM_CONFIRMACAO_SUCESSO",
-        "INCERTO_OU_FALHA",
-        "ENCERRADO_TIMEOUT",
-        "FALHOU",
-        "INCERTO"
-    )
-    
+        val falha = estado in listOf(
+            "SEM_CONFIRMACAO_SUCESSO",
+            "INCERTO_OU_FALHA",
+            "ENCERRADO_TIMEOUT",
+            "FALHOU",
+            "INCERTO"
+        )
 
         if (!sucesso && !falha) {
             Log.w(TAG, "Estado USSD ainda não permite finalizar: $estado")
@@ -299,7 +291,16 @@ debugPrefs.edit()
             ""
         ) ?: ""
 
-        val chaveFalha = "$estado|$numero|$megas|$resultado"
+        if (id.isNotBlank() && id == ultimoPedidoProcessadoId) {
+            Log.w(TAG, "Pedido $id já foi processado anteriormente. A ignorar duplicação.")
+            preferencias.edit().remove("pedido_em_curso").commit()
+            ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
+            notificarEstadoAtualizado()
+            processarProximaFila()
+            return
+        }
+
+        val chaveFalha = "$id|$estado|$numero|$megas|$resultado"
 
         val ultimaChaveFalha = preferencias.getString(
             "ultima_chave_falha_ussd",
@@ -310,54 +311,48 @@ debugPrefs.edit()
         var codigoStatus = ""
 
         if (sucesso) {
-            val partes = assinatura.split("-")
-            val numeroFinal = partes.getOrNull(0)
-                ?.takeIf { it.isNotBlank() } ?: numero
+            val numeroFinal = numeroConfirmado.takeIf { it.isNotBlank() } ?: numero
+            val megasFinal = if (megasConfirmados > 0) megasConfirmados else megas
 
-            val megasFinal = partes.getOrNull(1)
-                ?.toIntOrNull() ?: megas
-
-            if (id.isNotBlank() && id != ultimoPedidoProcessadoId) {
-                val valor = when {
-                    megasFinal <= 0 -> 0
-                    megasFinal == 100 -> 10
-                    else -> ((megasFinal / 100.0) * 10.0)
-                        .toInt().coerceAtLeast(10)
-                }
-
-                guardarLinhaHistorico(
-                    numeroFinal,
-                    megasFinal,
-                    valor,
-                    hora.ifBlank { horaAtual },
-                    "SIM $sim",
-                    "Entregue"
-                )
-
-                verificarNovoDia()
-
-                val limite = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
-                val chaveContador = if (sim == 1) {
-                    "sim1_usados"
-                } else {
-                    "sim2_usados"
-                }
-                val novoContador = preferencias.getInt(chaveContador, 0) + 1
-                val proximoSim = if (novoContador >= limite) {
-                    if (sim == 1) 2 else 1
-                } else {
-                    sim
-                }
-
-                preferencias.edit()
-                    .putInt(chaveContador, novoContador)
-                    .putInt("sim_selecionado", proximoSim)
-                    .putString("ultimo_pedido_processado_id", id)
-                    .commit()
-
-                deveEnviarStatus = true
-                codigoStatus = "CONCLUIDO"
+            val valor = when {
+                megasFinal <= 0 -> 0
+                megasFinal == 100 -> 10
+                else -> ((megasFinal / 100.0) * 10.0)
+                    .toInt().coerceAtLeast(10)
             }
+
+            guardarLinhaHistorico(
+                numeroFinal,
+                megasFinal,
+                valor,
+                hora.ifBlank { horaAtual },
+                "SIM $sim",
+                "Entregue"
+            )
+
+            verificarNovoDia()
+
+            val limite = preferencias.getInt("limite_diario_sim", 10).coerceIn(1, 100)
+            val chaveContador = if (sim == 1) {
+                "sim1_usados"
+            } else {
+                "sim2_usados"
+            }
+            val novoContador = preferencias.getInt(chaveContador, 0) + 1
+            val proximoSim = if (novoContador >= limite) {
+                if (sim == 1) 2 else 1
+            } else {
+                sim
+            }
+
+            preferencias.edit()
+                .putInt(chaveContador, novoContador)
+                .putInt("sim_selecionado", proximoSim)
+                .putString("ultimo_pedido_processado_id", id)
+                .commit()
+
+            deveEnviarStatus = true
+            codigoStatus = "CONCLUIDO"
         } else if (falha && chaveFalha != ultimaChaveFalha) {
             val statusFinal = if (
                 estado == "INCERTO_OU_FALHA" ||
@@ -386,6 +381,7 @@ debugPrefs.edit()
 
             preferencias.edit()
                 .putString("ultima_chave_falha_ussd", chaveFalha)
+                .putString("ultimo_pedido_processado_id", id)
                 .commit()
 
             deveEnviarStatus = true
