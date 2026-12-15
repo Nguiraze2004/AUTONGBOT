@@ -3165,29 +3165,28 @@ adicionarSecao(
         )
     }
 
-    // ============================================================
+// ============================================================
 // TESTAR AVISOS POR VOZ
 // ============================================================
 
 private fun testarVoz() {
+    val prefs = getSharedPreferences(
+        "nguiraze_voz_config",
+        MODE_PRIVATE
+    )
 
     lateinit var motorVoz: TextToSpeech
 
     motorVoz = TextToSpeech(this) { status ->
-
         if (status == TextToSpeech.SUCCESS) {
 
-            var idioma = motorVoz.setLanguage(
-                Locale("pt", "PT")
-            )
+            var idioma = motorVoz.setLanguage(Locale("pt", "PT"))
 
             if (
                 idioma == TextToSpeech.LANG_MISSING_DATA ||
                 idioma == TextToSpeech.LANG_NOT_SUPPORTED
             ) {
-                idioma = motorVoz.setLanguage(
-                    Locale("pt", "BR")
-                )
+                idioma = motorVoz.setLanguage(Locale("pt", "BR"))
             }
 
             if (
@@ -3204,14 +3203,31 @@ private fun testarVoz() {
                 return@TextToSpeech
             }
 
-            motorVoz.setSpeechRate(0.95f)
-            motorVoz.setPitch(1.0f)
+            val velocidade = prefs.getString(
+                "voz_velocidade",
+                "1.0"
+            )?.toFloatOrNull() ?: 1.0f
+
+            val tipoVoz = prefs.getString(
+                "voz_tipo",
+                "masculina"
+            ) ?: "masculina"
+
+            val volume = prefs.getInt(
+                "voz_volume",
+                80
+            ).coerceIn(0, 100)
+
+            motorVoz.setSpeechRate(velocidade)
+
+            // Ajuste aproximado do timbre.
+            motorVoz.setPitch(
+                if (tipoVoz == "feminina") 1.15f else 0.90f
+            )
 
             motorVoz.setOnUtteranceProgressListener(
                 object : UtteranceProgressListener() {
-
-                    override fun onStart(utteranceId: String?) {
-                    }
+                    override fun onStart(utteranceId: String?) {}
 
                     override fun onDone(utteranceId: String?) {
                         runOnUiThread {
@@ -3222,7 +3238,6 @@ private fun testarVoz() {
                     override fun onError(utteranceId: String?) {
                         runOnUiThread {
                             motorVoz.shutdown()
-
                             Toast.makeText(
                                 this@MainActivity,
                                 "Erro ao reproduzir o teste de voz.",
@@ -3234,19 +3249,24 @@ private fun testarVoz() {
             )
 
             val mensagem =
-                "NGUIRAZE NET. " +
-                "Teste de voz realizado com sucesso. " +
-                "As notificações de transferência estão prontas."
+                "NGUIRAZE NET. Teste de voz realizado com sucesso. " +
+                "Esta é a configuração de voz selecionada."
+
+            val parametros = Bundle().apply {
+                putFloat(
+                    TextToSpeech.Engine.KEY_PARAM_VOLUME,
+                    volume / 100f
+                )
+            }
 
             motorVoz.speak(
                 mensagem,
                 TextToSpeech.QUEUE_FLUSH,
-                Bundle(),
+                parametros,
                 "teste_voz_config"
             )
 
         } else {
-
             Toast.makeText(
                 this,
                 "Não foi possível iniciar a voz do Android.",
@@ -3257,6 +3277,7 @@ private fun testarVoz() {
         }
     }
 }
+
     // ============================================================
     // TABELA DE PREÇOS
     // ============================================================
