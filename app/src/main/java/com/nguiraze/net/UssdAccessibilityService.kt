@@ -437,11 +437,19 @@ class UssdAccessibilityService : AccessibilityService() {
             cancelarTimers()
 
             val clicouOk = clicarBotaoOk(raiz, 0)
-
+            
             if (mensagemSucesso) {
-                val megas = megasConfirmados ?: 0
-                val numero = numeroConfirmado ?: ""
-                val assinatura = "$numero-$megas"
+                val numeroFinal = numeroConfirmado
+                    ?.takeIf { it.isNotBlank() }
+                    ?: numeroPedido.let { dig ->
+                        if (dig.length == 12 && dig.startsWith("258")) dig.removePrefix("258") else dig
+                    }
+
+                val megasFinal = megasConfirmados
+                    ?.takeIf { it > 0 }
+                    ?: megasPedido
+
+                val assinatura = "$numeroFinal-$megasFinal"
 
                 preferencias.edit()
                     .putString("ultimo_id_ussd", idAtual)
@@ -449,7 +457,7 @@ class UssdAccessibilityService : AccessibilityService() {
                     .putLong("hora_ultima_assinatura", agora)
                     .putString(
                         "ultimo_resultado",
-                        "CONCLUIDO: $megas MB para $numero"
+                        "CONCLUIDO: $megasFinal MB para $numeroFinal"
                     )
                     .putString("ultimo_estado_ussd", "CONCLUIDO")
                     .putString(
@@ -495,7 +503,7 @@ class UssdAccessibilityService : AccessibilityService() {
             }
 
             return
-        }
+
 
         // Se estiver a confirmar ou a processar, não enviar outra resposta.
         if (pareceConfirmacao || emProcessamento) {
