@@ -2897,6 +2897,98 @@ adicionarSecao(
     }
 
     // ============================================================
+// TESTAR AVISOS POR VOZ
+// ============================================================
+
+private fun testarVoz() {
+
+    lateinit var motorVoz: TextToSpeech
+
+    motorVoz = TextToSpeech(this) { status ->
+
+        if (status == TextToSpeech.SUCCESS) {
+
+            var idioma = motorVoz.setLanguage(
+                Locale("pt", "PT")
+            )
+
+            if (
+                idioma == TextToSpeech.LANG_MISSING_DATA ||
+                idioma == TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                idioma = motorVoz.setLanguage(
+                    Locale("pt", "BR")
+                )
+            }
+
+            if (
+                idioma == TextToSpeech.LANG_MISSING_DATA ||
+                idioma == TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                Toast.makeText(
+                    this,
+                    "Voz portuguesa não disponível neste aparelho.",
+                    Toast.LENGTH_LONG
+                ).show()
+
+                motorVoz.shutdown()
+                return@TextToSpeech
+            }
+
+            motorVoz.setSpeechRate(0.95f)
+            motorVoz.setPitch(1.0f)
+
+            motorVoz.setOnUtteranceProgressListener(
+                object : UtteranceProgressListener() {
+
+                    override fun onStart(utteranceId: String?) {
+                    }
+
+                    override fun onDone(utteranceId: String?) {
+                        runOnUiThread {
+                            motorVoz.shutdown()
+                        }
+                    }
+
+                    override fun onError(utteranceId: String?) {
+                        runOnUiThread {
+                            motorVoz.shutdown()
+
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Erro ao reproduzir o teste de voz.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+            )
+
+            val mensagem =
+                "NGUIRAZE NET. " +
+                "Teste de voz realizado com sucesso. " +
+                "As notificações de transferência estão prontas."
+
+            motorVoz.speak(
+                mensagem,
+                TextToSpeech.QUEUE_FLUSH,
+                Bundle(),
+                "teste_voz_config"
+            )
+
+        } else {
+
+            Toast.makeText(
+                this,
+                "Não foi possível iniciar a voz do Android.",
+                Toast.LENGTH_LONG
+            ).show()
+
+            motorVoz.shutdown()
+        }
+    }
+}
+    // ============================================================
     // TABELA DE PREÇOS
     // ============================================================
 
