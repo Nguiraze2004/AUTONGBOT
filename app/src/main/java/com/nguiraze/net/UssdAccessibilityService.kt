@@ -881,6 +881,16 @@ if (resultadoFinal) {
             .trim()
     }
 
+    private fun normalizarNumero(numero: String): String {
+    val digitos = numero.filter { it.isDigit() }
+
+    return if (digitos.length == 12 && digitos.startsWith("258")) {
+        digitos.substring(3)
+    } else {
+        digitos
+    }
+    }
+
     // ============================================================
     // IDENTIFICAR JANELAS
     // ============================================================
