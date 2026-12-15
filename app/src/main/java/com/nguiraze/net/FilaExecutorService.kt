@@ -280,11 +280,24 @@ class FilaExecutorService : Service() {
             val pedido = try {
                 JSONObject(bruto)
             } catch (e: Exception) {
-                Log.e(TAG, "Erro ao recuperar pedido em curso.", e)
-                preferencias.edit().remove("pedido_em_curso").commit()
-                ussdPedidoPrefs.edit().putBoolean("ativo", false).commit()
-                return
+    Log.e(TAG, "Erro ao recuperar pedido em curso.", e)
+
+    preferencias.edit()
+        .remove("pedido_em_curso")
+        .commit()
+
+    ussdPedidoPrefs.edit()
+        .putBoolean("ativo", false)
+        .commit()
+
+    notificarEstadoAtualizado()
+    handler.postDelayed({
+        processarProximaFila()
+    }, 500L)
+
+    return
             }
+                
 
             val id = pedido.optString("id")
             val numero = pedido.optString("numero")
