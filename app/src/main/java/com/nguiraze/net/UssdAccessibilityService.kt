@@ -23,6 +23,7 @@ class UssdAccessibilityService : AccessibilityService() {
         private const val MAX_TENTATIVAS = 50
         private const val INTERVALO_MS = 650L
         private const val ATRASO_ENVIAR_MS = 750L
+
         const val EXTRA_PEDIDO_ID = "extra_pedido_id"
         const val EXTRA_ESTADO_USSD = "extra_estado_ussd"
     }
@@ -44,8 +45,9 @@ class UssdAccessibilityService : AccessibilityService() {
     // 1 = Serviços de Internet -> 7
     // 2 = Transferir megas -> 2
     // 3 = Número do recipiente
-    // 4 = Saldo de dados / megas
+    // 4 = Quantidade de MB
     // 5 = Aguardar resultado final
+
     private var passoAtual = 1
     private var ultimoTimestampVisto = 0L
     private var ultimoIdVisto = ""
@@ -61,6 +63,10 @@ class UssdAccessibilityService : AccessibilityService() {
     private var respostaTentadaNoPasso = false
     private var resultadoJaTratado = false
     private var verificacaoAtiva = false
+
+    // ============================================================
+    // LEITURA REPETIDA DA JANELA USSD
+    // ============================================================
 
     private val repetirLeituraRunnable = object : Runnable {
         override fun run() {
@@ -78,13 +84,21 @@ class UssdAccessibilityService : AccessibilityService() {
             tentativasLeitura++
 
             val raiz = rootInActiveWindow
+
             if (raiz != null) {
                 val textos = mutableListOf<String>()
                 analisarElementos(raiz, 0, textos)
-                val leitura = textos.distinct().joinToString("\n").trim()
+
+                val leitura = textos.distinct()
+                    .joinToString("\n")
+                    .trim()
 
                 if (leitura.isNotBlank()) {
-                    processarJanela(raiz, pacoteUltimaJanela, leitura)
+                    processarJanela(
+                        raiz,
+                        pacoteUltimaJanela,
+                        leitura
+                    )
                 }
             }
 
@@ -100,49 +114,81 @@ class UssdAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun sincronizarNovoPedidoSeNecessario(idPedido: String, tsPedido: Long) {
-        val mudouId = idPedido.isNotBlank() && idPedido != ultimoIdVisto
-        val mudouTs = tsPedido > 0L && tsPedido != ultimoTimestampVisto
+    // ============================================================
+    // IDENTIFICAR NOVO PEDIDO
+    // ============================================================
+
+    private fun sincronizarNovoPedidoSeNecessario(
+        idPedido: String,
+        tsPedido: Long
+    ) {
+        val mudouId =
+            idPedido.isNotBlank() && idPedido != ultimoIdVisto
+
+        val mudouTs =
+            tsPedido > 0L && tsPedido != ultimoTimestampVisto
 
         if (mudouId || mudouTs) {
+            Log.i(TAG, "Nova sessão USSD identificada: $idPedido")
+
             ultimoIdVisto = idPedido
             ultimoTimestampVisto = tsPedido
+
             passoAtual = 1
             tentativasLeitura = 0
             ultimoEnvioMs = 0L
             envioEmAndamento = false
             respostaTentadaNoPasso = false
             resultadoJaTratado = false
+
+            cancelarTimers()
         }
     }
+
+    // ============================================================
+    // EVENTOS DE ACESSIBILIDADE
+    // ============================================================
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
 
         val pacote = event.packageName?.toString() ?: "Desconhecida"
+
         if (pacote == applicationContext.packageName) return
 
         val raiz = rootInActiveWindow ?: return
 
         val textos = mutableListOf<String>()
+
         event.text?.forEach {
             val s = it?.toString()?.trim().orEmpty()
             if (s.isNotEmpty()) textos.add(s)
         }
 
         analisarElementos(raiz, 0, textos)
-        val leitura = textos.distinct().joinToString("\n").trim()
+
+        val leitura = textos.distinct()
+            .joinToString("\n")
+            .trim()
+
         if (leitura.isBlank()) return
 
         val agora = System.currentTimeMillis()
-        val pedidoAtivo = pedidoPrefs.getBoolean("ativo", false)
-        val idPedidoAtivo = pedidoPrefs.getString("id", "") ?: ""
-        val timestampPedido = pedidoPrefs.getLong("timestamp", 0L)
+
+        val pedidoAtivo =
+            pedidoPrefs.getBoolean("ativo", false)
+
+        val idPedidoAtivo =
+            pedidoPrefs.getString("id", "") ?: ""
+
+        val timestampPedido =
+            pedidoPrefs.getLong("timestamp", 0L)
+
         val sessaoValida =
-    pedidoAtivo &&
-    idPedidoAtivo.isNotBlank() &&
-    timestampPedido > 0L &&
-    (agora - timestampPedido in 0..90_000L)
+            pedidoAtivo &&
+                idPedidoAtivo.isNotBlank() &&
+                timestampPedido > 0L &&
+                (agora - timestampPedido in 0..90_000L)
 
         preferencias.edit()
             .putString("ultima_leitura", leitura)
@@ -150,21 +196,40 @@ class UssdAccessibilityService : AccessibilityService() {
             .putBoolean("sessao_ativa", sessaoValida)
             .apply()
 
-        Log.d(TAG, "[$pacote | id=$idPedidoAtivo | passo=$passoAtual | ativo=$sessaoValida]\n$leitura")
+        Log.d(
+            TAG,
+            "[$pacote | id=$idPedidoAtivo | passo=$passoAtual | ativo=$sessaoValida]\n$leitura"
+        )
 
         if (!sessaoValida) {
             cancelarTimers()
-            if (pedidoAtivo) {
-                encerrarExecucao("SESSAO_EXPIRADA", idPedidoAtivo, "ENCERRADO_TIMEOUT")
+
+            if (pedidoAtivo && idPedidoAtivo.isNotBlank()) {
+                encerrarExecucao(
+                    "SESSAO_EXPIRADA",
+                    idPedidoAtivo,
+                    "ENCERRADO_TIMEOUT"
+                )
             }
+
             return
         }
 
-        sincronizarNovoPedidoSeNecessario(idPedidoAtivo, timestampPedido)
+        sincronizarNovoPedidoSeNecessario(
+            idPedidoAtivo,
+            timestampPedido
+        )
+
         pacoteUltimaJanela = pacote
 
-        val janelaSimOuMarcador = ehDialogoEscolhaSim(leitura) || ehTelaMarcadorOuChamada(pacote, leitura)
-        if (janelaSimOuMarcador && agora - ultimoLogSimMs > 1500L) {
+        val janelaSimOuMarcador =
+            ehDialogoEscolhaSim(leitura) ||
+                ehTelaMarcadorOuChamada(pacote, leitura)
+
+        if (
+            janelaSimOuMarcador &&
+            agora - ultimoLogSimMs > 1500L
+        ) {
             ultimoLogSimMs = agora
             registarDiagnosticoBotoesSim(raiz, 0)
         }
@@ -172,15 +237,23 @@ class UssdAccessibilityService : AccessibilityService() {
         if (ehDialogoEscolhaSim(leitura)) {
             if (agora - ultimoCliqueSimMs < 1200L) return
 
-            val simDesejado = pedidoPrefs.getInt("sim", 1).coerceIn(1, 2)
+            val simDesejado =
+                pedidoPrefs.getInt("sim", 1).coerceIn(1, 2)
+
             if (selecionarCartaoSim(raiz, simDesejado)) {
                 ultimoCliqueSimMs = agora
                 passoAtual = 1
                 tentativasLeitura = 0
                 respostaTentadaNoPasso = false
+
                 iniciarTentativas()
-                Log.d(TAG, "SIM $simDesejado selecionado para id=$idPedidoAtivo")
+
+                Log.d(
+                    TAG,
+                    "SIM $simDesejado selecionado para id=$idPedidoAtivo"
+                )
             }
+
             return
         }
 
@@ -191,27 +264,39 @@ class UssdAccessibilityService : AccessibilityService() {
         processarJanela(raiz, pacote, leitura)
     }
 
-    private fun registarDiagnosticoBotoesSim(node: AccessibilityNodeInfo, nivel: Int = 0) {
+    // ============================================================
+    // DIAGNÓSTICO DOS BOTÕES SIM
+    // ============================================================
+
+    private fun registarDiagnosticoBotoesSim(
+        node: AccessibilityNodeInfo,
+        nivel: Int = 0
+    ) {
         if (nivel > 9) return
 
         val texto = node.text?.toString()?.trim().orEmpty()
         val desc = node.contentDescription?.toString()?.trim().orEmpty()
-        val viewId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
-            node.viewIdResourceName.orEmpty()
-        } else {
-            ""
-        }
+
+        val viewId =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
+                node.viewIdResourceName.orEmpty()
+            } else {
+                ""
+            }
+
         val classe = node.className?.toString().orEmpty()
+
         val rect = Rect()
         node.getBoundsInScreen(rect)
 
-        val temPista = texto.isNotEmpty() ||
-            desc.isNotEmpty() ||
-            viewId.contains("sim", ignoreCase = true) ||
-            viewId.contains("slot", ignoreCase = true) ||
-            viewId.contains("call", ignoreCase = true) ||
-            classe.contains("ImageButton", ignoreCase = true) ||
-            classe.contains("Button", ignoreCase = true)
+        val temPista =
+            texto.isNotEmpty() ||
+                desc.isNotEmpty() ||
+                viewId.contains("sim", ignoreCase = true) ||
+                viewId.contains("slot", ignoreCase = true) ||
+                viewId.contains("call", ignoreCase = true) ||
+                classe.contains("ImageButton", ignoreCase = true) ||
+                classe.contains("Button", ignoreCase = true)
 
         if (temPista && node.isEnabled) {
             Log.d(
@@ -226,6 +311,10 @@ class UssdAccessibilityService : AccessibilityService() {
         }
     }
 
+    // ============================================================
+    // PROCESSAR JANELA USSD
+    // ============================================================
+
     private fun processarJanela(
         raiz: AccessibilityNodeInfo,
         pacote: String,
@@ -235,37 +324,41 @@ class UssdAccessibilityService : AccessibilityService() {
         if (envioEmAndamento) return
         if (resultadoJaTratado) return
 
-        val idAtual = pedidoPrefs.getString("id", "") ?: ""
+        val idAtual =
+            pedidoPrefs.getString("id", "") ?: ""
 
-if (idAtual.isBlank()) {
-    Log.e(TAG, "Sessão USSD sem ID de pedido. A ignorar leitura.")
-    return
-}
+        if (idAtual.isBlank()) {
+            Log.e(TAG, "Pedido sem ID. A ignorar leitura USSD.")
+            return
+        }
 
-val agora = System.currentTimeMillis()
-val normalizada = normalizarTexto(leitura)
+        val agora = System.currentTimeMillis()
+        val normalizada = normalizarTexto(leitura)
 
-        val temOk = temBotaoOk(raiz, 0)
-        val temCampoEditavel = encontrarCampoEditavel(raiz, 0) != null
+        val numeroPedido =
+            (pedidoPrefs.getString("numero", "") ?: "")
+                .filter { it.isDigit() }
 
-        val numeroPedido = (pedidoPrefs.getString("numero", "") ?: "")
-            .filter { it.isDigit() }
+        val megasPedido =
+            pedidoPrefs.getInt("megas", 0)
 
-        val megasPedido = pedidoPrefs.getInt("megas", 0)
-
+        // Mensagem de sucesso da operadora.
         val padraoSucesso = Regex(
             """transferiste com sucesso\s+(\d+)\s*mb[\s\S]*?para o numero\s+(\d{9,15})"""
         )
 
-        val confirmacaoSucesso = padraoSucesso.find(normalizada)
+        val confirmacaoSucesso =
+            padraoSucesso.find(normalizada)
 
-        val megasConfirmados = confirmacaoSucesso
-            ?.groupValues?.get(1)?.toIntOrNull()
+        val megasConfirmados =
+            confirmacaoSucesso?.groupValues
+                ?.get(1)?.toIntOrNull()
 
-        val numeroConfirmado = confirmacaoSucesso
-            ?.groupValues?.get(2)
-            ?.filter { it.isDigit() }
+        val numeroConfirmado =
+            confirmacaoSucesso?.groupValues
+                ?.get(2)?.filter { it.isDigit() }
 
+        // Só aceita sucesso se número e quantidade forem iguais ao pedido.
         val mensagemSucesso =
             confirmacaoSucesso != null &&
                 megasConfirmados == megasPedido &&
@@ -315,7 +408,10 @@ val normalizada = normalizarTexto(leitura)
 
         val mensagemFalha =
             frasesDeFalha.any { normalizada.contains(it) } ||
-                (normalizada.contains("msisdn") && normalizada.contains("is invalid"))
+                (
+                    normalizada.contains("msisdn") &&
+                        normalizada.contains("is invalid")
+                    )
 
         val pareceConfirmacao =
             normalizada.contains("deseja confirmar") ||
@@ -330,7 +426,10 @@ val normalizada = normalizarTexto(leitura)
                 normalizada.contains("a processar") ||
                 normalizada.contains("aguarde")
 
-        val resultadoFinal = mensagemSucesso || mensagemFalha
+        // IMPORTANTE:
+        // Um botão OK sozinho nunca confirma sucesso nem falha.
+        val resultadoFinal =
+            mensagemSucesso || mensagemFalha
 
         if (resultadoFinal) {
             resultadoJaTratado = true
@@ -347,52 +446,85 @@ val normalizada = normalizarTexto(leitura)
                     .putString("ultimo_id_ussd", idAtual)
                     .putString("ultima_assinatura", assinatura)
                     .putLong("hora_ultima_assinatura", agora)
-                    .putString("ultimo_resultado", "CONCLUIDO: $megas MB para $numero")
+                    .putString(
+                        "ultimo_resultado",
+                        "CONCLUIDO: $megas MB para $numero"
+                    )
                     .putString("ultimo_estado_ussd", "CONCLUIDO")
                     .putString(
                         "ultimo_erro_ussd",
-                        if (clicouOk) "Sucesso confirmado e OK acionado"
-                        else "Sucesso confirmado (OK não necessário ou ausente)"
+                        if (clicouOk) {
+                            "Sucesso confirmado e OK acionado"
+                        } else {
+                            "Sucesso confirmado (OK não necessário ou ausente)"
+                        }
                     )
-                    .apply()
-
-                encerrarExecucao("CONCLUIDO", idAtual, "CONCLUIDO")
-            } else {
-                val estadoFinal = if (mensagemFalha) "FALHOU" else "INCERTO"
-
-                preferencias.edit()
-                    .putString("ultimo_id_ussd", idAtual)
-                    .putString("ultimo_resultado", "NAO_CONCLUIDO: $normalizada")
-                    .putString("ultimo_estado_ussd", estadoFinal)
-                    .putString(
-                        "ultimo_erro_ussd",
-                        if (clicouOk) "Resultado sem confirmação de sucesso. OK acionado."
-                        else "Resultado sem confirmação de sucesso. OK não encontrado."
-                    )
-                    .apply()
+                    .commit()
 
                 encerrarExecucao(
-                    if (mensagemFalha) "FALHOU" else "RESULTADO_INCERTO",
+                    "CONCLUIDO",
                     idAtual,
-                    estadoFinal
+                    "CONCLUIDO"
+                )
+
+            } else {
+                preferencias.edit()
+                    .putString("ultimo_id_ussd", idAtual)
+                    .putString(
+                        "ultimo_resultado",
+                        "NAO_CONCLUIDO: $normalizada"
+                    )
+                    .putString("ultimo_estado_ussd", "FALHOU")
+                    .putString(
+                        "ultimo_erro_ussd",
+                        if (clicouOk) {
+                            "Mensagem explícita de falha. OK acionado."
+                        } else {
+                            "Mensagem explícita de falha. OK não encontrado."
+                        }
+                    )
+                    .commit()
+
+                encerrarExecucao(
+                    "FALHOU",
+                    idAtual,
+                    "FALHOU"
                 )
             }
+
+            return
+        }
+
+        // Se estiver a confirmar ou a processar, não enviar outra resposta.
+        if (pareceConfirmacao || emProcessamento) {
+            if (!verificacaoAtiva) iniciarTentativas()
             return
         }
 
         if (respostaTentadaNoPasso) return
         if (agora - ultimoEnvioMs < 700L) return
 
-        val numero = (pedidoPrefs.getString("numero", "") ?: "").trim()
-        val megas = pedidoPrefs.getInt("megas", 0)
+        val numero =
+            (pedidoPrefs.getString("numero", "") ?: "").trim()
 
-        val resposta = resolverPassoAtual(normalizada, numero, megas) ?: run {
+        val megas =
+            pedidoPrefs.getInt("megas", 0)
+
+        val resposta = resolverPassoAtual(
+            normalizada,
+            numero,
+            megas
+        ) ?: run {
             if (!verificacaoAtiva) iniciarTentativas()
             return
         }
 
         preencherEAguardarEnviar(resposta)
     }
+
+    // ============================================================
+    // RESOLVER PASSO USSD
+    // ============================================================
 
     private fun resolverPassoAtual(
         textoNormalizado: String,
@@ -424,6 +556,10 @@ val normalizada = normalizarTexto(leitura)
         }
     }
 
+    // ============================================================
+    // PREENCHER CAMPO
+    // ============================================================
+
     private fun preencherCampoTexto(
         campo: AccessibilityNodeInfo,
         texto: String
@@ -438,14 +574,29 @@ val normalizada = normalizarTexto(leitura)
             )
         }
 
-        if (campo.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+        if (
+            campo.performAction(
+                AccessibilityNodeInfo.ACTION_SET_TEXT,
+                args
+            )
+        ) {
             return true
         }
 
         val cm = clipboard ?: return false
-        cm.setPrimaryClip(ClipData.newPlainText("ussd_input", texto))
-        return campo.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+
+        cm.setPrimaryClip(
+            ClipData.newPlainText("ussd_input", texto)
+        )
+
+        return campo.performAction(
+            AccessibilityNodeInfo.ACTION_PASTE
+        )
     }
+
+    // ============================================================
+    // PREENCHER E ENVIAR
+    // ============================================================
 
     private fun preencherEAguardarEnviar(texto: String) {
         val raizAtual = rootInActiveWindow ?: return
@@ -453,8 +604,13 @@ val normalizada = normalizarTexto(leitura)
 
         if (campo == null) {
             preferencias.edit()
-                .putString("ultimo_erro_ussd", "Campo editável não encontrado")
+                .putString(
+                    "ultimo_erro_ussd",
+                    "Campo editável não encontrado"
+                )
                 .apply()
+
+            if (!verificacaoAtiva) iniciarTentativas()
             return
         }
 
@@ -463,26 +619,45 @@ val normalizada = normalizarTexto(leitura)
         cancelarTimers()
 
         val passoDoEnvio = passoAtual
-        val idNoEnvio = pedidoPrefs.getString("id", "") ?: ""
+        val idNoEnvio =
+            pedidoPrefs.getString("id", "") ?: ""
+
         val preencheu = preencherCampoTexto(campo, texto)
 
         if (!preencheu) {
             envioEmAndamento = false
             respostaTentadaNoPasso = false
+
             preferencias.edit()
-                .putString("ultimo_erro_ussd", "Falha ao preencher campo: $texto")
+                .putString(
+                    "ultimo_erro_ussd",
+                    "Falha ao preencher campo: $texto"
+                )
                 .apply()
+
             iniciarTentativas()
             return
         }
 
         handler.postDelayed({
             try {
-                if (!pedidoPrefs.getBoolean("ativo", false)) return@postDelayed
-                if ((pedidoPrefs.getString("id", "") ?: "") != idNoEnvio) return@postDelayed
-                if (passoAtual != passoDoEnvio) return@postDelayed
+                if (!pedidoPrefs.getBoolean("ativo", false)) {
+                    return@postDelayed
+                }
+
+                if (
+                    (pedidoPrefs.getString("id", "") ?: "") !=
+                    idNoEnvio
+                ) {
+                    return@postDelayed
+                }
+
+                if (passoAtual != passoDoEnvio) {
+                    return@postDelayed
+                }
 
                 val janela = rootInActiveWindow
+
                 if (janela == null) {
                     respostaTentadaNoPasso = false
                     iniciarTentativas()
@@ -493,6 +668,7 @@ val normalizada = normalizarTexto(leitura)
 
                 if (clicou) {
                     ultimoEnvioMs = System.currentTimeMillis()
+
                     passoAtual = when (passoDoEnvio) {
                         1 -> 2
                         2 -> 3
@@ -500,30 +676,55 @@ val normalizada = normalizarTexto(leitura)
                         4 -> 5
                         else -> 5
                     }
+
                     preferencias.edit()
-                        .putString("ultimo_erro_ussd", "Enviado: $texto")
+                        .putString(
+                            "ultimo_erro_ussd",
+                            "Enviado: $texto"
+                        )
                         .apply()
-                    Log.d(TAG, "Resposta enviada ($idNoEnvio): $texto | próximo passo=$passoAtual")
+
+                    Log.d(
+                        TAG,
+                        "Resposta enviada ($idNoEnvio): $texto | próximo passo=$passoAtual"
+                    )
+
                     respostaTentadaNoPasso = false
                     iniciarTentativas()
+
                 } else {
                     preferencias.edit()
-                        .putString("ultimo_erro_ussd", "Botão Enviar não encontrado: $texto")
+                        .putString(
+                            "ultimo_erro_ussd",
+                            "Botão Enviar não encontrado: $texto"
+                        )
                         .apply()
+
                     respostaTentadaNoPasso = false
                     iniciarTentativas()
                 }
+
             } finally {
                 envioEmAndamento = false
             }
+
         }, ATRASO_ENVIAR_MS)
     }
 
+    // ============================================================
+    // TENTATIVAS
+    // ============================================================
+
     private fun iniciarTentativas() {
         handler.removeCallbacks(repetirLeituraRunnable)
+
         tentativasLeitura = 0
         verificacaoAtiva = true
-        handler.postDelayed(repetirLeituraRunnable, INTERVALO_MS)
+
+        handler.postDelayed(
+            repetirLeituraRunnable,
+            INTERVALO_MS
+        )
     }
 
     private fun cancelarTimers() {
@@ -532,36 +733,66 @@ val normalizada = normalizarTexto(leitura)
         tentativasLeitura = 0
     }
 
+    // ============================================================
+    // TIMEOUT
+    // ============================================================
+
     private fun finalizarPorTimeout() {
         if (!pedidoPrefs.getBoolean("ativo", false)) return
         if (resultadoJaTratado) return
 
         resultadoJaTratado = true
-        val idAtual = pedidoPrefs.getString("id", "") ?: ""
-        val estadoTimeout = if (passoAtual >= 5) "INCERTO" else "ENCERRADO_TIMEOUT"
 
-        val motivo = if (passoAtual >= 5) {
-            "Tempo esgotado sem resultado final da operadora"
-        } else {
-            "Tempo esgotado aguardando passo $passoAtual"
+        val idAtual =
+            pedidoPrefs.getString("id", "") ?: ""
+
+        if (idAtual.isBlank()) {
+            Log.e(TAG, "Timeout sem ID de pedido.")
+            return
         }
+
+        val estadoTimeout =
+            if (passoAtual >= 5) "INCERTO" else "ENCERRADO_TIMEOUT"
+
+        val motivo =
+            if (passoAtual >= 5) {
+                "Tempo esgotado sem resultado final da operadora"
+            } else {
+                "Tempo esgotado aguardando passo $passoAtual"
+            }
 
         preferencias.edit()
             .putString("ultimo_id_ussd", idAtual)
+            .putString("ultima_assinatura", "")
             .putString("ultimo_erro_ussd", motivo)
+            .putString("ultimo_resultado", motivo)
             .putString("ultimo_estado_ussd", estadoTimeout)
-            .apply()
+            .commit()
 
-        Log.d(TAG, "[$idAtual] $motivo")
+        Log.w(TAG, "[$idAtual] $motivo")
+
         encerrarExecucao(
-            if (passoAtual >= 5) "RESULTADO_INCERTO" else "TIMEOUT_50_TENTATIVAS",
+            if (passoAtual >= 5) {
+                "RESULTADO_INCERTO"
+            } else {
+                "TIMEOUT_50_TENTATIVAS"
+            },
             idAtual,
             estadoTimeout
         )
     }
 
-    private fun encerrarExecucao(motivo: String, idPedido: String, estadoFinal: String) {
+    // ============================================================
+    // ENCERRAR EXECUÇÃO
+    // ============================================================
+
+    private fun encerrarExecucao(
+        motivo: String,
+        idPedido: String,
+        estadoFinal: String
+    ) {
         cancelarTimers()
+
         envioEmAndamento = false
         respostaTentadaNoPasso = false
         resultadoJaTratado = false
@@ -580,18 +811,43 @@ val normalizada = normalizarTexto(leitura)
                 .putExtra(EXTRA_ESTADO_USSD, estadoFinal)
         )
 
-        Log.d(TAG, "Execução encerrada ($idPedido): $motivo")
+        Log.d(
+            TAG,
+            "Execução encerrada ($idPedido): $motivo | estado=$estadoFinal"
+        )
     }
+
+    // ============================================================
+    // NORMALIZAR TEXTO
+    // ============================================================
 
     private fun normalizarTexto(entrada: String): String {
-        val semAcento = Normalizer.normalize(entrada.lowercase(), Normalizer.Form.NFD)
-            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
-        return semAcento.split(Regex("\\s+")).filter { it.isNotBlank() }.joinToString(" ").trim()
+        val semAcento = Normalizer.normalize(
+            entrada.lowercase(),
+            Normalizer.Form.NFD
+        ).replace(
+            Regex("\\p{InCombiningDiacriticalMarks}+"),
+            ""
+        )
+
+        return semAcento
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .trim()
     }
 
-    private fun ehTelaMarcadorOuChamada(pacote: String, leitura: String): Boolean {
+    // ============================================================
+    // IDENTIFICAR JANELAS
+    // ============================================================
+
+    private fun ehTelaMarcadorOuChamada(
+        pacote: String,
+        leitura: String
+    ): Boolean {
         val p = pacote.lowercase()
         val l = normalizarTexto(leitura)
+
         return p.contains("dialer") ||
             p.contains("incallui") ||
             p.contains("telecom") ||
@@ -599,9 +855,13 @@ val normalizada = normalizarTexto(leitura)
             l.contains("placa sim")
     }
 
-    private fun ehJanelaSistemaOuTelefone(pacote: String, leitura: String): Boolean {
+    private fun ehJanelaSistemaOuTelefone(
+        pacote: String,
+        leitura: String
+    ): Boolean {
         val p = pacote.lowercase()
         val l = normalizarTexto(leitura)
+
         return p.contains("phone") ||
             p.contains("dialer") ||
             p.contains("incallui") ||
@@ -620,8 +880,13 @@ val normalizada = normalizarTexto(leitura)
             l.contains("transacao sem sucesso")
     }
 
+    // ============================================================
+    // ESCOLHA DO SIM
+    // ============================================================
+
     private fun ehDialogoEscolhaSim(leitura: String): Boolean {
         val t = normalizarTexto(leitura)
+
         return t.contains("fazer chamadas com") ||
             t.contains("escolher sim") ||
             t.contains("selecionar sim") ||
@@ -631,27 +896,52 @@ val normalizada = normalizarTexto(leitura)
             (t.contains("cartao 1") && t.contains("cartao 2"))
     }
 
-    private fun selecionarCartaoSim(root: AccessibilityNodeInfo, simDesejado: Int): Boolean {
-        val rotulo = if (simDesejado == 2) "SIM 2" else "SIM 1"
-        val rotuloAlternativo = if (simDesejado == 2) "Cartão 2" else "Cartão 1"
+    private fun selecionarCartaoSim(
+        root: AccessibilityNodeInfo,
+        simDesejado: Int
+    ): Boolean {
+        val rotulo =
+            if (simDesejado == 2) "SIM 2" else "SIM 1"
 
-        if (clicarPorTexto(root, rotulo, 0) || clicarPorTexto(root, rotuloAlternativo, 0)) {
+        val rotuloAlternativo =
+            if (simDesejado == 2) "Cartão 2" else "Cartão 1"
+
+        if (
+            clicarPorTexto(root, rotulo, 0) ||
+            clicarPorTexto(root, rotuloAlternativo, 0)
+        ) {
             return true
         }
 
         val clicaveis = mutableListOf<AccessibilityNodeInfo>()
+
         coletarClicaveis(root, 0, clicaveis)
 
         for (item in clicaveis) {
             val texto = normalizarTexto(coletarTextoDoNo(item))
+
             if (texto.isBlank()) continue
-            if (simDesejado == 1 && (texto.contains("sim 1") || texto.contains("cartao 1"))) {
-                if (item.performAction(AccessibilityNodeInfo.ACTION_CLICK) || tocarCentroDoNo(item)) {
+
+            if (
+                simDesejado == 1 &&
+                (texto.contains("sim 1") || texto.contains("cartao 1"))
+            ) {
+                if (
+                    item.performAction(AccessibilityNodeInfo.ACTION_CLICK) ||
+                    tocarCentroDoNo(item)
+                ) {
                     return true
                 }
             }
-            if (simDesejado == 2 && (texto.contains("sim 2") || texto.contains("cartao 2"))) {
-                if (item.performAction(AccessibilityNodeInfo.ACTION_CLICK) || tocarCentroDoNo(item)) {
+
+            if (
+                simDesejado == 2 &&
+                (texto.contains("sim 2") || texto.contains("cartao 2"))
+            ) {
+                if (
+                    item.performAction(AccessibilityNodeInfo.ACTION_CLICK) ||
+                    tocarCentroDoNo(item)
+                ) {
                     return true
                 }
             }
@@ -660,14 +950,23 @@ val normalizada = normalizarTexto(leitura)
         return false
     }
 
-    private fun coletarTextoDoNo(node: AccessibilityNodeInfo): String {
+    // ============================================================
+    // ÁRVORE DE ELEMENTOS
+    // ============================================================
+
+    private fun coletarTextoDoNo(
+        node: AccessibilityNodeInfo
+    ): String {
         val sb = StringBuilder()
+
         node.text?.let { sb.append(it).append(" ") }
         node.contentDescription?.let { sb.append(it).append(" ") }
+
         for (i in 0 until node.childCount) {
             val filho = node.getChild(i) ?: continue
             sb.append(coletarTextoDoNo(filho)).append(" ")
         }
+
         return sb.toString()
     }
 
@@ -677,61 +976,139 @@ val normalizada = normalizarTexto(leitura)
         lista: MutableList<AccessibilityNodeInfo>
     ) {
         if (nivel > 8) return
-        if (node.isClickable && node.isEnabled) lista.add(node)
+
+        if (node.isClickable && node.isEnabled) {
+            lista.add(node)
+        }
+
         for (i in 0 until node.childCount) {
             val filho = node.getChild(i) ?: continue
             coletarClicaveis(filho, nivel + 1, lista)
         }
     }
 
-    private fun clicarPorTexto(node: AccessibilityNodeInfo, alvo: String, nivel: Int): Boolean {
+    private fun clicarPorTexto(
+        node: AccessibilityNodeInfo,
+        alvo: String,
+        nivel: Int
+    ): Boolean {
         if (nivel > 8) return false
-        val texto = (node.text?.toString() ?: "") + " " + (node.contentDescription?.toString() ?: "")
-        if (texto.contains(alvo, ignoreCase = true) && clicarNoOuPai(node)) return true
+
+        val texto =
+            (node.text?.toString() ?: "") +
+                " " +
+                (node.contentDescription?.toString() ?: "")
+
+        if (
+            texto.contains(alvo, ignoreCase = true) &&
+            clicarNoOuPai(node)
+        ) {
+            return true
+        }
+
         for (i in 0 until node.childCount) {
             val filho = node.getChild(i) ?: continue
-            if (clicarPorTexto(filho, alvo, nivel + 1)) return true
+
+            if (clicarPorTexto(filho, alvo, nivel + 1)) {
+                return true
+            }
         }
+
         return false
     }
 
-    private fun clicarNoOuPai(node: AccessibilityNodeInfo): Boolean {
+    private fun clicarNoOuPai(
+        node: AccessibilityNodeInfo
+    ): Boolean {
         var atual: AccessibilityNodeInfo? = node
         var passos = 0
+
         while (atual != null && passos < 7) {
-            if (atual.isClickable && atual.isEnabled && atual.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            if (
+                atual.isClickable &&
+                atual.isEnabled &&
+                atual.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            ) {
                 return true
             }
+
             atual = atual.parent
             passos++
         }
+
         return false
     }
 
-    private fun tocarCoordenadas(x: Float, y: Float): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
-        val path = Path().apply { moveTo(x, y) }
+    // ============================================================
+    // GESTOS
+    // ============================================================
+
+    private fun tocarCoordenadas(
+        x: Float,
+        y: Float
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return false
+        }
+
+        val path = Path().apply {
+            moveTo(x, y)
+        }
+
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0L, 60L))
+            .addStroke(
+                GestureDescription.StrokeDescription(
+                    path,
+                    0L,
+                    60L
+                )
+            )
             .build()
+
         return dispatchGesture(gesture, null, null)
     }
 
-    private fun tocarCentroDoNo(node: AccessibilityNodeInfo): Boolean {
+    private fun tocarCentroDoNo(
+        node: AccessibilityNodeInfo
+    ): Boolean {
         val rect = Rect()
         node.getBoundsInScreen(rect)
-        if (rect.width() <= 0 || rect.height() <= 0) return false
-        return tocarCoordenadas(rect.exactCenterX(), rect.exactCenterY())
+
+        if (rect.width() <= 0 || rect.height() <= 0) {
+            return false
+        }
+
+        return tocarCoordenadas(
+            rect.exactCenterX(),
+            rect.exactCenterY()
+        )
     }
 
-    private fun encontrarCampoEditavel(node: AccessibilityNodeInfo, nivel: Int): AccessibilityNodeInfo? {
+    // ============================================================
+    // CAMPOS E BOTÕES
+    // ============================================================
+
+    private fun encontrarCampoEditavel(
+        node: AccessibilityNodeInfo,
+        nivel: Int
+    ): AccessibilityNodeInfo? {
         if (nivel > 10) return null
-        if (node.isEditable && node.isEnabled) return node
+
+        if (node.isEditable && node.isEnabled) {
+            return node
+        }
+
         for (i in 0 until node.childCount) {
             val filho = node.getChild(i) ?: continue
-            val encontrado = encontrarCampoEditavel(filho, nivel + 1)
-            if (encontrado != null) return encontrado
+
+            val encontrado =
+                encontrarCampoEditavel(filho, nivel + 1)
+
+            if (encontrado != null) {
+                return encontrado
+            }
         }
+
         return null
     }
 
@@ -741,59 +1118,125 @@ val normalizada = normalizarTexto(leitura)
         nivel: Int
     ): AccessibilityNodeInfo? {
         if (nivel > 8) return null
-        val texto = ((node.text?.toString() ?: "") + " " + (node.contentDescription?.toString() ?: "")).trim()
-        if (alvos.any { texto.equals(it, ignoreCase = true) }) return node
+
+        val texto = (
+            (node.text?.toString() ?: "") +
+                " " +
+                (node.contentDescription?.toString() ?: "")
+            ).trim()
+
+        if (alvos.any { texto.equals(it, ignoreCase = true) }) {
+            return node
+        }
+
         for (i in 0 until node.childCount) {
             val filho = node.getChild(i) ?: continue
-            val achado = encontrarNoPorRotulo(filho, alvos, nivel + 1)
-            if (achado != null) return achado
+
+            val achado =
+                encontrarNoPorRotulo(filho, alvos, nivel + 1)
+
+            if (achado != null) {
+                return achado
+            }
         }
+
         return null
     }
 
-    private fun temBotaoOk(node: AccessibilityNodeInfo, nivel: Int): Boolean {
-        return encontrarNoPorRotulo(node, setOf("OK"), nivel) != null
+    private fun temBotaoOk(
+        node: AccessibilityNodeInfo,
+        nivel: Int
+    ): Boolean {
+        return encontrarNoPorRotulo(
+            node,
+            setOf("OK"),
+            nivel
+        ) != null
     }
 
-    private fun clicarBotaoEnvio(node: AccessibilityNodeInfo, nivel: Int): Boolean {
-        val alvo = encontrarNoPorRotulo(node, setOf("Enviar", "Send"), nivel) ?: return false
+    private fun clicarBotaoEnvio(
+        node: AccessibilityNodeInfo,
+        nivel: Int
+    ): Boolean {
+        val alvo = encontrarNoPorRotulo(
+            node,
+            setOf("Enviar", "Send"),
+            nivel
+        ) ?: return false
+
         if (clicarNoOuPai(alvo)) return true
+
         return tocarCentroDoNo(alvo)
     }
 
-    private fun clicarBotaoOk(node: AccessibilityNodeInfo, nivel: Int): Boolean {
-        val alvo = encontrarNoPorRotulo(node, setOf("OK"), nivel) ?: return false
+    private fun clicarBotaoOk(
+        node: AccessibilityNodeInfo,
+        nivel: Int
+    ): Boolean {
+        val alvo = encontrarNoPorRotulo(
+            node,
+            setOf("OK"),
+            nivel
+        ) ?: return false
+
         if (clicarNoOuPai(alvo)) {
             Log.d(TAG, "OK clicado por acessibilidade")
             return true
         }
+
         val tocou = tocarCentroDoNo(alvo)
+
         Log.d(TAG, "Tentativa de toque em OK: $tocou")
+
         return tocou
     }
 
-    private fun analisarElementos(node: AccessibilityNodeInfo, nivel: Int, textos: MutableList<String>) {
+    // ============================================================
+    // LER ELEMENTOS
+    // ============================================================
+
+    private fun analisarElementos(
+        node: AccessibilityNodeInfo,
+        nivel: Int,
+        textos: MutableList<String>
+    ) {
         if (nivel > 8) return
-        node.text?.toString()?.let { if (it.isNotBlank()) textos.add(it) }
-        node.contentDescription?.toString()?.let { if (it.isNotBlank()) textos.add(it) }
+
+        node.text?.toString()?.let {
+            if (it.isNotBlank()) textos.add(it)
+        }
+
+        node.contentDescription?.toString()?.let {
+            if (it.isNotBlank()) textos.add(it)
+        }
+
         for (i in 0 until node.childCount) {
             val filho = node.getChild(i) ?: continue
             analisarElementos(filho, nivel + 1, textos)
         }
     }
 
+    // ============================================================
+    // INTERRUPÇÃO E DESTRUIÇÃO
+    // ============================================================
+
     override fun onInterrupt() {
-        Log.e(TAG, "⚠️ ON_INTERRUPT: serviço interrompido pelo Android")
+        Log.e(TAG, "ON_INTERRUPT: serviço interrompido pelo Android")
+
         cancelarTimers()
         handler.removeCallbacksAndMessages(null)
+
         envioEmAndamento = false
     }
 
     override fun onDestroy() {
-        Log.e(TAG, "⚠️ ON_DESTROY: serviço destruído pelo Android")
+        Log.e(TAG, "ON_DESTROY: serviço destruído pelo Android")
+
         cancelarTimers()
         handler.removeCallbacksAndMessages(null)
+
         envioEmAndamento = false
+
         super.onDestroy()
     }
 }
