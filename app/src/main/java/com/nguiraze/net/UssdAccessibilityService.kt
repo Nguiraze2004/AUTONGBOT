@@ -311,293 +311,218 @@ class UssdAccessibilityService : AccessibilityService() {
         }
     }
 
-// ============================================================
-// PROCESSAR JANELA USSD
-// ============================================================
+    // ============================================================
+    // PROCESSAR JANELA USSD
+    // ============================================================
 
-private fun processarJanela(
-    raiz: AccessibilityNodeInfo,
-    pacote: String,
-    leitura: String
-) {
-    if (!pedidoPrefs.getBoolean("ativo", false)) return
-    if (envioEmAndamento) return
-    if (resultadoJaTratado) return
+    private fun processarJanela(
+        raiz: AccessibilityNodeInfo,
+        pacote: String,
+        leitura: String
+    ) {
+        if (!pedidoPrefs.getBoolean("ativo", false)) return
+        if (envioEmAndamento) return
+        if (resultadoJaTratado) return
 
-    val idAtual = pedidoPrefs.getString("id", "") ?: ""
+        val idAtual =
+            pedidoPrefs.getString("id", "") ?: ""
 
-    if (idAtual.isBlank()) {
-        Log.e(TAG, "Pedido sem ID. A ignorar leitura USSD.")
-        return
-    }
-
-    val agora = System.currentTimeMillis()
-    val normalizada = normalizarTexto(leitura)
-
-    val numeroPedido =
-        (pedidoPrefs.getString("numero", "") ?: "")
-            .filter { it.isDigit() }
-
-    val megasPedido = pedidoPrefs.getInt("megas", 0)
-
-    // SUCESSO: confirmar número e quantidade.
-    val padraoSucesso = Regex(
-        """transferiste com sucesso\s+(\d+)\s*mb[\s\S]*?para o numero\s+(\d{9,15})"""
-    )
-
-    val confirmacaoSucesso = padraoSucesso.find(normalizada)
-
-    val megasConfirmados =
-        confirmacaoSucesso?.groupValues?.get(1)?.toIntOrNull()
-
-    val numeroConfirmado =
-        confirmacaoSucesso?.groupValues?.get(2)
-            ?.let { normalizarNumero(it) }
-
-    val numeroPedidoNormalizado =
-        normalizarNumero(numeroPedido)
-
-    val mensagemSucesso =
-        confirmacaoSucesso != null &&
-            megasConfirmados == megasPedido &&
-            numeroConfirmado == numeroPedidoNormalizado &&
-            megasPedido > 0 &&
-            numeroPedido.isNotBlank()
-
-    // FALHAS EXPLÍCITAS.
-    val frasesDeFalha = listOf(
-        "transacao sem sucesso",
-        "transacao falhou",
-        "transacao falhada",
-        "transferencia sem sucesso",
-        "transferencia falhou",
-        "transferencia falhada",
-        "transferencia nao concluida",
-        "transferencia nao realizada",
-        "transferencia nao foi realizada",
-        "transferencia nao foi possivel",
-        "nao foi possivel transferir",
-        "nao foi possivel concluir",
-        "nao foi possivel processar",
-        "nao foi possivel realizar",
-        "nao foi possivel efetuar",
-        "pedido nao processado",
-        "pedido nao foi processado",
-        "operacao falhou",
-        "operacao nao concluida",
-        "operacao nao foi concluida",
-        "falha na transferencia",
-        "erro ao transferir",
-        "erro ao efetuar transferencia",
-        "saldo insuficiente",
-        "saldo indisponivel",
-        "nao tens saldo suficiente",
-        "nao tem saldo suficiente",
-        "problema de ligacao",
-        "codigo mmi invalido",
-        "connection problem",
-        "invalid mmi code",
-        "numero do destinatario invalido",
-        "destinatario invalido",
-        "servico indisponivel",
-        "servico temporariamente indisponivel",
-        "limite diario atingido",
-        "limite excedido"
-    )
-
-    val mensagemFalha =
-        frasesDeFalha.any { normalizada.contains(it) } ||
-            (
-                normalizada.contains("msisdn") &&
-                    normalizada.contains("is invalid")
-            )
-
-    // INCERTO: transferência não permitida.
-    val mensagemIncerta =
-        normalizada.contains("transferencia nao permitida")
-
-    val pareceConfirmacao =
-        normalizada.contains("deseja confirmar") ||
-            normalizada.contains("pretende confirmar") ||
-            normalizada.contains("confirma a transferencia") ||
-            normalizada.contains("confirmar transferencia") ||
-            normalizada.contains("confirme a transferencia") ||
-            normalizada.contains("para confirmar")
-
-    val emProcessamento =
-        normalizada.contains("ussd code running") ||
-            normalizada.contains("a processar") ||
-            normalizada.contains("aguarde")
-
-    // Um botão OK sozinho nunca confirma resultado.
-    val resultadoFinal =
-        mensagemSucesso || mensagemFalha || mensagemIncerta
-
-    if (resultadoFinal) {
-        resultadoJaTratado = true
-        cancelarTimers()
-
-        if (mensagemSucesso) {
-            val megas = megasConfirmados ?: 0
-            val numero = numeroConfirmado ?: ""
-            val assinatura = "$numero-$megas"
-
-            Log.i(TAG, "SUCESSO CONFIRMADO: $megas MB para $numero")
-
-            preferencias.edit()
-                .putString("ultimo_id_ussd", idAtual)
-                .putString("ultima_assinatura", assinatura)
-                .putLong("hora_ultima_assinatura", agora)
-                .putString(
-                    "ultimo_resultado",
-                    "CONCLUIDO: $megas MB para $numero"
-                )
-                .putString("ultimo_estado_ussd", "CONCLUIDO")
-                .putString(
-                    "ultimo_erro_ussd",
-                    "Sucesso confirmado pela operadora"
-                )
-                .commit()
-
-            tentarClicarOkEAguardar(
-                raiz,
-                idAtual,
-                "CONCLUIDO"
-            )
-
-        } else if (mensagemIncerta) {
-            val clicouOk = clicarBotaoOk(raiz, 0)
-
-            preferencias.edit()
-                .putString("ultimo_id_ussd", idAtual)
-                .putString("ultima_assinatura", "")
-                .putString(
-                    "ultimo_resultado",
-                    "INCERTO: $normalizada"
-                )
-                .putString("ultimo_estado_ussd", "INCERTO")
-                .putString(
-                    "ultimo_erro_ussd",
-                    if (clicouOk) {
-                        "Transferência não permitida. OK acionado."
-                    } else {
-                        "Transferência não permitida. OK não encontrado."
-                    }
-                )
-                .commit()
-
-            encerrarExecucao(
-                "RESULTADO_INCERTO",
-                idAtual,
-                "INCERTO"
-            )
-
-        } else {
-            val clicouOk = clicarBotaoOk(raiz, 0)
-
-            preferencias.edit()
-                .putString("ultimo_id_ussd", idAtual)
-                .putString("ultima_assinatura", "")
-                .putString(
-                    "ultimo_resultado",
-                    "NAO_CONCLUIDO: $normalizada"
-                )
-                .putString("ultimo_estado_ussd", "FALHOU")
-                .putString(
-                    "ultimo_erro_ussd",
-                    if (clicouOk) {
-                        "Mensagem explícita de falha. OK acionado."
-                    } else {
-                        "Mensagem explícita de falha. OK não encontrado."
-                    }
-                )
-                .commit()
-
-            encerrarExecucao(
-                "FALHOU",
-                idAtual,
-                "FALHOU"
-            )
+        if (idAtual.isBlank()) {
+            Log.e(TAG, "Pedido sem ID. A ignorar leitura USSD.")
+            return
         }
 
-        return
-    }
+        val agora = System.currentTimeMillis()
+        val normalizada = normalizarTexto(leitura)
 
-    // Se estiver a confirmar ou a processar, não enviar outra resposta.
-    if (pareceConfirmacao || emProcessamento) {
-        if (!verificacaoAtiva) iniciarTentativas()
-        return
-    }
+        val temOk = temBotaoOk(raiz, 0)
+        val temCampoEditavel = encontrarCampoEditavel(raiz, 0) != null
 
-    if (respostaTentadaNoPasso) return
-    if (agora - ultimoEnvioMs < 700L) return
+        val numeroPedido =
+            (pedidoPrefs.getString("numero", "") ?: "")
+                .filter { it.isDigit() }
 
-    val numero =
-        (pedidoPrefs.getString("numero", "") ?: "").trim()
+        val megasPedido =
+            pedidoPrefs.getInt("megas", 0)
 
-    val megas = pedidoPrefs.getInt("megas", 0)
-
-    val resposta = resolverPassoAtual(
-        normalizada,
-        numero,
-        megas
-    ) ?: run {
-        if (!verificacaoAtiva) iniciarTentativas()
-        return
-    }
-
-    preencherEAguardarEnviar(resposta)
-}
-
-
-// ============================================================
-// TENTAR CLICAR OK APÓS SUCESSO
-// ============================================================
-
-private fun tentarClicarOkEAguardar(
-    raizInicial: AccessibilityNodeInfo,
-    idPedido: String,
-    estado: String,
-    tentativa: Int = 0
-) {
-    if (tentativa >= 5) {
-        Log.w(TAG, "Sucesso confirmado, mas não foi possível clicar OK.")
-
-        encerrarExecucao(
-            "CONCLUIDO",
-            idPedido,
-            estado
-        )
-        return
-    }
-
-    val raizAtual = rootInActiveWindow ?: raizInicial
-
-    if (clicarBotaoOk(raizAtual, 0)) {
-        Log.i(
-            TAG,
-            "OK acionado após sucesso. Tentativa ${tentativa + 1}"
+        val padraoSucesso = Regex(
+            """transferiste com sucesso\s+(\d+)\s*mb[\s\S]*?para o numero\s+(\d{9,15})"""
         )
 
-        handler.postDelayed({
-            encerrarExecucao(
-                "CONCLUIDO",
-                idPedido,
-                estado
-            )
-        }, 700L)
+        val confirmacaoSucesso =
+            padraoSucesso.find(normalizada)
 
-    } else {
-        handler.postDelayed({
-            tentarClicarOkEAguardar(
-                raizInicial,
-                idPedido,
-                estado,
-                tentativa + 1
-            )
-        }, 400L)
+        val megasConfirmados =
+            confirmacaoSucesso?.groupValues
+                ?.get(1)?.toIntOrNull()
+
+        val numeroConfirmado =
+            confirmacaoSucesso?.groupValues
+                ?.get(2)?.filter { it.isDigit() }
+
+        val mensagemSucesso =
+            confirmacaoSucesso != null &&
+                megasConfirmados == megasPedido &&
+                numeroConfirmado == numeroPedido &&
+                megasPedido > 0 &&
+                numeroPedido.isNotBlank()
+
+        val frasesDeFalha = listOf(
+            "transacao sem sucesso",
+            "transacao falhou",
+            "transacao falhada",
+            "transferencia sem sucesso",
+            "transferencia falhou",
+            "transferencia falhada",
+            "transferencia nao concluida",
+            "transferencia nao realizada",
+            "transferencia nao foi realizada",
+            "transferencia nao foi possivel",
+            "nao foi possivel transferir",
+            "nao foi possivel concluir",
+            "nao foi possivel processar",
+            "nao foi possivel realizar",
+            "nao foi possivel efetuar",
+            "pedido nao processado",
+            "pedido nao foi processado",
+            "operacao falhou",
+            "operacao nao concluida",
+            "operacao nao foi concluida",
+            "falha na transferencia",
+            "erro ao transferir",
+            "erro ao efetuar transferencia",
+            "saldo insuficiente",
+            "saldo indisponivel",
+            "nao tens saldo suficiente",
+            "nao tem saldo suficiente",
+            "problema de ligacao",
+            "codigo mmi invalido",
+            "connection problem",
+            "invalid mmi code",
+            "numero do destinatario invalido",
+            "destinatario invalido",
+            "servico indisponivel",
+            "servico temporariamente indisponivel",
+            "limite diario atingido",
+            "limite excedido"
+        )
+
+        val mensagemFalha =
+            frasesDeFalha.any { normalizada.contains(it) } ||
+                (
+                    normalizada.contains("msisdn") &&
+                        normalizada.contains("is invalid")
+                    )
+
+        val pareceConfirmacao =
+            normalizada.contains("deseja confirmar") ||
+                normalizada.contains("pretende confirmar") ||
+                normalizada.contains("confirma a transferencia") ||
+                normalizada.contains("confirmar transferencia") ||
+                normalizada.contains("confirme a transferencia") ||
+                normalizada.contains("para confirmar")
+
+        val emProcessamento =
+            normalizada.contains("ussd code running") ||
+                normalizada.contains("a processar") ||
+                normalizada.contains("aguarde")
+
+        val resultadoFinal =
+            mensagemSucesso ||
+                mensagemFalha ||
+                (passoAtual >= 5 && temOk && !temCampoEditavel && !pareceConfirmacao && !emProcessamento)
+
+        if (resultadoFinal) {
+            resultadoJaTratado = true
+            cancelarTimers()
+
+            val clicouOk = clicarBotaoOk(raiz, 0)
+
+            if (mensagemSucesso) {
+                val megas = megasConfirmados ?: 0
+                val numero = numeroConfirmado ?: ""
+                val assinatura = "$numero-$megas"
+
+                preferencias.edit()
+                    .putString("ultimo_id_ussd", idAtual)
+                    .putString("ultima_assinatura", assinatura)
+                    .putLong("hora_ultima_assinatura", agora)
+                    .putString(
+                        "ultimo_resultado",
+                        "CONCLUIDO: $megas MB para $numero"
+                    )
+                    .putString("ultimo_estado_ussd", "CONCLUIDO")
+                    .putString(
+                        "ultimo_erro_ussd",
+                        if (clicouOk) {
+                            "Sucesso confirmado e OK acionado"
+                        } else {
+                            "Sucesso confirmado (OK não necessário ou ausente)"
+                        }
+                    )
+                    .commit()
+
+                encerrarExecucao(
+                    "CONCLUIDO",
+                    idAtual,
+                    "CONCLUIDO"
+                )
+            } else {
+                val estadoFinal = if (mensagemFalha) "FALHOU" else "INCERTO"
+
+                preferencias.edit()
+                    .putString("ultimo_id_ussd", idAtual)
+                    .putString(
+                        "ultimo_resultado",
+                        "NAO_CONCLUIDO: $normalizada"
+                    )
+                    .putString("ultimo_estado_ussd", estadoFinal)
+                    .putString(
+                        "ultimo_erro_ussd",
+                        if (clicouOk) {
+                            "Resultado sem confirmação de sucesso. OK acionado."
+                        } else {
+                            "Resultado sem confirmação de sucesso. OK não encontrado."
+                        }
+                    )
+                    .commit()
+
+                encerrarExecucao(
+                    if (mensagemFalha) "FALHOU" else "RESULTADO_INCERTO",
+                    idAtual,
+                    estadoFinal
+                )
+            }
+
+            return
+        }
+
+        // Se estiver a confirmar ou a processar, não enviar outra resposta.
+        if (pareceConfirmacao || emProcessamento) {
+            if (!verificacaoAtiva) iniciarTentativas()
+            return
+        }
+
+        if (respostaTentadaNoPasso) return
+        if (agora - ultimoEnvioMs < 700L) return
+
+        val numero =
+            (pedidoPrefs.getString("numero", "") ?: "").trim()
+
+        val megas =
+            pedidoPrefs.getInt("megas", 0)
+
+        val resposta = resolverPassoAtual(
+            normalizada,
+            numero,
+            megas
+        ) ?: run {
+            if (!verificacaoAtiva) iniciarTentativas()
+            return
+        }
+
+        preencherEAguardarEnviar(resposta)
     }
-}
 
     // ============================================================
     // RESOLVER PASSO USSD
@@ -914,16 +839,6 @@ private fun tentarClicarOkEAguardar(
             .trim()
     }
 
-    private fun normalizarNumero(numero: String): String {
-    val digitos = numero.filter { it.isDigit() }
-
-    return if (digitos.length == 12 && digitos.startsWith("258")) {
-        digitos.substring(3)
-    } else {
-        digitos
-    }
-    }
-
     // ============================================================
     // IDENTIFICAR JANELAS
     // ============================================================
@@ -1199,44 +1114,36 @@ private fun tentarClicarOkEAguardar(
         return null
     }
 
-private fun encontrarNoPorRotulo(
-    node: AccessibilityNodeInfo,
-    alvos: Set<String>,
-    nivel: Int
-): AccessibilityNodeInfo? {
-    if (nivel > 8) return null
+    private fun encontrarNoPorRotulo(
+        node: AccessibilityNodeInfo,
+        alvos: Set<String>,
+        nivel: Int
+    ): AccessibilityNodeInfo? {
+        if (nivel > 8) return null
 
-    val texto = (
-        (node.text?.toString() ?: "") + " " +
-        (node.contentDescription?.toString() ?: "")
-    ).trim()
+        val texto = (
+            (node.text?.toString() ?: "") +
+                " " +
+                (node.contentDescription?.toString() ?: "")
+            ).trim()
 
-    val textoNormalizado = texto
-        .replace(Regex("\\s+"), " ")
-        .trim()
-
-    if (
-        alvos.any { alvo ->
-            textoNormalizado.equals(alvo, ignoreCase = true)
+        if (alvos.any { texto.equals(it, ignoreCase = true) }) {
+            return node
         }
-    ) {
-        return node
+
+        for (i in 0 until node.childCount) {
+            val filho = node.getChild(i) ?: continue
+
+            val achado =
+                encontrarNoPorRotulo(filho, alvos, nivel + 1)
+
+            if (achado != null) {
+                return achado
+            }
+        }
+
+        return null
     }
-
-    for (i in 0 until node.childCount) {
-        val filho = node.getChild(i) ?: continue
-
-        val achado = encontrarNoPorRotulo(
-            filho,
-            alvos,
-            nivel + 1
-        )
-
-        if (achado != null) return achado
-    }
-
-    return null
-}
 
     private fun temBotaoOk(
         node: AccessibilityNodeInfo,
