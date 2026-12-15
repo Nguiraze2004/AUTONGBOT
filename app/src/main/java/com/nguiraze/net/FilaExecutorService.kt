@@ -931,7 +931,11 @@ motor = TextToSpeech(this) { status ->
             .commit()
 
         notificarEstadoAtualizado()
-        iniciarUssd("*162#", sim, pedidoJson, novaFila)
+
+// ANÚNCIO DE INÍCIO DO ENVIO
+anunciarInicioVoz(id, numero, megas)
+
+iniciarUssd("*162#", sim, pedidoJson, novaFila)
     }
 
     // ============================================================
