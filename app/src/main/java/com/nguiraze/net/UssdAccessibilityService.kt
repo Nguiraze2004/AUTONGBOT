@@ -320,10 +320,7 @@ class UssdAccessibilityService : AccessibilityService() {
                 normalizada.contains("a processar") ||
                 normalizada.contains("aguarde")
 
-        val resultadoFinal =
-            mensagemSucesso ||
-                mensagemFalha ||
-                (passoAtual >= 5 && temOk && !temCampoEditavel && !pareceConfirmacao && !emProcessamento)
+        val resultadoFinal = mensagemSucesso || mensagemFalha
 
         if (resultadoFinal) {
             resultadoJaTratado = true
