@@ -432,70 +432,70 @@ val mensagemSucesso =
         // Um botão OK sozinho nunca confirma sucesso nem falha.
         val resultadoFinal =
             mensagemSucesso || mensagemFalha
+if (resultadoFinal) {
+    resultadoJaTratado = true
+    cancelarTimers()
 
-        if (resultadoFinal) {
-            resultadoJaTratado = true
-            cancelarTimers()
+    if (mensagemSucesso) {
+        val megas = megasConfirmados ?: 0
+        val numero = numeroConfirmado ?: ""
+        val assinatura = "$numero-$megas"
 
-            val clicouOk = clicarBotaoOk(raiz, 0)
+        Log.i(
+            TAG,
+            "SUCESSO CONFIRMADO: $megas MB para $numero"
+        )
 
-            if (mensagemSucesso) {
-                val megas = megasConfirmados ?: 0
-                val numero = numeroConfirmado ?: ""
-                val assinatura = "$numero-$megas"
+        preferencias.edit()
+            .putString("ultimo_id_ussd", idAtual)
+            .putString("ultima_assinatura", assinatura)
+            .putLong("hora_ultima_assinatura", agora)
+            .putString(
+                "ultimo_resultado",
+                "CONCLUIDO: $megas MB para $numero"
+            )
+            .putString("ultimo_estado_ussd", "CONCLUIDO")
+            .putString(
+                "ultimo_erro_ussd",
+                "Sucesso confirmado pela mensagem da operadora"
+            )
+            .commit()
 
-                preferencias.edit()
-                    .putString("ultimo_id_ussd", idAtual)
-                    .putString("ultima_assinatura", assinatura)
-                    .putLong("hora_ultima_assinatura", agora)
-                    .putString(
-                        "ultimo_resultado",
-                        "CONCLUIDO: $megas MB para $numero"
-                    )
-                    .putString("ultimo_estado_ussd", "CONCLUIDO")
-                    .putString(
-                        "ultimo_erro_ussd",
-                        if (clicouOk) {
-                            "Sucesso confirmado e OK acionado"
-                        } else {
-                            "Sucesso confirmado (OK não necessário ou ausente)"
-                        }
-                    )
-                    .commit()
+        tentarClicarOkEAguardar(
+            raiz,
+            idAtual,
+            "CONCLUIDO"
+        )
 
-                encerrarExecucao(
-                    "CONCLUIDO",
-                    idAtual,
-                    "CONCLUIDO"
-                )
+    } else {
+        val clicouOk = clicarBotaoOk(raiz, 0)
 
-            } else {
-                preferencias.edit()
-                    .putString("ultimo_id_ussd", idAtual)
-                    .putString(
-                        "ultimo_resultado",
-                        "NAO_CONCLUIDO: $normalizada"
-                    )
-                    .putString("ultimo_estado_ussd", "FALHOU")
-                    .putString(
-                        "ultimo_erro_ussd",
-                        if (clicouOk) {
-                            "Mensagem explícita de falha. OK acionado."
-                        } else {
-                            "Mensagem explícita de falha. OK não encontrado."
-                        }
-                    )
-                    .commit()
+        preferencias.edit()
+            .putString("ultimo_id_ussd", idAtual)
+            .putString(
+                "ultimo_resultado",
+                "NAO_CONCLUIDO: $normalizada"
+            )
+            .putString("ultimo_estado_ussd", "FALHOU")
+            .putString(
+                "ultimo_erro_ussd",
+                if (clicouOk) {
+                    "Mensagem explícita de falha. OK acionado."
+                } else {
+                    "Mensagem explícita de falha. OK não encontrado."
+                }
+            )
+            .commit()
 
-                encerrarExecucao(
-                    "FALHOU",
-                    idAtual,
-                    "FALHOU"
-                )
-            }
+        encerrarExecucao(
+            "FALHOU",
+            idAtual,
+            "FALHOU"
+        )
+    }
 
-            return
-        }
+    return
+}
 
         // Se estiver a confirmar ou a processar, não enviar outra resposta.
         if (pareceConfirmacao || emProcessamento) {
