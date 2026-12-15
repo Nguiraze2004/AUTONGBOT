@@ -511,6 +511,145 @@ if (deveEnviarStatus) {
         }
     }
 
+    
+private fun anunciarResultadoVoz(
+    id: String,
+    numero: String,
+    megas: Int,
+    estado: String
+) {
+    val prefs = getSharedPreferences(
+        "nguiraze_voz_config",
+        Context.MODE_PRIVATE
+    )
+
+    if (!prefs.getBoolean("voz_ativa", true)) return
+    if (id.isBlank()) return
+
+    // Impede anunciar o mesmo pedido duas vezes.
+    val chaveAnuncio = "voz_anunciado_$id"
+
+    if (preferencias.getBoolean(chaveAnuncio, false)) return
+
+    // Regista antes de iniciar a fala.
+    if (!preferencias.edit()
+            .putBoolean(chaveAnuncio, true)
+            .commit()
+    ) return
+
+    val modeloMensagem = when (estado) {
+        "CONCLUIDO" -> prefs.getString(
+            "voz_concluido",
+            "Transferência concluída! Cliente {numero}, {megas} megabytes enviados."
+        )
+
+        "INCERTO" -> prefs.getString(
+            "voz_incerto",
+            "Transferência incerta para o cliente {numero}."
+        )
+
+        "ENCERRADO_TIMEOUT" -> prefs.getString(
+            "voz_timeout",
+            "Tempo de confirmação esgotado para o cliente {numero}."
+        )
+
+        "FALHOU" -> prefs.getString(
+            "voz_falhou",
+            "Transferência falhou para o cliente {numero}."
+        )
+
+        else -> null
+    } ?: return
+
+    val mensagem = modeloMensagem
+        .replace("{numero}", numero)
+        .replace("{megas}", megas.toString())
+
+    if (mensagem.isBlank()) return
+
+    val velocidade = prefs.getString(
+        "voz_velocidade", "1.0"
+    )?.toFloatOrNull() ?: 1.0f
+
+    val tipoVoz = prefs.getString(
+        "voz_tipo", "masculina"
+    ) ?: "masculina"
+
+    val volume = prefs.getInt(
+        "voz_volume", 80
+    ).coerceIn(0, 100) / 100f
+
+    val repeticoes = prefs.getInt(
+        "voz_repeticao", 1
+    ).coerceIn(1, 2)
+
+    val motor = TextToSpeech(this) { status ->
+        if (status != TextToSpeech.SUCCESS) {
+            Log.e(TAG, "Não foi possível iniciar a voz.")
+            return@TextToSpeech
+        }
+
+        val idioma = motor.setLanguage(Locale("pt", "PT"))
+
+        if (
+            idioma == TextToSpeech.LANG_MISSING_DATA ||
+            idioma == TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
+            motor.setLanguage(Locale("pt", "BR"))
+        }
+
+        motor.setSpeechRate(velocidade.coerceIn(0.5f, 2f))
+        motor.setPitch(
+            if (tipoVoz == "feminina") 1.15f else 0.90f
+        )
+
+        motor.setOnUtteranceProgressListener(
+            object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId == "voz_final_$id") {
+                        motor.shutdown()
+                    }
+                }
+
+                override fun onError(utteranceId: String?) {
+                    motor.shutdown()
+                }
+            }
+        )
+
+        val parametros = Bundle().apply {
+            putFloat(
+                TextToSpeech.Engine.KEY_PARAM_VOLUME,
+                volume
+            )
+        }
+
+        for (i in 1..repeticoes) {
+            val fila = if (i == 1) {
+                TextToSpeech.QUEUE_FLUSH
+            } else {
+                TextToSpeech.QUEUE_ADD
+            }
+
+            val identificador = if (i == repeticoes) {
+                "voz_final_$id"
+            } else {
+                "voz_$id_$i"
+            }
+
+            motor.speak(
+                mensagem,
+                fila,
+                Bundle(parametros),
+                identificador
+            )
+        }
+    }
+}
+
+
     // ============================================================
     // HISTÓRICO
     // ============================================================
