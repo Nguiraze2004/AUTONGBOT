@@ -1114,36 +1114,44 @@ val mensagemSucesso =
         return null
     }
 
-    private fun encontrarNoPorRotulo(
-        node: AccessibilityNodeInfo,
-        alvos: Set<String>,
-        nivel: Int
-    ): AccessibilityNodeInfo? {
-        if (nivel > 8) return null
+private fun encontrarNoPorRotulo(
+    node: AccessibilityNodeInfo,
+    alvos: Set<String>,
+    nivel: Int
+): AccessibilityNodeInfo? {
+    if (nivel > 8) return null
 
-        val texto = (
-            (node.text?.toString() ?: "") +
-                " " +
-                (node.contentDescription?.toString() ?: "")
-            ).trim()
+    val texto = (
+        (node.text?.toString() ?: "") + " " +
+        (node.contentDescription?.toString() ?: "")
+    ).trim()
 
-        if (alvos.any { texto.equals(it, ignoreCase = true) }) {
-            return node
+    val textoNormalizado = texto
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    if (
+        alvos.any { alvo ->
+            textoNormalizado.equals(alvo, ignoreCase = true)
         }
-
-        for (i in 0 until node.childCount) {
-            val filho = node.getChild(i) ?: continue
-
-            val achado =
-                encontrarNoPorRotulo(filho, alvos, nivel + 1)
-
-            if (achado != null) {
-                return achado
-            }
-        }
-
-        return null
+    ) {
+        return node
     }
+
+    for (i in 0 until node.childCount) {
+        val filho = node.getChild(i) ?: continue
+
+        val achado = encontrarNoPorRotulo(
+            filho,
+            alvos,
+            nivel + 1
+        )
+
+        if (achado != null) return achado
+    }
+
+    return null
+}
 
     private fun temBotaoOk(
         node: AccessibilityNodeInfo,
