@@ -343,28 +343,30 @@ class UssdAccessibilityService : AccessibilityService() {
             pedidoPrefs.getInt("megas", 0)
 
         // Mensagem de sucesso da operadora.
-        val padraoSucesso = Regex(
-            """transferiste com sucesso\s+(\d+)\s*mb[\s\S]*?para o numero\s+(\d{9,15})"""
-        )
+val padraoSucesso = Regex(
+    """transferiste com sucesso\s+(\d+)\s*mb[\s\S]*?para o numero\s+(\d{9,15})"""
+)
 
-        val confirmacaoSucesso =
-            padraoSucesso.find(normalizada)
+val confirmacaoSucesso = padraoSucesso.find(normalizada)
 
-        val megasConfirmados =
-            confirmacaoSucesso?.groupValues
-                ?.get(1)?.toIntOrNull()
+val megasConfirmados =
+    confirmacaoSucesso?.groupValues
+        ?.get(1)?.toIntOrNull()
 
-        val numeroConfirmado =
-            confirmacaoSucesso?.groupValues
-                ?.get(2)?.filter { it.isDigit() }
+val numeroConfirmado =
+    confirmacaoSucesso?.groupValues
+        ?.get(2)?.let { normalizarNumero(it) }
 
-        // Só aceita sucesso se número e quantidade forem iguais ao pedido.
-        val mensagemSucesso =
-            confirmacaoSucesso != null &&
-                megasConfirmados == megasPedido &&
-                numeroConfirmado == numeroPedido &&
-                megasPedido > 0 &&
-                numeroPedido.isNotBlank()
+val numeroPedidoNormalizado =
+    normalizarNumero(numeroPedido)
+
+// Só aceita sucesso se número e quantidade forem iguais.
+val mensagemSucesso =
+    confirmacaoSucesso != null &&
+        megasConfirmados == megasPedido &&
+        numeroConfirmado == numeroPedidoNormalizado &&
+        megasPedido > 0 &&
+        numeroPedido.isNotBlank()
 
         val frasesDeFalha = listOf(
             "transacao sem sucesso",
