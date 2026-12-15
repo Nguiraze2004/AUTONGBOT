@@ -323,9 +323,9 @@ val mensagemSucesso =
             val clicouOk = clicarBotaoOk(raiz, 0)
 
             if (mensagemSucesso) {
-                val megas = pedidoPrefs.getInt("megas", 0)
-                val numero = (pedidoPrefs.getString("numero", "") ?: "").trim()
-                val assinatura = "$numero-$megas"
+        val megas = megasConfirmados ?: 0
+val numero = numeroConfirmado ?: ""
+val assinatura = "$numero-$megas"
 
                 preferencias.edit()
                     .putString("ultima_assinatura", assinatura)
