@@ -64,7 +64,7 @@ class FilaExecutorService : Service() {
         private const val TAG = "NGUIRAZE_FILA"
         private const val CHANNEL_ID = "nguiraze_executor"
         private const val NOTIFICATION_ID = 2001
-        private const val TIMEOUT_USSD_MS = 25_000L
+        private const val TIMEOUT_USSD_MS = 45_000L
     }
 
     private val preferencias by lazy {
