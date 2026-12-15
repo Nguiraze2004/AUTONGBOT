@@ -499,6 +499,33 @@ private fun processarJanela(
     }
 }
 
+        // Se estiver a confirmar ou a processar, não enviar outra resposta.
+        if (pareceConfirmacao || emProcessamento) {
+            if (!verificacaoAtiva) iniciarTentativas()
+            return
+        }
+
+        if (respostaTentadaNoPasso) return
+        if (agora - ultimoEnvioMs < 700L) return
+
+        val numero =
+            (pedidoPrefs.getString("numero", "") ?: "").trim()
+
+        val megas =
+            pedidoPrefs.getInt("megas", 0)
+
+        val resposta = resolverPassoAtual(
+            normalizada,
+            numero,
+            megas
+        ) ?: run {
+            if (!verificacaoAtiva) iniciarTentativas()
+            return
+        }
+
+        preencherEAguardarEnviar(resposta)
+    }
+
 // ============================================================
 // TENTAR CLICAR OK APÓS SUCESSO
 // ============================================================
@@ -551,32 +578,6 @@ private fun tentarClicarOkEAguardar(
     }
 }
 
-        // Se estiver a confirmar ou a processar, não enviar outra resposta.
-        if (pareceConfirmacao || emProcessamento) {
-            if (!verificacaoAtiva) iniciarTentativas()
-            return
-        }
-
-        if (respostaTentadaNoPasso) return
-        if (agora - ultimoEnvioMs < 700L) return
-
-        val numero =
-            (pedidoPrefs.getString("numero", "") ?: "").trim()
-
-        val megas =
-            pedidoPrefs.getInt("megas", 0)
-
-        val resposta = resolverPassoAtual(
-            normalizada,
-            numero,
-            megas
-        ) ?: run {
-            if (!verificacaoAtiva) iniciarTentativas()
-            return
-        }
-
-        preencherEAguardarEnviar(resposta)
-    }
 
     // ============================================================
     // RESOLVER PASSO USSD
