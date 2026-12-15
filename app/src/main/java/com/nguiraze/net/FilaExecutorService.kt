@@ -328,13 +328,14 @@ class FilaExecutorService : Service() {
                     megasConfirmados == megas &&
                     megas > 0
 
-            val falha = estado in listOf(
-                "SEM_CONFIRMACAO_SUCESSO",
-                "INCERTO_OU_FALHA",
-                "ENCERRADO_TIMEOUT",
-                "FALHOU",
-                "INCERTO"
-            )
+            val falha =
+    id.isNotBlank() &&
+    idConfirmado == id &&
+    estado in listOf(
+        "ENCERRADO_TIMEOUT",
+        "FALHOU",
+        "INCERTO"
+    )
 
             if (!sucesso && !falha) {
                 Log.w(TAG, "Estado USSD ainda não permite finalizar ($id): $estado")
