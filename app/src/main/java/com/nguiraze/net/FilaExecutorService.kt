@@ -585,7 +585,9 @@ private fun anunciarResultadoVoz(
         "voz_repeticao", 1
     ).coerceIn(1, 2)
 
-    val motor = TextToSpeech(this) { status ->
+    lateinit var motor: TextToSpeech
+
+motor = TextToSpeech(this) { status ->
         if (status != TextToSpeech.SUCCESS) {
             Log.e(TAG, "Não foi possível iniciar a voz.")
             return@TextToSpeech
