@@ -2627,9 +2627,9 @@ seta.text = "⌄"
 
         val modosVelocidade = listOf(
             Triple("seguro", "Seguro", "Máxima fiabilidade.", 900L),
-            Triple("automatico", "Automático", "O bot escolhe o melhor para cada marca.", 600L),
+            Triple("automatico", "Automático", "O bot escolhe o melhor para cada marca.", 650L),
             Triple("rapido", "Rápido", "Escreve e envia logo que o diálogo aparece.", 400L),
-            Triple("ultra", "Ultra", "Leitura mais frequente. Modo avançado.", 200L)
+            Triple("ultra", "Ultra", "Leitura mais frequente. Modo avançado.", 250L)
         )
 
         val conteudoVelocidade = LinearLayout(this).apply {
@@ -2687,7 +2687,7 @@ seta.text = "⌄"
 
             linhaAtiva.addView(
                 txt(
-                    "${modo.fourth} ms",
+                    "$modo[3] ms",
                     15f,
                     corModo,
                     true
