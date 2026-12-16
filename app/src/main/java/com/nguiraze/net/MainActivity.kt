@@ -2613,10 +2613,10 @@ seta.text = "⌄"
         // VELOCIDADE DO MOTOR USSD
         // ============================================================
 
-        val ussdVelocidadePrefs = getSharedPreferences(
-            "nguiraze_ussd_config",
-            MODE_PRIVATE
-        )
+        val ussdPrefs = getSharedPreferences(
+    "nguiraze_ussd_config",
+    MODE_PRIVATE
+)
 
         val conteudoVelocidade = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
