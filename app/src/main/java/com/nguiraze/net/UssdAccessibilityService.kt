@@ -136,7 +136,7 @@ private fun maxTentativas(): Int {
                 verificacaoAtiva &&
                 tentativasLeitura < MAX_TENTATIVAS
             ) {
-                handler.postDelayed(this, INTERVALO_MS)
+                handler.postDelayed(this, intervaloLeitura())
             } else {
                 verificacaoAtiva = false
             }
