@@ -2627,9 +2627,9 @@ seta.text = "⌄"
 
         val modosVelocidade = listOf(
     arrayOf("seguro", "Seguro", "Máxima fiabilidade.", "900"),
-    arrayOf("automatico", "Automático", "O bot escolhe o melhor para cada marca.", "600"),
+    arrayOf("automatico", "Automático", "O bot escolhe o melhor para cada marca.", "650"),
     arrayOf("rapido", "Rápido", "Escreve e envia logo que o diálogo aparece.", "400"),
-    arrayOf("ultra", "Ultra", "Leitura mais frequente. Modo avançado.", "200")
+    arrayOf("ultra", "Ultra", "Leitura mais frequente. Modo avançado.", "250")
 ) 
 
         val conteudoVelocidade = LinearLayout(this).apply {
