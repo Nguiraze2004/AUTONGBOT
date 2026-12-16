@@ -117,7 +117,7 @@ class UssdAccessibilityService : AccessibilityService() {
                 return
             }
 
-            if (tentativasLeitura >= MAX_TENTATIVAS) {
+            if (tentativasLeitura >= maxTentativas() {
                 verificacaoAtiva = false
                 finalizarPorTimeout()
                 return
@@ -147,7 +147,7 @@ class UssdAccessibilityService : AccessibilityService() {
             if (
                 pedidoPrefs.getBoolean("ativo", false) &&
                 verificacaoAtiva &&
-                tentativasLeitura < MAX_TENTATIVAS
+                tentativasLeitura < maxTentativas()
             ) {
                 handler.postDelayed(this, intervaloLeitura())
             } else {
