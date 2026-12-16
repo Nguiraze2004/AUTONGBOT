@@ -19,9 +19,6 @@ import java.text.Normalizer
 class UssdAccessibilityService : AccessibilityService() {
 
     companion object {
-        private val velocidadePrefs by lazy {
-    getSharedPreferences("nguiraze_ussd_config", MODE_PRIVATE)
-}
         private const val TAG = "NGUIRAZE_USSD"
         private const val TEMPO_LIMITE_LEITURA_MS = 32500L
 
@@ -29,32 +26,13 @@ class UssdAccessibilityService : AccessibilityService() {
         const val EXTRA_ESTADO_USSD = "extra_estado_ussd"
     }
 
+    // ============================================================
+    // PREFERÊNCIAS
+    // ============================================================
+
     private val velocidadePrefs by lazy {
-    getSharedPreferences("nguiraze_ussd_config", MODE_PRIVATE)
-}
-
-private fun intervaloLeitura(): Long {
-    return when (velocidadePrefs.getString("modo_velocidade_ussd", "automatico")) {
-        "seguro" -> 900L
-        "rapido" -> 400L
-        "ultra" -> 250L
-        else -> 650L
+        getSharedPreferences("nguiraze_ussd_config", MODE_PRIVATE)
     }
-}
-
-private fun atrasoEnviar(): Long {
-    return when (velocidadePrefs.getString("modo_velocidade_ussd", "automatico")) {
-        "seguro" -> 1000L
-        "rapido" -> 450L
-        "ultra" -> 300L
-        else -> 750L
-    }
-}
-
-private fun maxTentativas(): Int {
-    return (TEMPO_LIMITE_LEITURA_MS / intervaloLeitura())
-        .toInt().coerceAtLeast(1)
-}
 
     private val preferencias by lazy {
         getSharedPreferences("ussd_debug", MODE_PRIVATE)
@@ -64,11 +42,47 @@ private fun maxTentativas(): Int {
         getSharedPreferences("ussd_pedido_ativo", MODE_PRIVATE)
     }
 
+    // ============================================================
+    // CONFIGURAÇÃO DE VELOCIDADE USSD
+    // ============================================================
+
+    private fun intervaloLeitura(): Long {
+        return when (
+            velocidadePrefs.getString("modo_velocidade_ussd", "automatico")
+        ) {
+            "seguro" -> 900L
+            "rapido" -> 400L
+            "ultra" -> 250L
+            else -> 650L
+        }
+    }
+
+    private fun atrasoEnviar(): Long {
+        return when (
+            velocidadePrefs.getString("modo_velocidade_ussd", "automatico")
+        ) {
+            "seguro" -> 1000L
+            "rapido" -> 450L
+            "ultra" -> 300L
+            else -> 750L
+        }
+    }
+
+    private fun maxTentativas(): Int {
+        return (TEMPO_LIMITE_LEITURA_MS / intervaloLeitura())
+            .toInt().coerceAtLeast(1)
+    }
+
+    // ============================================================
+    // OUTROS RECURSOS
+    // ============================================================
+
     private val clipboard by lazy {
         getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
     }
 
     private val handler = Handler(Looper.getMainLooper())
+
 
     // 1 = Serviços de Internet -> 7
     // 2 = Transferir megas -> 2
