@@ -111,50 +111,50 @@ class UssdAccessibilityService : AccessibilityService() {
     // ============================================================
 
     private val repetirLeituraRunnable = object : Runnable {
-        override fun run() {
-            if (!pedidoPrefs.getBoolean("ativo", false)) {
-                verificacaoAtiva = false
-                return
-            }
+    override fun run() {
+        if (!pedidoPrefs.getBoolean("ativo", false)) {
+            verificacaoAtiva = false
+            return
+        }
 
-            if (tentativasLeitura >= maxTentativas() {
-                verificacaoAtiva = false
-                finalizarPorTimeout()
-                return
-            }
+        if (tentativasLeitura >= maxTentativas()) {
+            verificacaoAtiva = false
+            finalizarPorTimeout()
+            return
+        }
 
-            tentativasLeitura++
+        tentativasLeitura++
 
-            val raiz = rootInActiveWindow
+        val raiz = rootInActiveWindow
 
-            if (raiz != null) {
-                val textos = mutableListOf<String>()
-                analisarElementos(raiz, 0, textos)
+        if (raiz != null) {
+            val textos = mutableListOf<String>()
+            analisarElementos(raiz, 0, textos)
 
-                val leitura = textos.distinct()
-                    .joinToString("\n")
-                    .trim()
+            val leitura = textos.distinct()
+                .joinToString("\n")
+                .trim()
 
-                if (leitura.isNotBlank()) {
-                    processarJanela(
-                        raiz,
-                        pacoteUltimaJanela,
-                        leitura
-                    )
-                }
-            }
-
-            if (
-                pedidoPrefs.getBoolean("ativo", false) &&
-                verificacaoAtiva &&
-                tentativasLeitura < maxTentativas()
-            ) {
-                handler.postDelayed(this, intervaloLeitura())
-            } else {
-                verificacaoAtiva = false
+            if (leitura.isNotBlank()) {
+                processarJanela(
+                    raiz,
+                    pacoteUltimaJanela,
+                    leitura
+                )
             }
         }
+
+        if (
+            pedidoPrefs.getBoolean("ativo", false) &&
+            verificacaoAtiva &&
+            tentativasLeitura < maxTentativas()
+        ) {
+            handler.postDelayed(this, intervaloLeitura())
+        } else {
+            verificacaoAtiva = false
+        }
     }
+}
 
     // ============================================================
     // IDENTIFICAR NOVO PEDIDO
