@@ -2609,157 +2609,337 @@ seta.text = "⌄"
         adicionarSecao("Meta diária", "● Meta atual: $metaGb GB", conteudoMeta)
 
         
+ 
         // ============================================================
-        // VELOCIDADE DO MOTOR USSD
+        // 2. VELOCIDADE DO USSD — PAINEL NEON
         // ============================================================
 
         val ussdPrefs = getSharedPreferences(
-    "nguiraze_ussd_config",
-    MODE_PRIVATE
-)
+            "nguiraze_ussd_config",
+            MODE_PRIVATE
+        )
+
+        val roxo = Color.rgb(157, 105, 255)
+        val azulNeon = Color.rgb(45, 145, 255)
+        val verdeNeon = Color.rgb(48, 220, 135)
+        val laranja = Color.rgb(255, 175, 45)
+        val vermelho = Color.rgb(245, 85, 85)
+
+        val modosVelocidade = listOf(
+            Triple("seguro", "Seguro", "Máxima fiabilidade.", 900L),
+            Triple("automatico", "Automático", "O bot escolhe o melhor para cada marca.", 600L),
+            Triple("rapido", "Rápido", "Escreve e envia logo que o diálogo aparece.", 400L),
+            Triple("ultra", "Ultra", "Leitura mais frequente. Modo avançado.", 200L)
+        )
 
         val conteudoVelocidade = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
-        val modosVelocidade = listOf(
-            Triple("seguro", "Seguro", "Prioriza a estabilidade e a confirmação."),
-            Triple("automatico", "Automático", "Equilibra velocidade e segurança. Recomendado."),
-            Triple("rapido", "Rápido", "Reduz o intervalo entre as leituras."),
-            Triple("ultra", "Ultra", "Leitura mais frequente. Pode aumentar o risco de falhas.")
-        )
+        fun atualizarPainelVelocidade() {
 
-        val intervalosVelocidade = mapOf(
-            "seguro" to "900 ms",
-            "automatico" to "650 ms",
-            "rapido" to "400 ms",
-            "ultra" to "250 ms"
-        )
-
-        val estadoVelocidade = txt(
-            "",
-            12f,
-            green,
-            true
-        )
-
-        conteudoVelocidade.addView(estadoVelocidade)
-
-        val listaModos = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        conteudoVelocidade.addView(listaModos)
-
-        fun atualizarVelocidadeSelecionada() {
-            val selecionado = ussdVelocidadePrefs.getString(
+            val modoAtual = ussdPrefs.getString(
                 "modo_velocidade_ussd",
                 "automatico"
             ) ?: "automatico"
 
-            estadoVelocidade.text =
-                "● Modo ativo: ${modosVelocidade.first { it.first == selecionado }.second}"
+            val modo = modosVelocidade.firstOrNull {
+                it.first == modoAtual
+            } ?: modosVelocidade[1]
 
-            listaModos.removeAllViews()
+            conteudoVelocidade.removeAllViews()
 
-            modosVelocidade.forEach { (codigo, nome, descricao) ->
+            val corModo = when (modo.first) {
+                "seguro" -> verdeNeon
+                "automatico" -> roxo
+                "rapido" -> laranja
+                else -> vermelho
+            }
 
-                val ativo = selecionado == codigo
+            // CARTÃO DO MODO ACTIVO
+            val cardAtivo = cardBox(
+                cardNavy,
+                corModo
+            ).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(16), dp(16), dp(15))
+            }
 
-                val cartaoModo = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(14), dp(13), dp(14), dp(13))
+            cardAtivo.addView(
+                txt("✦  MODO ACTIVO", 11f, corModo, true)
+            )
+
+            val linhaAtiva = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(7), 0, dp(5))
+            }
+
+            linhaAtiva.addView(
+                txt(
+                    modo.second,
+                    23f,
+                    white,
+                    true
+                ),
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+
+            linhaAtiva.addView(
+                txt(
+                    "${modo.fourth} ms",
+                    15f,
+                    corModo,
+                    true
+                )
+            )
+
+            cardAtivo.addView(linhaAtiva)
+
+            cardAtivo.addView(
+                txt(
+                    modo.third,
+                    12f,
+                    lightBlue
+                )
+            )
+
+            // INDICADORES DE VELOCIDADE
+            val barras = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(15), 0, dp(8))
+            }
+
+            val nivel = modosVelocidade.indexOfFirst {
+                it.first == modo.first
+            } + 1
+
+            repeat(4) { indice ->
+                val barra = View(this).apply {
                     background = roundRect(
-                        if (ativo) cardNavy else cardDark,
-                        if (ativo) cyan else borderBlue,
-                        12
+                        if (indice < nivel) corModo else borderBlue,
+                        if (indice < nivel) corModo else borderBlue,
+                        8
                     )
+                }
+
+                barras.addView(
+                    barra,
+                    LinearLayout.LayoutParams(0, dp(6), 1f).apply {
+                        marginEnd = dp(5)
+                    }
+                )
+            }
+
+            cardAtivo.addView(barras)
+
+            val legenda = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+
+            legenda.addView(
+                txt("Mais fiável", 10f, lightBlue),
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+
+            legenda.addView(
+                txt("Mais rápido", 10f, lightBlue)
+            )
+
+            cardAtivo.addView(legenda)
+
+            conteudoVelocidade.addView(
+                cardAtivo,
+                LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(18)
+                }
+            )
+
+            // TÍTULO DAS OPÇÕES
+            conteudoVelocidade.addView(
+                txt(
+                    "ESCOLHE O MODO",
+                    11f,
+                    lightBlue,
+                    true
+                ).apply {
+                    setPadding(0, 0, 0, dp(8))
+                }
+            )
+
+            // CARTÕES DOS MODOS
+            modosVelocidade.forEach { opcao ->
+
+                val selecionada = modo.first == opcao.first
+
+                val corOpcao = when (opcao.first) {
+                    "seguro" -> verdeNeon
+                    "automatico" -> azulNeon
+                    "rapido" -> laranja
+                    else -> vermelho
+                }
+
+                val itemCard = cardBox(
+                    if (selecionada) cardNavy else cardDark,
+                    if (selecionada) corOpcao else borderBlue
+                ).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(13), dp(12), dp(13))
 
                     setOnClickListener {
-                        ussdVelocidadePrefs.edit()
-                            .putString("modo_velocidade_ussd", codigo)
+                        ussdPrefs.edit()
+                            .putString("modo_velocidade_ussd", opcao.first)
                             .apply()
 
-                        atualizarVelocidadeSelecionada()
+                        atualizarPainelVelocidade()
                     }
                 }
 
-                val linhaTitulo = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
+                val icone = when (opcao.first) {
+                    "seguro" -> "🛡"
+                    "automatico" -> "✦"
+                    "rapido" -> "⚡"
+                    else -> "🔥"
                 }
 
-                val tituloModo = txt(
-                    nome,
-                    15f,
-                    if (ativo) cyan else white,
-                    true
-                )
-
-                linhaTitulo.addView(
-                    tituloModo,
-                    LinearLayout.LayoutParams(0, -2, 1f)
-                )
-
-                linhaTitulo.addView(
+                itemCard.addView(
                     txt(
-                        intervalosVelocidade[codigo] ?: "",
-                        13f,
-                        if (ativo) green else lightBlue,
+                        icone,
+                        23f,
+                        corOpcao,
                         true
                     )
                 )
 
-                if (codigo == "automatico") {
-                    linhaTitulo.addView(
-                        txt("  ★ Recomendado", 10f, green, true)
-                    )
+                val informacao = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), 0, dp(5), 0)
                 }
 
-                cartaoModo.addView(linhaTitulo)
+                val tituloOpcao = if (selecionada) {
+                    "✓  ${opcao.second}"
+                } else {
+                    opcao.second
+                }
 
-                cartaoModo.addView(
+                informacao.addView(
                     txt(
-                        descricao,
-                        12f,
+                        tituloOpcao,
+                        14f,
+                        if (selecionada) corOpcao else white,
+                        true
+                    )
+                )
+
+                informacao.addView(
+                    txt(
+                        opcao.third,
+                        11f,
                         lightBlue
                     ).apply {
-                        setPadding(0, dp(6), 0, 0)
+                        setPadding(0, dp(3), 0, 0)
                     }
                 )
 
-                if (ativo) {
-                    cartaoModo.addView(
-                        txt("✓ Selecionado", 11f, green, true).apply {
-                            setPadding(0, dp(7), 0, 0)
-                        }
+                if (opcao.first == "automatico") {
+                    informacao.addView(
+                        txt("★ Recomendado", 10f, roxo, true)
                     )
                 }
 
-                listaModos.addView(
-                    cartaoModo,
+                if (opcao.first == "ultra") {
+                    informacao.addView(
+                        txt("AVANÇADO", 10f, vermelho, true)
+                    )
+                }
+
+                itemCard.addView(
+                    informacao,
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+
+                itemCard.addView(
+                    txt(
+                        "${opcao.fourth} ms",
+                        12f,
+                        corOpcao,
+                        true
+                    )
+                )
+
+                conteudoVelocidade.addView(
+                    itemCard,
                     LinearLayout.LayoutParams(-1, -2).apply {
                         bottomMargin = dp(9)
                     }
                 )
             }
+
+            // INFORMAÇÕES DO TELEMÓVEL
+            val fabricante = Build.MANUFACTURER.replaceFirstChar {
+                it.uppercase()
+            }
+
+            val cardAparelho = cardBox(
+                cardNavy,
+                borderBlue
+            ).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+            }
+
+            cardAparelho.addView(
+                txt("▣  ESTE TELEMÓVEL", 14f, white, true)
+            )
+
+            cardAparelho.addView(
+                txt(
+                    "Aparelho: $fabricante (${Build.MODEL})",
+                    12f,
+                    lightBlue
+                ).apply {
+                    setPadding(0, dp(9), 0, dp(5))
+                }
+            )
+
+            cardAparelho.addView(
+                txt(
+                    "Modo aplicado: ${modo.second}",
+                    12f,
+                    corModo,
+                    true
+                )
+            )
+
+            conteudoVelocidade.addView(
+                cardAparelho,
+                LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = dp(9)
+                }
+            )
+
+            // AVISO
+            conteudoVelocidade.addView(
+                txt(
+                    "ⓘ  A mudança aplica-se à próxima operação USSD. " +
+                    "A velocidade real também depende da resposta da rede. " +
+                    "Se ocorrerem falhas, regressa ao Automático ou Seguro.",
+                    11f,
+                    lightBlue
+                ).apply {
+                    setPadding(dp(12), dp(13), dp(12), dp(8))
+                }
+            )
         }
 
-        atualizarVelocidadeSelecionada()
-
-        conteudoVelocidade.addView(
-            txt(
-                "O intervalo controla a frequência de leitura das janelas USSD. A velocidade real também depende da resposta da rede.",
-                11f,
-                lightBlue
-            )
-        )
+        atualizarPainelVelocidade()
 
         adicionarSecao(
-            "Velocidade do motor USSD",
-            "● Automático",
+            "Velocidade do USSD",
+            "● Painel de desempenho",
             conteudoVelocidade,
-            cyan
+            roxo
         )
 
         
