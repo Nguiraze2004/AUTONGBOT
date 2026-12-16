@@ -2694,7 +2694,7 @@ val modosVelocidade = listOf(
 
             linhaAtiva.addView(
                 txt(
-                    "${modo[3]}ms",
+                    "${modo.fourth}ms",
                     15f,
                     corModo,
                     true
