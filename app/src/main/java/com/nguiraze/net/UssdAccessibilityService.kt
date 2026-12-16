@@ -19,6 +19,37 @@ import java.text.Normalizer
 class UssdAccessibilityService : AccessibilityService() {
 
     companion object {
+        private val velocidadePrefs by lazy {
+    getSharedPreferences("nguiraze_ussd_config", MODE_PRIVATE)
+}
+
+private fun intervaloLeitura(): Long {
+    return when (
+        velocidadePrefs.getString("modo_velocidade_ussd", "automatico")
+    ) {
+        "seguro" -> 900L
+        "rapido" -> 400L
+        "ultra" -> 250L
+        else -> 650L
+    }
+}
+
+private fun atrasoEnviar(): Long {
+    return when (
+        velocidadePrefs.getString("modo_velocidade_ussd", "automatico")
+    ) {
+        "seguro" -> 1000L
+        "rapido" -> 450L
+        "ultra" -> 300L
+        else -> 750L
+    }
+}
+
+private fun maxTentativas(): Int {
+    return (
+        TEMPO_LIMITE_LEITURA_MS / intervaloLeitura()
+    ).toInt().coerceAtLeast(1)
+}
         private const val TAG = "NGUIRAZE_USSD"
         private const val TEMPO_LIMITE_LEITURA_MS = 32500L
 
