@@ -2861,7 +2861,7 @@ seta.text = "⌄"
 
                 itemCard.addView(
                     txt(
-                        "${opcao.fourth} ms",
+                        "${modo.fourth} ms",
                         12f,
                         corOpcao,
                         true
