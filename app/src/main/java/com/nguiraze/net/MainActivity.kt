@@ -2607,6 +2607,161 @@ seta.text = "⌄"
             addView(txt("$metaGb GB", 17f, cyan, true))
         }
         adicionarSecao("Meta diária", "● Meta atual: $metaGb GB", conteudoMeta)
+
+        
+        // ============================================================
+        // VELOCIDADE DO MOTOR USSD
+        // ============================================================
+
+        val ussdVelocidadePrefs = getSharedPreferences(
+            "nguiraze_ussd_config",
+            MODE_PRIVATE
+        )
+
+        val conteudoVelocidade = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val modosVelocidade = listOf(
+            Triple("seguro", "Seguro", "Prioriza a estabilidade e a confirmação."),
+            Triple("automatico", "Automático", "Equilibra velocidade e segurança. Recomendado."),
+            Triple("rapido", "Rápido", "Reduz o intervalo entre as leituras."),
+            Triple("ultra", "Ultra", "Leitura mais frequente. Pode aumentar o risco de falhas.")
+        )
+
+        val intervalosVelocidade = mapOf(
+            "seguro" to "900 ms",
+            "automatico" to "650 ms",
+            "rapido" to "400 ms",
+            "ultra" to "250 ms"
+        )
+
+        val estadoVelocidade = txt(
+            "",
+            12f,
+            green,
+            true
+        )
+
+        conteudoVelocidade.addView(estadoVelocidade)
+
+        val listaModos = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        conteudoVelocidade.addView(listaModos)
+
+        fun atualizarVelocidadeSelecionada() {
+            val selecionado = ussdVelocidadePrefs.getString(
+                "modo_velocidade_ussd",
+                "automatico"
+            ) ?: "automatico"
+
+            estadoVelocidade.text =
+                "● Modo ativo: ${modosVelocidade.first { it.first == selecionado }.second}"
+
+            listaModos.removeAllViews()
+
+            modosVelocidade.forEach { (codigo, nome, descricao) ->
+
+                val ativo = selecionado == codigo
+
+                val cartaoModo = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(13), dp(14), dp(13))
+                    background = roundRect(
+                        if (ativo) cardNavy else cardDark,
+                        if (ativo) cyan else borderBlue,
+                        12
+                    )
+
+                    setOnClickListener {
+                        ussdVelocidadePrefs.edit()
+                            .putString("modo_velocidade_ussd", codigo)
+                            .apply()
+
+                        atualizarVelocidadeSelecionada()
+                    }
+                }
+
+                val linhaTitulo = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+
+                val tituloModo = txt(
+                    nome,
+                    15f,
+                    if (ativo) cyan else white,
+                    true
+                )
+
+                linhaTitulo.addView(
+                    tituloModo,
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+
+                linhaTitulo.addView(
+                    txt(
+                        intervalosVelocidade[codigo] ?: "",
+                        13f,
+                        if (ativo) green else lightBlue,
+                        true
+                    )
+                )
+
+                if (codigo == "automatico") {
+                    linhaTitulo.addView(
+                        txt("  ★ Recomendado", 10f, green, true)
+                    )
+                }
+
+                cartaoModo.addView(linhaTitulo)
+
+                cartaoModo.addView(
+                    txt(
+                        descricao,
+                        12f,
+                        lightBlue
+                    ).apply {
+                        setPadding(0, dp(6), 0, 0)
+                    }
+                )
+
+                if (ativo) {
+                    cartaoModo.addView(
+                        txt("✓ Selecionado", 11f, green, true).apply {
+                            setPadding(0, dp(7), 0, 0)
+                        }
+                    )
+                }
+
+                listaModos.addView(
+                    cartaoModo,
+                    LinearLayout.LayoutParams(-1, -2).apply {
+                        bottomMargin = dp(9)
+                    }
+                )
+            }
+        }
+
+        atualizarVelocidadeSelecionada()
+
+        conteudoVelocidade.addView(
+            txt(
+                "O intervalo controla a frequência de leitura das janelas USSD. A velocidade real também depende da resposta da rede.",
+                11f,
+                lightBlue
+            )
+        )
+
+        adicionarSecao(
+            "Velocidade do motor USSD",
+            "● Automático",
+            conteudoVelocidade,
+            cyan
+        )
+
         
 // ============================================================
 // AVISOS POR VOZ
