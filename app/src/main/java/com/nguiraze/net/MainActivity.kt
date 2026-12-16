@@ -2687,7 +2687,7 @@ seta.text = "⌄"
 
             linhaAtiva.addView(
                 txt(
-                    "$modo[3] ms",
+                    "${modo[3]}ms",
                     15f,
                     corModo,
                     true
