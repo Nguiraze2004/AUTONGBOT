@@ -2626,11 +2626,11 @@ seta.text = "⌄"
         val vermelho = Color.rgb(245, 85, 85)
 
         val modosVelocidade = listOf(
-            Triple("seguro", "Seguro", "Máxima fiabilidade.", 900L),
-            Triple("automatico", "Automático", "O bot escolhe o melhor para cada marca.", 650L),
-            Triple("rapido", "Rápido", "Escreve e envia logo que o diálogo aparece.", 400L),
-            Triple("ultra", "Ultra", "Leitura mais frequente. Modo avançado.", 250L)
-        )
+    arrayOf("seguro", "Seguro", "Máxima fiabilidade.", "900"),
+    arrayOf("automatico", "Automático", "O bot escolhe o melhor para cada marca.", "600"),
+    arrayOf("rapido", "Rápido", "Escreve e envia logo que o diálogo aparece.", "400"),
+    arrayOf("ultra", "Ultra", "Leitura mais frequente. Modo avançado.", "200")
+) 
 
         val conteudoVelocidade = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
