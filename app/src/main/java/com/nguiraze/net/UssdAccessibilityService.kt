@@ -760,7 +760,7 @@ class UssdAccessibilityService : AccessibilityService() {
                 envioEmAndamento = false
             }
 
-        }, ATRASO_ENVIAR_MS)
+        }, atrasoEnviar())
     }
 
     // ============================================================
