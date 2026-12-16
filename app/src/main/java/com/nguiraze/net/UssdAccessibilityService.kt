@@ -775,7 +775,7 @@ class UssdAccessibilityService : AccessibilityService() {
 
         handler.postDelayed(
             repetirLeituraRunnable,
-            INTERVALO_MS
+            intervaloLeitura()
         )
     }
 
