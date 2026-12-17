@@ -2382,12 +2382,13 @@ ativoCard.addView(faixaNumero)
             }
         )
         linhaSaldoOutro.addView(
-            txt("↻", 16f, green, true).apply {
-                setPadding(dp(6), dp(2), dp(2), dp(2))
-                setOnClickListener {
-    solicitarConsultaSim(simAtivo, "megas")
-                }
-        )
+    txt("↻", 16f, green, true).apply {
+        setPadding(dp(6), dp(2), dp(2), dp(2))
+        setOnClickListener {
+            solicitarConsultaSim(outroSim, "megas")
+        }
+    }
+)            
         outroCard.addView(linhaSaldoOutro)
         content.addView(outroCard)
 
