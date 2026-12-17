@@ -589,6 +589,24 @@ class UssdAccessibilityService : AccessibilityService() {
     }
 
     // ============================================================
+// PROCESSAR CONSULTAS DOS SIMs
+// ============================================================
+
+private fun processarConsultaSim(
+    raiz: AccessibilityNodeInfo,
+    leitura: String
+) {
+    if (!consultaSimAtiva) return
+
+    val normalizada = normalizarTexto(leitura)
+
+    Log.d(
+        TAG,
+        "CONSULTA SIM | tipo=${consultaSimPrefs.getString("tipo", "")} | passo=$consultaSimPasso | $normalizada"
+    )
+}
+
+    // ============================================================
     // RESOLVER PASSO USSD
     // ============================================================
 
