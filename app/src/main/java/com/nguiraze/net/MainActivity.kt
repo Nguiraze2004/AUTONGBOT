@@ -2168,7 +2168,8 @@ class MainActivity : Activity() {
             txt("⌕ Actualizar", 12f, lightBlue, true).apply {
                 setPadding(dp(6), dp(4), dp(4), dp(4))
                 setOnClickListener {
-                    abrirDialogoEditarTexto(
+                solicitarConsultaSim(simAtivo, "numero")
+                }
                         "Número do SIM $simAtivo",
                         "Ex: 84xxxxxxx ou 25884xxxxxxx",
                         numAtivo,
