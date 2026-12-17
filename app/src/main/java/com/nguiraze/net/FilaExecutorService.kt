@@ -191,7 +191,7 @@ class FilaExecutorService : Service() {
 
                 when (tipo) {
                     "numero" -> iniciarConsultaSim("*111#", sim, tipo)
-                    "megas" -> iniciarConsultaSim("*100#", sim, tipo)
+                    "megas" -> iniciarConsultaSim("*100*03#", sim, tipo)
 
                     else -> {
                         Log.e(TAG, "Tipo de consulta inválido: $tipo")
