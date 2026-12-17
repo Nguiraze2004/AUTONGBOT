@@ -114,6 +114,11 @@ class UssdAccessibilityService : AccessibilityService() {
     private var respostaTentadaNoPasso = false
     private var resultadoJaTratado = false
     private var verificacaoAtiva = false
+    // Estado independente das consultas dos SIMs
+    private var consultaSimAtiva = false
+    private var consultaSimPasso = 0
+    private var consultaSimTentativas = 0
+    private var consultaSimId = ""
 
     // ============================================================
     // LEITURA REPETIDA DA JANELA USSD
