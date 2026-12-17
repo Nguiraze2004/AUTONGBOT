@@ -2058,6 +2058,49 @@ class MainActivity : Activity() {
         }
     }
 
+    
+    // ============================================================
+    // SOLICITAR CONSULTA REAL DO SIM
+    // ============================================================
+
+    private fun solicitarConsultaSim(
+        sim: Int,
+        tipo: String
+    ) {
+        if (!acessibilidadeAtiva()) {
+            Toast.makeText(
+                this,
+                "Ativa primeiro o serviço de acessibilidade.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        val intentConsulta = Intent(
+            this,
+            FilaExecutorService::class.java
+        ).apply {
+            action = FilaExecutorService.ACTION_CONSULTAR_SIM
+            putExtra(FilaExecutorService.EXTRA_SIM, sim)
+            putExtra(
+                FilaExecutorService.EXTRA_TIPO_CONSULTA,
+                tipo
+            )
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intentConsulta)
+        } else {
+            startService(intentConsulta)
+        }
+
+        Toast.makeText(
+            this,
+            "A consultar $tipo do SIM $sim...",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
     // ============================================================
     // 8. TELA DE GESTÃO DOS SIMs
     // ============================================================
