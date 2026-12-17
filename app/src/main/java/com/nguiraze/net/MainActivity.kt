@@ -2338,15 +2338,8 @@ ativoCard.addView(faixaNumero)
         faixaOutroNum.addView(
             txt("⌕ Consultar número", 12f, green, true).apply {
                 setOnClickListener {
-                    abrirDialogoEditarTexto(
-                        "Número do SIM $outroSim",
-                        "Ex: 86xxxxxxx ou 25886xxxxxxx",
-                        numOutro,
-                        InputType.TYPE_CLASS_PHONE
-                    ) { novoNum ->
-                        guardarNumeroSim(outroSim, novoNum)
-                        navegarPara("SIMs")
-                    }
+    solicitarConsultaSim(outroSim, "numero")
+                  }
                 }
             }
         )
