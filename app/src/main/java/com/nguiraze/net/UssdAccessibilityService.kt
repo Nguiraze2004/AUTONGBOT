@@ -773,8 +773,8 @@ if (consultaSimPasso == 0) {
         // PASSO 2: selecionar 1 - Consultar meu número
         if (consultaSimPasso == 2) {
             if (normalizada.contains("consultar meu numero")) {
-                enviarRespostaUssd(raiz, "1")
-                consultaSimPasso = 3
+                enviarRespostaConsultaSim("1", 3)
+                return
             }
             return
         }
