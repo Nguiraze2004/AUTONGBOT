@@ -2341,7 +2341,6 @@ ativoCard.addView(faixaNumero)
     solicitarConsultaSim(outroSim, "numero")
                   }
                 }
-            }
         )
         outroCard.addView(faixaOutroNum)
 
