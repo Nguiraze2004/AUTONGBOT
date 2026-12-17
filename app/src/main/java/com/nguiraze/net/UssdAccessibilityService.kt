@@ -764,8 +764,8 @@ if (consultaSimPasso == 0) {
             if (normalizada.contains("meu numero") ||
                 normalizada.contains("nutel")
             ) {
-                enviarRespostaUssd(raiz, "8")
-                consultaSimPasso = 2
+                enviarRespostaConsultaSim("8", 2)
+                return
             }
             return
         }
