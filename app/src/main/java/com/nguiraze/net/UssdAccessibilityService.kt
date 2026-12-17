@@ -803,8 +803,10 @@ return
         }
 
         if (consultaSimPasso == 3) {
-            val numero = Regex("""258(?:84|85|86|87)\d{7}""")
-                .find(normalizada)?.value
+            val textoNumerico = normalizada.filter { it.isDigit() }
+
+val numero = Regex("""258\d{9}""")
+    .find(textoNumerico)?.value
 
             if (numero != null) {
                 val sim = consultaSimPrefs.getInt("sim", 1).coerceIn(1, 2)
