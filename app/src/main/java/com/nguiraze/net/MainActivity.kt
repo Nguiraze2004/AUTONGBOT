@@ -2165,23 +2165,14 @@ class MainActivity : Activity() {
         )
         faixaNumero.addView(colNum, LinearLayout.LayoutParams(0, -2, 1f))
         faixaNumero.addView(
-            txt("⌕ Actualizar", 12f, lightBlue, true).apply {
-                setPadding(dp(6), dp(4), dp(4), dp(4))
-                setOnClickListener {
-                solicitarConsultaSim(simAtivo, "numero")
-                }
-                        "Número do SIM $simAtivo",
-                        "Ex: 84xxxxxxx ou 25884xxxxxxx",
-                        numAtivo,
-                        InputType.TYPE_CLASS_PHONE
-                    ) { novoNum ->
-                        guardarNumeroSim(simAtivo, novoNum)
-                        navegarPara("SIMs")
-                    }
-                }
-            }
-        )
-        ativoCard.addView(faixaNumero)
+    txt("⌕ Actualizar", 12f, lightBlue, true).apply {
+        setPadding(dp(6), dp(4), dp(4), dp(4))
+        setOnClickListener {
+            solicitarConsultaSim(simAtivo, "numero")
+        }
+    }
+)
+ativoCard.addView(faixaNumero)
 
         val linhaEstado = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
