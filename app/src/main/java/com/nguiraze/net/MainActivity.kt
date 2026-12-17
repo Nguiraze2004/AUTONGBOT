@@ -2118,6 +2118,16 @@ class MainActivity : Activity() {
         val numOutro = obterNumeroSim(outroSim)
         val saldoAtivo = obterSaldoSim(simAtivo)
         val saldoOutro = obterSaldoSim(outroSim)
+        val consultaPrefs = getSharedPreferences(
+         "nguiraze_sim_consultas",
+          MODE_PRIVATE
+          )
+ 
+        val mbAtivo = consultaPrefs.getInt("mb_sim_$simAtivo", 0)
+        val gbAtivo = consultaPrefs.getFloat("gb_sim_$simAtivo", 0f)
+
+        val mbOutro = consultaPrefs.getInt("mb_sim_$outroSim", 0)
+        val gbOutro = consultaPrefs.getFloat("gb_sim_$outroSim", 0f)
 
         val progressoAtivo = if (limiteAtual > 0) {
             (usadosAtivo.toFloat() / limiteAtual.toFloat()).coerceIn(0f, 1f)
