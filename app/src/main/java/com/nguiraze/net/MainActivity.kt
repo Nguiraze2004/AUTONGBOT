@@ -2408,6 +2408,21 @@ linhaSaldoOutro.addView(
 )
 
 outroCard.addView(linhaSaldoOutro)
+
+outroCard.addView(
+    txt(
+        if (mbOutro > 0)
+            "🌐 Internet: $mbOutro MB  |  ${String.format("%.2f", gbOutro)} GB"
+        else
+            "🌐 Internet: Ainda não consultada",
+        12f,
+        cyan,
+        true
+    ).apply {
+        setPadding(0, dp(8), 0, dp(4))
+    }
+)
+
 content.addView(outroCard)
 
 
