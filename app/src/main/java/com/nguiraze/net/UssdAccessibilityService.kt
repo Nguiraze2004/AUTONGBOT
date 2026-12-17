@@ -743,8 +743,7 @@ return
 // ============================================================
 // PROCESSAR CONSULTAS DOS SIMs
 // ============================================================
-
-private fun processarConsultaSim(
+    private fun processarConsultaSim(
     raiz: AccessibilityNodeInfo,
     leitura: String
 ) {
@@ -758,19 +757,20 @@ private fun processarConsultaSim(
         "CONSULTA SIM | tipo=$tipo | passo=$consultaSimPasso | $normalizada"
     )
 
+    // ========================================================
+    // CONSULTAR NÚMERO
+    // ========================================================
+
     if (tipo == "numero") {
 
-// PASSO 0: selecionar 11 - Serviços
-if (consultaSimPasso == 0) {
-    if (normalizada.contains("servicos") ||
-        normalizada.contains("servicos vodacom")
-    ) {
-        enviarRespostaConsultaSim("11", 1)
-        return
-    }
-    return
-}
-        // PASSO 1: selecionar 8 - Meu número/NUTEL
+        if (consultaSimPasso == 0) {
+            if (normalizada.contains("servicos")) {
+                enviarRespostaConsultaSim("11", 1)
+                return
+            }
+            return
+        }
+
         if (consultaSimPasso == 1) {
             if (normalizada.contains("meu numero") ||
                 normalizada.contains("nutel")
@@ -781,7 +781,6 @@ if (consultaSimPasso == 0) {
             return
         }
 
-        // PASSO 2: selecionar 1 - Consultar meu número
         if (consultaSimPasso == 2) {
             if (normalizada.contains("consultar meu numero")) {
                 enviarRespostaConsultaSim("1", 3)
@@ -790,7 +789,6 @@ if (consultaSimPasso == 0) {
             return
         }
 
-        // PASSO 3: capturar número e confirmar OK
         if (consultaSimPasso == 3) {
             val numero = Regex("""258(?:84|85|86|87)\d{7}""")
                 .find(normalizada)?.value
@@ -803,14 +801,58 @@ if (consultaSimPasso == 0) {
                     .apply()
 
                 consultaSimAtiva = false
+                consultaSimPollingIniciado = false
+
+                handler.removeCallbacks(repetirConsultaSimRunnable)
 
                 clicarBotaoOk(raiz, 0)
 
                 Log.i(TAG, "Número do SIM capturado: $numero")
             }
         }
+
+        return
+    }
+
+    // ========================================================
+    // CONSULTAR MB
+    // ========================================================
+
+    if (tipo == "megas") {
+
+        val resultado = Regex(
+            """internet\s*:\s*(\d+)\s*mb\b""",
+            RegexOption.IGNORE_CASE
+        ).find(leitura)
+
+        val mb = resultado?.groupValues?.get(1)?.toIntOrNull()
+
+        if (mb != null) {
+            val gb = mb / 1024.0
+            val sim = consultaSimPrefs.getInt("sim", 1)
+
+            consultaSimPrefs.edit()
+                .putInt("mb_sim_$sim", mb)
+                .putFloat("gb_sim_$sim", gb.toFloat())
+                .putString("estado", "CONCLUIDO")
+                .putBoolean("ativo", false)
+                .apply()
+
+            consultaSimAtiva = false
+            consultaSimPollingIniciado = false
+
+            handler.removeCallbacks(repetirConsultaSimRunnable)
+
+            clicarBotaoOk(raiz, 0)
+
+            Log.i(
+                TAG,
+                "SIM $sim: Internet capturada: $mb MB (${String.format("%.2f", gb)} GB)"
+            )
+        }
     }
 }
+
 
 
     // ============================================================
