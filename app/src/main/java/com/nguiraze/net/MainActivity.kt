@@ -102,6 +102,46 @@ class MainActivity : Activity() {
 
     private val white = Color.WHITE
     private val lightBlue = Color.rgb(151, 161, 177)
+    // ============================================================
+// IDENTIFICAR OPERADORA DE CADA SIM
+// ============================================================
+
+private fun obterOperadoraSim(slotSim: Int): String {
+    if (
+        ActivityCompat.checkSelfPermission(
+            this,
+            Manifest.permission.READ_PHONE_STATE
+        ) != PackageManager.PERMISSION_GRANTED
+    ) {
+        return "DESCONHECIDA"
+    }
+
+    return try {
+        val subscriptionManager =
+            getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE)
+                    as SubscriptionManager
+
+        val assinaturas =
+            subscriptionManager.activeSubscriptionInfoList ?: return "DESCONHECIDA"
+
+        val info = assinaturas.firstOrNull {
+            it.simSlotIndex == slotSim - 1
+        } ?: return "DESCONHECIDA"
+
+        val operadora = info.carrierName?.toString()
+            ?.uppercase(Locale.ROOT)
+            ?: ""
+
+        when {
+            operadora.contains("VODACOM") -> "VODACOM"
+            operadora.contains("MOVITEL") -> "MOVITEL"
+            else -> "DESCONHECIDA"
+        }
+    } catch (e: Exception) {
+        Log.e("NGUIRAZE_SIM", "Erro ao identificar operadora", e)
+        "DESCONHECIDA"
+    }
+}
 
     // -------------------- ELEMENTOS PRINCIPAIS --------------------
 
