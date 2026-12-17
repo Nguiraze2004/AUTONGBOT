@@ -43,6 +43,15 @@ class UssdAccessibilityService : AccessibilityService() {
     }
 
     // ============================================================
+    // SESSÃO INDEPENDENTE DE CONSULTAS DOS SIMs
+    // ============================================================
+
+    private val consultaSimPrefs by lazy {
+    getSharedPreferences("nguiraze_sim_consultas", MODE_PRIVATE)
+    
+    }
+
+    // ============================================================
     // CONFIGURAÇÃO DE VELOCIDADE USSD
     // ============================================================
 
