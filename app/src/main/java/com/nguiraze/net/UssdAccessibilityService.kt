@@ -940,7 +940,7 @@ if (consultaSimPasso == 0) {
 // ENVIAR RESPOSTA DAS CONSULTAS DOS SIMs
 // ============================================================
 
-  vprivate fun enviarRespostaConsultaSim(
+    private fun enviarRespostaConsultaSim(
     texto: String,
     proximoPasso: Int
 ) {
