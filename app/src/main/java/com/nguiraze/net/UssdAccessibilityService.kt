@@ -119,6 +119,7 @@ class UssdAccessibilityService : AccessibilityService() {
     private var consultaSimPasso = 0
     private var consultaSimTentativas = 0
     private var consultaSimId = ""
+    private var consultaSimPollingIniciado = false
 
     // ============================================================
     // LEITURA REPETIDA DA JANELA USSD
