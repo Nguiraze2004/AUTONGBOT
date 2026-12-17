@@ -1062,6 +1062,71 @@ anunciarInicioVoz(id, numero, megas)
 iniciarUssd("*162#", sim, pedidoJson, novaFila)
     }
 
+    
+    // ============================================================
+    // INICIAR CONSULTA INDEPENDENTE DOS SIMs
+    // ============================================================
+
+    @SuppressLint("MissingPermission")
+    private fun iniciarConsultaSim(
+        codigoUssd: String,
+        slotSim: Int,
+        tipo: String
+    ) {
+        val phoneAccount = obterPhoneAccountHandle(slotSim)
+
+        if (phoneAccount == null) {
+            Log.e(TAG, "Não foi possível identificar SIM $slotSim para consulta.")
+            consultaSimPrefs.edit()
+                .putBoolean("ativo", false)
+                .putString("estado", "SIM_NAO_IDENTIFICADO")
+                .apply()
+            return
+        }
+
+        val idConsulta = System.currentTimeMillis().toString()
+
+        consultaSimPrefs.edit()
+            .putBoolean("ativo", true)
+            .putString("id", idConsulta)
+            .putString("tipo", tipo)
+            .putInt("sim", slotSim)
+            .putLong("timestamp", System.currentTimeMillis())
+            .putInt("passo", 0)
+            .putString("estado", "INICIANDO")
+            .apply()
+
+        try {
+            acordarEcraSeNecessario()
+
+            val uri = Uri.parse("tel:" + Uri.encode(codigoUssd))
+            val telecomManager = getSystemService(TelecomManager::class.java)
+
+            val extras = Bundle().apply {
+                putParcelable(
+                    TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
+                    phoneAccount
+                )
+            }
+
+            telecomManager.placeCall(uri, extras)
+
+            Log.i(
+                TAG,
+                "Consulta $tipo iniciada pelo SIM $slotSim."
+            )
+
+        } catch (e: Exception) {
+            Log.e(TAG, "Falha ao iniciar consulta pelo SIM $slotSim.", e)
+
+            consultaSimPrefs.edit()
+                .putBoolean("ativo", false)
+                .putString("estado", "ERRO_AO_INICIAR")
+                .apply()
+        }
+    }
+
+
     // ============================================================
     // INICIAR USSD
     // ============================================================
