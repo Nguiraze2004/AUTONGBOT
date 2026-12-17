@@ -2202,7 +2202,7 @@ private fun obterOperadoraSim(slotSim: Int): String {
             )
             addView(
                 pillBadge(
-                    if (simAtivo == 1) "VODACOM" else "MOVITEL",
+                    if obterOperadoraSim(simAtivo)",
                     red,
                     Color.rgb(75, 18, 24),
                     red
