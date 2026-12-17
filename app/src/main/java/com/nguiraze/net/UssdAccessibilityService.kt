@@ -125,20 +125,31 @@ class UssdAccessibilityService : AccessibilityService() {
     // LEITURA REPETIDA DA JANELA USSD
     // ============================================================
 
-    private val repetirLeituraRunnable = object : Runnable {
+   private val repetirConsultaSimRunnable = object : Runnable {
     override fun run() {
-        if (!pedidoPrefs.getBoolean("ativo", false)) {
-            verificacaoAtiva = false
+        if (
+            !consultaSimAtiva ||
+            !consultaSimPrefs.getBoolean("ativo", false)
+        ) {
+            consultaSimAtiva = false
+            consultaSimPollingIniciado = false
             return
         }
 
-        if (tentativasLeitura >= maxTentativas()) {
-            verificacaoAtiva = false
-            finalizarPorTimeout()
+        if (consultaSimTentativas >= maxTentativas()) {
+            consultaSimAtiva = false
+            consultaSimPollingIniciado = false
+
+            consultaSimPrefs.edit()
+                .putBoolean("ativo", false)
+                .putString("estado", "TIMEOUT")
+                .apply()
+
+            Log.w(TAG, "Consulta do SIM terminou por timeout.")
             return
         }
 
-        tentativasLeitura++
+        consultaSimTentativas++
 
         val raiz = rootInActiveWindow
 
@@ -151,26 +162,32 @@ class UssdAccessibilityService : AccessibilityService() {
                 .trim()
 
             if (leitura.isNotBlank()) {
-                processarJanela(
-                    raiz,
-                    pacoteUltimaJanela,
-                    leitura
-                )
+                processarConsultaSim(raiz, leitura)
             }
         }
 
         if (
-            pedidoPrefs.getBoolean("ativo", false) &&
-            verificacaoAtiva &&
-            tentativasLeitura < maxTentativas()
+            consultaSimAtiva &&
+            consultaSimPrefs.getBoolean("ativo", false) &&
+            consultaSimTentativas < maxTentativas()
         ) {
-            handler.postDelayed(this, intervaloLeitura())
-        } else {
-            verificacaoAtiva = false
+            handler.postDelayed(
+                this,
+                intervaloLeitura()
+            )
+        } else if (consultaSimTentativas >= maxTentativas()) {
+            consultaSimAtiva = false
+            consultaSimPollingIniciado = false
+
+            consultaSimPrefs.edit()
+                .putBoolean("ativo", false)
+                .putString("estado", "TIMEOUT")
+                .apply()
+
+            Log.w(TAG, "Consulta do SIM terminou por timeout.")
         }
     }
 }
-  
     // ============================================================
     // LEITURA REPETIDA DAS CONSULTAS DOS SIMs
     // ============================================================
