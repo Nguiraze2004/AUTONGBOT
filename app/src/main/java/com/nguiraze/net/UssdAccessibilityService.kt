@@ -189,61 +189,6 @@ class UssdAccessibilityService : AccessibilityService() {
         }
     }
 }
-    // ============================================================
-    // LEITURA REPETIDA DAS CONSULTAS DOS SIMs
-    // ============================================================
-
-    private val repetirConsultaSimRunnable = object : Runnable {
-        override fun run() {
-            if (
-                !consultaSimAtiva ||
-                !consultaSimPrefs.getBoolean("ativo", false)
-            ) {
-                consultaSimAtiva = false
-                return
-            }
-
-            if (consultaSimTentativas >= maxTentativas()) {
-                consultaSimAtiva = false
-
-                consultaSimPrefs.edit()
-                    .putBoolean("ativo", false)
-                    .putString("estado", "TIMEOUT")
-                    .apply()
-
-                Log.w(TAG, "Consulta do SIM terminou por timeout.")
-                return
-            }
-
-            consultaSimTentativas++
-
-            val raiz = rootInActiveWindow
-
-            if (raiz != null) {
-                val textos = mutableListOf<String>()
-                analisarElementos(raiz, 0, textos)
-
-                val leitura = textos.distinct()
-                    .joinToString("\n")
-                    .trim()
-
-                if (leitura.isNotBlank()) {
-                    processarConsultaSim(raiz, leitura)
-                }
-            }
-
-            if (
-                consultaSimAtiva &&
-                consultaSimPrefs.getBoolean("ativo", false) &&
-                consultaSimTentativas < maxTentativas()
-            ) {
-                handler.postDelayed(
-                    this,
-                    intervaloLeitura()
-                )
-            }
-        }
-    }
 
     // ============================================================
     // INICIAR LEITURA INDEPENDENTE DOS SIMs
