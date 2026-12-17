@@ -300,6 +300,26 @@ class UssdAccessibilityService : AccessibilityService() {
             .trim()
 
         if (leitura.isBlank()) return
+        
+ // ============================================================
+// RECUPERAR SESSÃO DE CONSULTA DOS SIMs
+// ============================================================
+
+if (
+    !consultaSimAtiva &&
+    consultaSimPrefs.getBoolean("ativo", false)
+) {
+    consultaSimAtiva = true
+    consultaSimTentativas = 0
+
+    consultaSimId =
+        consultaSimPrefs.getString("id", "") ?: ""
+
+    Log.d(
+        TAG,
+        "Sessão de consulta recuperada: $consultaSimId"
+    )
+}
         // ============================================================
         // VERIFICAR CONSULTA INDEPENDENTE DOS SIMs
         // ============================================================
