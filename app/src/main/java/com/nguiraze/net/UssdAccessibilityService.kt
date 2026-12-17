@@ -1396,6 +1396,7 @@ private fun processarConsultaSim(
         }
     }
 
+    
     // ============================================================
     // INTERRUPÇÃO E DESTRUIÇÃO
     // ============================================================
@@ -1404,6 +1405,8 @@ private fun processarConsultaSim(
         Log.e(TAG, "ON_INTERRUPT: serviço interrompido pelo Android")
 
         cancelarTimers()
+        handler.removeCallbacks(repetirConsultaSimRunnable)
+        consultaSimAtiva = false
         handler.removeCallbacksAndMessages(null)
 
         envioEmAndamento = false
@@ -1413,10 +1416,11 @@ private fun processarConsultaSim(
         Log.e(TAG, "ON_DESTROY: serviço destruído pelo Android")
 
         cancelarTimers()
+        handler.removeCallbacks(repetirConsultaSimRunnable)
+        consultaSimAtiva = false
         handler.removeCallbacksAndMessages(null)
 
         envioEmAndamento = false
 
         super.onDestroy()
     }
-}
