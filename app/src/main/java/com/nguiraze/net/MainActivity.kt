@@ -2390,7 +2390,7 @@ ativoCard.addView(faixaNumero)
             background = roundRect(Color.rgb(12, 38, 28), green, 12)
         }
 
-        val operadoraOutro = if (outroSim == 1) "VODACOM" else "MOVITEL"
+        val operadoraOutro = obterOperadoraSim(outroSim)
         val rotuloOutro = if (numOutro.isNotBlank()) "$numOutro · $operadoraOutro" else operadoraOutro
 
         faixaOutroNum.addView(
