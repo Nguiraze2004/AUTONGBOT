@@ -181,6 +181,24 @@ class FilaExecutorService : Service() {
         startForeground(NOTIFICATION_ID, notificacao)
 
         when (intent?.action) {
+            
+            ACTION_CONSULTAR_SIM -> {
+                val sim =
+                    intent.getIntExtra(EXTRA_SIM, 1).coerceIn(1, 2)
+
+                val tipo =
+                    intent.getStringExtra(EXTRA_TIPO_CONSULTA) ?: ""
+
+                when (tipo) {
+                    "numero" -> iniciarConsultaSim("*111#", sim, tipo)
+                    "megas" -> iniciarConsultaSim("*100#", sim, tipo)
+
+                    else -> {
+                        Log.e(TAG, "Tipo de consulta inválido: $tipo")
+                    }
+                }
+            }
+
             ACTION_DEFINIR_SIM_MANUAL -> {
                 val simEscolhido =
                     intent.getIntExtra(EXTRA_SIM, 1).coerceIn(1, 2)
