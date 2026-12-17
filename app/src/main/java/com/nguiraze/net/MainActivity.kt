@@ -2258,7 +2258,7 @@ ativoCard.addView(faixaNumero)
             txt("↻", 16f, green, true).apply {
                 setPadding(dp(6), dp(4), dp(2), dp(4))
                 setOnClickListener {
-                    if (progressoAtivo >= 0f) navegarPara("SIMs")
+    solicitarConsultaSim(simAtivo, "megas")
                 }
             }
         )
