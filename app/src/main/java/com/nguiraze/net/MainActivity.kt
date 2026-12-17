@@ -2358,23 +2358,25 @@ ativoCard.addView(faixaNumero)
             ),
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-        linhaSaldoOutro.addView(
-            txt("✎", 15f, lightBlue).apply {
-                setPadding(dp(8), dp(2), dp(8), dp(2))
-                setOnClickListener {
-                    abrirDialogoEditarTexto(
-                        "Saldo do SIM $outroSim",
-                        "Ex: 200 MB ou 15 MT",
-                        saldoOutro,
-                        InputType.TYPE_CLASS_TEXT
-                    ) { novoSaldo ->
-                        guardarSaldoSim(outroSim, novoSaldo)
-                        navegarPara("SIMs")
-                    }
-                }
-            }
         
-            linhaSaldoOutro.addView(
+linhaSaldoOutro.addView(
+    txt("✎", 15f, lightBlue).apply {
+        setPadding(dp(8), dp(2), dp(8), dp(2))
+        setOnClickListener {
+            abrirDialogoEditarTexto(
+                "Saldo do SIM $outroSim",
+                "Ex: 200 MB ou 15 MT",
+                saldoOutro,
+                InputType.TYPE_CLASS_TEXT
+            ) { novoSaldo ->
+                guardarSaldoSim(outroSim, novoSaldo)
+                navegarPara("SIMs")
+            }
+        }
+    }
+)
+
+linhaSaldoOutro.addView(
     txt("↻", 16f, green, true).apply {
         setPadding(dp(6), dp(2), dp(2), dp(2))
         setOnClickListener {
@@ -2385,6 +2387,7 @@ ativoCard.addView(faixaNumero)
 
 outroCard.addView(linhaSaldoOutro)
 content.addView(outroCard)
+
 
         val sobraAtiva = preferencias.getBoolean("sobra_auto_ativa", false)
         val sobraNumero = preferencias.getString("sobra_auto_numero", "") ?: ""
