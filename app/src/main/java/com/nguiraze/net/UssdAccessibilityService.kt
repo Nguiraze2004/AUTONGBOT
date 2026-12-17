@@ -803,38 +803,46 @@ return
         }
 
         if (consultaSimPasso == 3) {
-            val textoNumerico = normalizada.filter { it.isDigit() }
 
-val numero = Regex("""258\d{9}""")
-    .find(textoNumerico)?.value
+    val textoNumerico = normalizada.filter { it.isDigit() }
 
-            if (numero != null) {
-                val sim = consultaSimPrefs.getInt("sim", 1).coerceIn(1, 2)
+    val numero = Regex("""258\d{9}""")
+        .find(textoNumerico)?.value
 
-getSharedPreferences(
-    "nguiraze_net_dados",
-    MODE_PRIVATE
-).edit()
-    .putString(
-        if (sim == 1) "sim1_numero" else "sim2_numero",
-        numero
-    )
-    .apply()
+    if (numero != null) {
 
-consultaSimPrefs.edit()
-    .putString("numero", numero)
-    .putString("estado", "CONCLUIDO")
-    .putBoolean("ativo", false)
-    .apply()
-                consultaSimAtiva = false
-                consultaSimPollingIniciado = false
+        val sim = consultaSimPrefs
+            .getInt("sim", 1)
+            .coerceIn(1, 2)
 
-                handler.removeCallbacks(repetirConsultaSimRunnable)
+        val chave = if (sim == 1) {
+            "sim1_numero"
+        } else {
+            "sim2_numero"
+        }
 
-                clicarBotaoOk(raiz, 0)
+        getSharedPreferences(
+            "nguiraze_net_dados",
+            MODE_PRIVATE
+        ).edit()
+            .putString(chave, numero)
+            .commit()
 
-                Log.i(TAG, "Número do SIM capturado: $numero")
-            }
+        consultaSimPrefs.edit()
+            .putString("numero", numero)
+            .putString("estado", "CONCLUIDO")
+            .putBoolean("ativo", false)
+            .apply()
+
+        consultaSimAtiva = false
+        consultaSimPollingIniciado = false
+
+        handler.removeCallbacks(repetirConsultaSimRunnable)
+
+        clicarBotaoOk(raiz, 0)
+
+        Log.i(TAG, "Número do SIM $sim guardado: $numero")
+    }
         }
 
         return
