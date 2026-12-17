@@ -2273,6 +2273,19 @@ ativoCard.addView(faixaNumero)
             }
         )
         ativoCard.addView(barraSyncSim)
+        ativoCard.addView(
+    txt(
+        if (mbAtivo > 0)
+            "🌐 Internet: $mbAtivo MB  |  ${String.format("%.2f", gbAtivo)} GB"
+        else
+            "🌐 Internet: Ainda não consultada",
+        12f,
+        cyan,
+        true
+    ).apply {
+        setPadding(0, dp(8), 0, dp(4))
+    }
+)
         content.addView(ativoCard)
 
         content.addView(
