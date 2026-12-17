@@ -749,17 +749,16 @@ private fun processarConsultaSim(
 
     if (tipo == "numero") {
 
-        // PASSO 0: selecionar 11 - Serviços
-        if (consultaSimPasso == 0) {
-            if (normalizada.contains("servicos") ||
-                normalizada.contains("servicos vodacom")
-            ) {
-                enviarRespostaUssd(raiz, "11")
-                consultaSimPasso = 1
-            }
-            return
-        }
-
+// PASSO 0: selecionar 11 - Serviços
+if (consultaSimPasso == 0) {
+    if (normalizada.contains("servicos") ||
+        normalizada.contains("servicos vodacom")
+    ) {
+        enviarRespostaConsultaSim("11", 1)
+        return
+    }
+    return
+}
         // PASSO 1: selecionar 8 - Meu número/NUTEL
         if (consultaSimPasso == 1) {
             if (normalizada.contains("meu numero") ||
