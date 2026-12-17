@@ -47,7 +47,9 @@ import android.widget.RadioGroup
 import android.widget.RadioButton
 import android.speech.tts.UtteranceProgressListener
 import android.widget.SeekBar
-
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
+import android.telephony.SubscriptionInfo
 // ============================================================
 // 1. MODELOS
 // ============================================================
