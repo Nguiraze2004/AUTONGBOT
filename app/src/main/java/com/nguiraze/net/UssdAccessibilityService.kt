@@ -228,6 +228,30 @@ class UssdAccessibilityService : AccessibilityService() {
             .trim()
 
         if (leitura.isBlank()) return
+                // ============================================================
+        // VERIFICAR CONSULTA INDEPENDENTE DOS SIMs
+        // ============================================================
+
+        if (consultaSimAtiva) {
+            pacoteUltimaJanela = pacote
+
+            if (ehDialogoEscolhaSim(leitura)) {
+                val simDesejado =
+                    consultaSimPrefs.getInt("sim", 1).coerceIn(1, 2)
+
+                if (selecionarCartaoSim(raiz, simDesejado)) {
+                    Log.d(TAG, "SIM $simDesejado selecionado para consulta.")
+                    iniciarTentativas()
+                }
+
+                return
+            }
+
+            if (!ehJanelaSistemaOuTelefone(pacote, leitura)) return
+
+            processarConsultaSim(raiz, leitura)
+            return
+        }
 
         val agora = System.currentTimeMillis()
 
