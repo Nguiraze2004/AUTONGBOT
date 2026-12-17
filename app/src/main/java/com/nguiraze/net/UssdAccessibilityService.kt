@@ -704,7 +704,8 @@ if (
         preencherEAguardarEnviar(resposta)
     }
 
-    // ============================================================
+    
+// ============================================================
 // PROCESSAR CONSULTAS DOS SIMs
 // ============================================================
 
@@ -715,12 +716,68 @@ private fun processarConsultaSim(
     if (!consultaSimAtiva) return
 
     val normalizada = normalizarTexto(leitura)
+    val tipo = consultaSimPrefs.getString("tipo", "") ?: ""
 
     Log.d(
         TAG,
-        "CONSULTA SIM | tipo=${consultaSimPrefs.getString("tipo", "")} | passo=$consultaSimPasso | $normalizada"
+        "CONSULTA SIM | tipo=$tipo | passo=$consultaSimPasso | $normalizada"
     )
+
+    if (tipo == "numero") {
+
+        // PASSO 0: selecionar 11 - Serviços
+        if (consultaSimPasso == 0) {
+            if (normalizada.contains("servicos") ||
+                normalizada.contains("servicos vodacom")
+            ) {
+                enviarRespostaUssd(raiz, "11")
+                consultaSimPasso = 1
+            }
+            return
+        }
+
+        // PASSO 1: selecionar 8 - Meu número/NUTEL
+        if (consultaSimPasso == 1) {
+            if (normalizada.contains("meu numero") ||
+                normalizada.contains("nutel")
+            ) {
+                enviarRespostaUssd(raiz, "8")
+                consultaSimPasso = 2
+            }
+            return
+        }
+
+        // PASSO 2: selecionar 1 - Consultar meu número
+        if (consultaSimPasso == 2) {
+            if (normalizada.contains("consultar meu numero")) {
+                enviarRespostaUssd(raiz, "1")
+                consultaSimPasso = 3
+            }
+            return
+        }
+
+        // PASSO 3: capturar número e confirmar OK
+        if (consultaSimPasso == 3) {
+            val numero = Regex("""258(?:84|85|86|87)\d{7}""")
+                .find(normalizada)?.value
+
+            if (numero != null) {
+                consultaSimPrefs.edit()
+                    .putString("numero", numero)
+                    .putString("estado", "CONCLUIDO")
+                    .putBoolean("ativo", false)
+                    .apply()
+
+                consultaSimAtiva = false
+
+                clicarBotaoOk(raiz)
+
+                Log.i(TAG, "Número do SIM capturado: $numero")
+            }
+        }
+    }
 }
+
 
     // ============================================================
     // RESOLVER PASSO USSD
