@@ -341,8 +341,9 @@ if (
 
             if (!ehJanelaSistemaOuTelefone(pacote, leitura)) return
 
-            processarConsultaSim(raiz, leitura)
-            return
+iniciarTentativasConsultaSim()
+processarConsultaSim(raiz, leitura)
+return
         }
 
         val agora = System.currentTimeMillis()
