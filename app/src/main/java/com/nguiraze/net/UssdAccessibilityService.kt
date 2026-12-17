@@ -992,6 +992,77 @@ private fun processarConsultaSim(
         }, atrasoEnviar())
     }
 
+// ============================================================
+// ENVIAR RESPOSTA DAS CONSULTAS DOS SIMs
+// ============================================================
+
+  vprivate fun enviarRespostaConsultaSim(
+    texto: String,
+    proximoPasso: Int
+) {
+    if (consultaSimEnvioEmAndamento) return
+    if (!consultaSimAtiva) return
+
+    consultaSimEnvioEmAndamento = true
+
+    val idEnvio = consultaSimId
+
+    val raiz = rootInActiveWindow
+    if (raiz == null) {
+        consultaSimEnvioEmAndamento = false
+        return
+    }
+
+    val campo = encontrarCampoEditavel(raiz, 0)
+
+    if (campo == null) {
+        consultaSimEnvioEmAndamento = false
+        Log.w(TAG, "Campo USSD não encontrado para resposta: $texto")
+        return
+    }
+
+    if (!preencherCampoTexto(campo, texto)) {
+        consultaSimEnvioEmAndamento = false
+        Log.w(TAG, "Falha ao preencher resposta USSD: $texto")
+        return
+    }
+
+    handler.postDelayed({
+        try {
+            if (!consultaSimAtiva) return@postDelayed
+
+            if (consultaSimId != idEnvio) return@postDelayed
+
+            if (
+                !consultaSimPrefs.getBoolean("ativo", false) ||
+                (consultaSimPrefs.getString("id", "") ?: "") != idEnvio
+            ) {
+                return@postDelayed
+            }
+
+            val janela = rootInActiveWindow ?: return@postDelayed
+
+            if (clicarBotaoEnvio(janela, 0)) {
+                consultaSimPasso = proximoPasso
+
+                consultaSimPrefs.edit()
+                    .putInt("passo", proximoPasso)
+                    .apply()
+
+                Log.i(
+                    TAG,
+                    "Consulta SIM: resposta $texto enviada. Próximo passo=$proximoPasso"
+                )
+            } else {
+                Log.w(TAG, "Botão Enviar não encontrado para: $texto")
+            }
+
+        } finally {
+            consultaSimEnvioEmAndamento = false
+        }
+    }, atrasoEnviar())
+}
+
     // ============================================================
     // TENTATIVAS
     // ============================================================
