@@ -338,9 +338,15 @@ private fun iniciarTentativasConsultaSim() {
  // ============================================================
  // RECUPERAR SESSÃO DE CONSULTA DOS SIMs
  // ============================================================
+  val novoIdConsulta =
+    consultaSimPrefs.getString("id", "") ?: ""
+
 if (
-    !consultaSimAtiva &&
-    consultaSimPrefs.getBoolean("ativo", false)
+    consultaSimPrefs.getBoolean("ativo", false) &&
+    (
+        !consultaSimAtiva ||
+        consultaSimId != novoIdConsulta
+    )
 ) {
     consultaSimAtiva = true
     consultaSimTentativas = 0
