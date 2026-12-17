@@ -2374,16 +2374,17 @@ ativoCard.addView(faixaNumero)
                 }
             }
         )
-        linhaSaldoOutro.addView(
-    txt("↻", 16f, green, true).apply {
-        setPadding(dp(6), dp(2), dp(2), dp(2))
-        setOnClickListener {
-            solicitarConsultaSim(outroSim, "megas")
-        }
-    }
-)            
+                linhaSaldoOutro.addView(
+            txt("↻", 16f, green, true).apply {
+                setPadding(dp(6), dp(2), dp(2), dp(2))
+                setOnClickListener {
+                    solicitarConsultaSim(outroSim, "megas")
+                }
+            }
+        )
+
         outroCard.addView(linhaSaldoOutro)
-        content.addView(outroCard)
+        content.addView(outroCard))
 
         val sobraAtiva = preferencias.getBoolean("sobra_auto_ativa", false)
         val sobraNumero = preferencias.getString("sobra_auto_numero", "") ?: ""
