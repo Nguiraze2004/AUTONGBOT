@@ -300,7 +300,7 @@ class UssdAccessibilityService : AccessibilityService() {
             .trim()
 
         if (leitura.isBlank()) return
-                // ============================================================
+        // ============================================================
         // VERIFICAR CONSULTA INDEPENDENTE DOS SIMs
         // ============================================================
 
@@ -313,7 +313,7 @@ class UssdAccessibilityService : AccessibilityService() {
 
                 if (selecionarCartaoSim(raiz, simDesejado)) {
                     Log.d(TAG, "SIM $simDesejado selecionado para consulta.")
-                    iniciarTentativas()
+                    iniciarTentativasConsultaSim()
                 }
 
                 return
