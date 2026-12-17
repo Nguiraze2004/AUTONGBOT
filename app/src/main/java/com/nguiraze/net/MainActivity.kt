@@ -2202,10 +2202,11 @@ private fun obterOperadoraSim(slotSim: Int): String {
             )
             addView(
                 pillBadge(
-                    if obterOperadoraSim(simAtivo)",
-                    red,
-                    Color.rgb(75, 18, 24),
-                    red
+    obterOperadoraSim(simAtivo),
+    red,
+    Color.rgb(75, 18, 24),
+    red
+)
                 ).apply {
                     setPadding(dp(6), dp(2), dp(6), dp(2))
                 }
