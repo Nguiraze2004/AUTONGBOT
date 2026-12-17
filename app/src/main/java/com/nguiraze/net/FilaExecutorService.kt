@@ -1108,7 +1108,7 @@ iniciarUssd("*162#", sim, pedidoJson, novaFila)
     .putInt("passo", 0)
     .apply()
 
-        val idConsulta = System.currentTimeMillis().toString()
+        val idConsulta = "${slotSim}_${tipo}_${System.nanoTime()}"
 
         consultaSimPrefs.edit()
             .putBoolean("ativo", true)
