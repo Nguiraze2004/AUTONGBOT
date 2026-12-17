@@ -336,9 +336,8 @@ private fun iniciarTentativasConsultaSim() {
         if (leitura.isBlank()) return
         
  // ============================================================
-// RECUPERAR SESSÃO DE CONSULTA DOS SIMs
-// ============================================================
-
+ // RECUPERAR SESSÃO DE CONSULTA DOS SIMs
+ // ============================================================
 if (
     !consultaSimAtiva &&
     consultaSimPrefs.getBoolean("ativo", false)
@@ -349,9 +348,17 @@ if (
     consultaSimId =
         consultaSimPrefs.getString("id", "") ?: ""
 
+    consultaSimPasso =
+        consultaSimPrefs.getInt("passo", 0)
+
+    consultaSimEnvioEmAndamento = false
+    consultaSimPollingIniciado = false
+
+    handler.removeCallbacks(repetirConsultaSimRunnable)
+
     Log.d(
         TAG,
-        "Sessão de consulta recuperada: $consultaSimId"
+        "Sessão de consulta recuperada: $consultaSimId | passo=$consultaSimPasso"
     )
 }
         // ============================================================
