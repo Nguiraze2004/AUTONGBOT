@@ -4846,54 +4846,67 @@ seta.text = "⌄"
     // ============================================================
     // 10. BARRA DE NAVEGAÇÃO
     // ============================================================
-
+        
     private fun renderizarBarraInferior() {
-        navBar.removeAllViews()
+    navBar.removeAllViews()
 
-        val abas = listOf(
-            "Início" to "⌂",
-            "Fila" to "☰",
-            "Concluídos" to "✓",
-            "SIMs" to "▤",
-            "Config" to "⚙"
-        )
+    val abas = listOf(
+        "Início" to "⌂",
+        "Config" to "⚙"
+    )
 
-        abas.forEach { (nome, icone) ->
-            val selecionada = nome == abaAtual
+    abas.forEach { (nome, icone) ->
+        val selecionada = nome == abaAtual
 
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(2), dp(4), dp(2), dp(4))
+        val item = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(2), dp(4), dp(2), dp(4))
 
-                if (selecionada) {
-                    background = roundRect(Color.rgb(12, 46, 98), cyan, 12)
-                }
-
-                addView(
-                    txt(icone, 16f, if (selecionada) cyan else lightBlue, true).apply {
-                        gravity = Gravity.CENTER
-                    }
+            if (selecionada) {
+                background = roundRect(
+                    Color.rgb(12, 46, 98),
+                    cyan,
+                    12
                 )
-
-                addView(
-                    txt(nome, 10f, if (selecionada) cyan else lightBlue, selecionada).apply {
-                        gravity = Gravity.CENTER
-                    }
-                )
-
-                setOnClickListener { navegarPara(nome) }
             }
 
-            navBar.addView(
-                item,
-                LinearLayout.LayoutParams(0, -1, 1f).apply {
-                    marginStart = dp(2)
-                    marginEnd = dp(2)
+            addView(
+                txt(
+                    icone,
+                    16f,
+                    if (selecionada) cyan else lightBlue,
+                    true
+                ).apply {
+                    gravity = Gravity.CENTER
                 }
             )
+
+            addView(
+                txt(
+                    nome,
+                    10f,
+                    if (selecionada) cyan else lightBlue,
+                    selecionada
+                ).apply {
+                    gravity = Gravity.CENTER
+                }
+            )
+
+            setOnClickListener {
+                navegarPara(nome)
+            }
         }
+
+        navBar.addView(
+            item,
+            LinearLayout.LayoutParams(0, -1, 1f).apply {
+                marginStart = dp(2)
+                marginEnd = dp(2)
+            }
+        )
     }
+}
 
     // ============================================================
     // 11. LINHA DO HISTÓRICO
