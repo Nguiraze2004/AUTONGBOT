@@ -43,6 +43,8 @@ class FilaExecutorService : Service() {
         const val ACTION_ESTADO_ATUALIZADO = "com.nguiraze.net.ESTADO_FILA_ATUALIZADO"
         const val ACTION_DEFINIR_SIM_MANUAL = "com.nguiraze.net.DEFINIR_SIM_MANUAL"
         const val ACTION_SIM_AUTOMATICO = "com.nguiraze.net.SIM_AUTOMATICO"
+        const val ACTION_CONSULTAR_SIM = "com.nguiraze.net.CONSULTAR_SIM"
+        const val EXTRA_TIPO_CONSULTA = "extra_tipo_consulta"
 
         const val EXTRA_SIM = "extra_sim"
         const val EXTRA_PEDIDO_ID = "extra_pedido_id"
