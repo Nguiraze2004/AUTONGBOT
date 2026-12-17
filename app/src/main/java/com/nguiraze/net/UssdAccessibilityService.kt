@@ -231,17 +231,21 @@ class UssdAccessibilityService : AccessibilityService() {
     // INICIAR LEITURA INDEPENDENTE DOS SIMs
     // ============================================================
 
-    private fun iniciarTentativasConsultaSim() {
-        handler.removeCallbacks(repetirConsultaSimRunnable)
+private fun iniciarTentativasConsultaSim() {
+    if (consultaSimPollingIniciado) return
 
-        consultaSimTentativas = 0
-        consultaSimAtiva = true
+    consultaSimPollingIniciado = true
 
-        handler.postDelayed(
-            repetirConsultaSimRunnable,
-            intervaloLeitura()
-        )
-    }
+    handler.removeCallbacks(repetirConsultaSimRunnable)
+
+    consultaSimTentativas = 0
+    consultaSimAtiva = true
+
+    handler.postDelayed(
+        repetirConsultaSimRunnable,
+        intervaloLeitura()
+    )
+}
 
     // ============================================================
     // IDENTIFICAR NOVO PEDIDO
