@@ -794,12 +794,23 @@ return
                 .find(normalizada)?.value
 
             if (numero != null) {
-                consultaSimPrefs.edit()
-                    .putString("numero", numero)
-                    .putString("estado", "CONCLUIDO")
-                    .putBoolean("ativo", false)
-                    .apply()
+                val sim = consultaSimPrefs.getInt("sim", 1).coerceIn(1, 2)
 
+getSharedPreferences(
+    "nguiraze_net_dados",
+    MODE_PRIVATE
+).edit()
+    .putString(
+        if (sim == 1) "sim1_numero" else "sim2_numero",
+        numero
+    )
+    .apply()
+
+consultaSimPrefs.edit()
+    .putString("numero", numero)
+    .putString("estado", "CONCLUIDO")
+    .putBoolean("ativo", false)
+    .apply()
                 consultaSimAtiva = false
                 consultaSimPollingIniciado = false
 
