@@ -1410,4 +1410,3 @@ iniciarUssd("*162#", sim, pedidoJson, novaFila)
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
-}
