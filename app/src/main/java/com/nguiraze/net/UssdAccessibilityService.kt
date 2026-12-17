@@ -738,7 +738,7 @@ if (consultaSimPasso == 0) {
 
                 consultaSimAtiva = false
 
-                clicarBotaoOk(raiz)
+                clicarBotaoOk(raiz, 0)
 
                 Log.i(TAG, "Número do SIM capturado: $numero")
             }
