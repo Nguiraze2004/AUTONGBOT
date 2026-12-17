@@ -65,6 +65,11 @@ class FilaExecutorService : Service() {
     private val ussdPedidoPrefs by lazy {
         getSharedPreferences("ussd_pedido_ativo", Context.MODE_PRIVATE)
     }
+    
+    private val consultaSimPrefs by lazy {
+    getSharedPreferences("nguiraze_sim_consultas", Context.MODE_PRIVATE)
+    
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private var receptorRegistado = false
