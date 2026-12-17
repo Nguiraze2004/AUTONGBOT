@@ -2191,27 +2191,30 @@ private fun obterOperadoraSim(slotSim: Int): String {
         }
 
         val colNum = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(
-                txt(
-                    if (numAtivo.isNotBlank()) numAtivo else "Definir número do SIM $simAtivo",
-                    15f,
-                    white,
-                    true
-                )
-            )
-            addView(
-                pillBadge(
-    obterOperadoraSim(simAtivo),
-    red,
-    Color.rgb(75, 18, 24),
-    red
-)
-                ).apply {
-                    setPadding(dp(6), dp(2), dp(6), dp(2))
-                }
-            )
+    orientation = LinearLayout.VERTICAL
+
+    addView(
+        txt(
+            if (numAtivo.isNotBlank()) numAtivo
+            else "Definir número do SIM $simAtivo",
+            15f,
+            white,
+            true
+        )
+    )
+
+    addView(
+        pillBadge(
+            obterOperadoraSim(simAtivo),
+            red,
+            Color.rgb(75, 18, 24),
+            red
+        ).apply {
+            setPadding(dp(6), dp(2), dp(6), dp(2))
         }
+    )
+        }
+          
 
         faixaNumero.addView(
             txt("📞", 16f, red, true).apply { setPadding(0, 0, dp(10), 0) }
