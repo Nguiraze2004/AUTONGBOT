@@ -1101,6 +1101,12 @@ iniciarUssd("*162#", sim, pedidoJson, novaFila)
                 .apply()
             return
         }
+        consultaSimPrefs.edit()
+    .putBoolean("ativo", false)
+    .putString("numero", "")
+    .putString("estado", "PREPARANDO")
+    .putInt("passo", 0)
+    .apply()
 
         val idConsulta = System.currentTimeMillis().toString()
 
