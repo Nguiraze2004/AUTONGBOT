@@ -126,6 +126,72 @@ class UssdAccessibilityService : AccessibilityService() {
     // LEITURA REPETIDA DA JANELA USSD
     // ============================================================
 
+    private val repetirLeituraRunnable = object : Runnable {
+    override fun run() {
+        if (!verificacaoAtiva) return
+
+        if (!pedidoPrefs.getBoolean("ativo", false)) {
+            cancelarTimers()
+            return
+        }
+
+        val idAtual = pedidoPrefs.getString("id", "") ?: ""
+        val timestamp = pedidoPrefs.getLong("timestamp", 0L)
+        val agora = System.currentTimeMillis()
+
+        val sessaoValida =
+            idAtual.isNotBlank() &&
+            timestamp > 0L &&
+            agora - timestamp in 0..90_000L
+
+        if (!sessaoValida) {
+            cancelarTimers()
+
+            if (idAtual.isNotBlank()) {
+                encerrarExecucao(
+                    "SESSAO_EXPIRADA",
+                    idAtual,
+                    "ENCERRADO_TIMEOUT"
+                )
+            }
+            return
+        }
+
+        tentativasLeitura++
+
+        val raiz = rootInActiveWindow
+
+        if (raiz != null) {
+            val textos = mutableListOf<String>()
+            analisarElementos(raiz, 0, textos)
+
+            val leitura = textos.distinct()
+                .joinToString("\n")
+                .trim()
+
+            if (leitura.isNotBlank()) {
+                val pacote = raiz.packageName?.toString() ?: pacoteUltimaJanela
+
+                if (ehJanelaSistemaOuTelefone(pacote, leitura)) {
+                    pacoteUltimaJanela = pacote
+                    processarJanela(raiz, pacote, leitura)
+                }
+            }
+        }
+
+        if (!verificacaoAtiva) return
+
+        if (tentativasLeitura >= maxTentativas()) {
+            verificacaoAtiva = false
+            finalizarPorTimeout()
+            return
+        }
+
+        handler.postDelayed(this, intervaloLeitura())
+    }
+}
+
+
    private val repetirConsultaSimRunnable = object : Runnable {
     override fun run() {
         if (
