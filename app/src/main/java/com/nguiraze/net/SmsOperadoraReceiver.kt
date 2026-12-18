@@ -946,10 +946,13 @@ if (
         .commit()
 
     if (pendenteGuardado) {
-        solicitarNumeroVodacom(
-            context,
-            numeroPagador
-        )
+
+    Log.i(TAG, "A ENVIAR SMS PARA: $numeroPagador")
+
+    solicitarNumeroVodacom(
+        context,
+        numeroPagador
+    )
 
         Log.i(TAG, "E-Mola pendente: $referencia")
     } else {
