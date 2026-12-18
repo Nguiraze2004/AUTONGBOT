@@ -923,6 +923,39 @@ if (
             Log.e(TAG, "Erro ao guardar pagamento no histórico.")
             return
         }
+      // ========================================================
+      // GUARDAR E-MOLA À ESPERA DO NÚMERO VODACOM
+      // ========================================================
+
+if (
+    operadora == "E-Mola" &&
+    numeroDestino.isBlank() &&
+    numeroPagador.isNotBlank() &&
+    pacoteEncontrado != null
+) {
+    val chavePendente = "emola_pendente_$referencia"
+
+    val dadosPendente = listOf(
+        numeroPagador,
+        montante,
+        pacoteEncontrado.toString()
+    ).joinToString("|")
+
+    val pendenteGuardado = prefs.edit()
+        .putString(chavePendente, dadosPendente)
+        .commit()
+
+    if (pendenteGuardado) {
+        solicitarNumeroVodacom(
+            context,
+            numeroPagador
+        )
+
+        Log.i(TAG, "E-Mola pendente: $referencia")
+    } else {
+        Log.e(TAG, "Erro ao guardar E-Mola pendente.")
+    }
+}
 
         Log.i(
             TAG,
