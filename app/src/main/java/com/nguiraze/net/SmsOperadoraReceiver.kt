@@ -713,10 +713,18 @@ try {
                 .toList()
 
             numeroDestino = if (candidatos.size == 1) {
-                candidatos.first()
-            } else {
-                ""
-            }
+    candidatos.first()
+} else {
+    ""
+}
+
+// SOLICITAR NÚMERO VODACOM SE NÃO FOI IDENTIFICADO
+if (numeroDestino.isBlank() && numeroPagador.isNotBlank()) {
+    solicitarNumeroVodacom(
+        context,
+        numeroPagador
+    )
+}
         } else {
             Log.w(TAG, "SMS não reconhecido")
             return
