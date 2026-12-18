@@ -574,20 +574,42 @@ private fun solicitarNumeroVodacom(
     // ============================================================
 
     override fun onReceive(
-        context: Context,
-        intent: Intent
+    context: Context,
+    intent: Intent
     ) {
-        if (
-            intent.action !=
-            Telephony.Sms.Intents.SMS_RECEIVED_ACTION
-        ) {
-            return
+    val prefs = context.getSharedPreferences(
+        PREFS,
+        Context.MODE_PRIVATE
+    )
+
+    // CONFIRMAR ENVIO DO SMS AO CLIENTE
+    if (intent.action == "com.nguiraze.net.SMS_CLIENTE_ENVIADO") {
+
+        val numero = intent.getStringExtra("numero_pagador") ?: ""
+
+        val status = if (resultCode == android.app.Activity.RESULT_OK) {
+            "ENVIADO pelo SIM 1 para $numero"
+        } else {
+            "FALHA NO ENVIO (código $resultCode) para $numero"
         }
 
-        val prefs = context.getSharedPreferences(
-            PREFS,
-            Context.MODE_PRIVATE
-        )
+        prefs.edit()
+            .putString("ultimo_sms_cliente_status", status)
+            .apply()
+
+        Log.i(TAG, status)
+        return
+    }
+
+    if (
+        intent.action !=
+        Telephony.Sms.Intents.SMS_RECEIVED_ACTION
+    ) {
+        return
+    }
+
+    val mensagens =
+        Telephony.Sms.Intents.getMessagesFromIntent(intent)
 
         val mensagens =
             Telephony.Sms.Intents.getMessagesFromIntent(intent)
