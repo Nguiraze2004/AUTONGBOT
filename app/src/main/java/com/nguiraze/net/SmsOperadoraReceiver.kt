@@ -448,40 +448,127 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         }
     }
 
-
 // ============================================================
 // SOLICITAR NÚMERO VODACOM AO CLIENTE E-MOLA
+// ENVIO EXCLUSIVO PELO SIM 1
 // ============================================================
 
+@Suppress("MissingPermission")
 private fun solicitarNumeroVodacom(
-context: Context,
-numeroPagador: String
+    context: Context,
+    numeroPagador: String,
+    montante: String,
+    megas: Int
 ) {
-if (
-context.checkSelfPermission(
-android.Manifest.permission.SEND_SMS
-) != android.content.pm.PackageManager.PERMISSION_GRANTED
-) {
-Log.e(TAG, "Permissão SEND_SMS não concedida.")
-return
+    val prefs = context.getSharedPreferences(
+        PREFS,
+        Context.MODE_PRIVATE
+    )
+
+    if (
+        context.checkSelfPermission(Manifest.permission.SEND_SMS) !=
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        prefs.edit()
+            .putString("ultimo_sms_cliente_status", "ERRO: Sem permissão SEND_SMS")
+            .apply()
+        return
+    }
+
+    if (
+        context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) !=
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        prefs.edit()
+            .putString("ultimo_sms_cliente_status", "ERRO: Sem permissão READ_PHONE_STATE")
+            .apply()
+        return
+    }
+
+    val destino = normalizarNumeroSync(numeroPagador)
+
+    if (destino.length != 9) {
+        prefs.edit()
+            .putString("ultimo_sms_cliente_status", "ERRO: Número inválido")
+            .apply()
+        return
+    }
+
+    try {
+        val subscriptionManager =
+            context.getSystemService(
+                android.telephony.SubscriptionManager::class.java
+            )
+
+        val sim1 = subscriptionManager
+            ?.activeSubscriptionInfoList
+            ?.firstOrNull { it.simSlotIndex == 0 }
+
+        if (sim1 == null) {
+            prefs.edit()
+                .putString("ultimo_sms_cliente_status", "ERRO: SIM 1 não encontrado")
+                .apply()
+            return
+        }
+
+        val smsManager = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        ) {
+            context.getSystemService(SmsManager::class.java)
+                .createForSubscriptionId(sim1.subscriptionId)
+        } else {
+            @Suppress("DEPRECATION")
+            SmsManager.getSmsManagerForSubscriptionId(
+                sim1.subscriptionId
+            )
+        }
+
+        val textoSms =
+            "NGUIRAZE NET: Pagamento E-Mola de $montante MT (${megas}MB) recebido. " +
+            "Responda com o número Vodacom (84 ou 85) para receber os megas."
+
+        val intentConfirmacao = Intent(
+            context,
+            SmsOperadoraReceiver::class.java
+        ).apply {
+            action = "com.nguiraze.net.SMS_CLIENTE_ENVIADO"
+            putExtra("numero_pagador", destino)
+        }
+
+        val pendingIntent = android.app.PendingIntent.getBroadcast(
+            context,
+            System.currentTimeMillis().toInt(),
+            intentConfirmacao,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+
+        prefs.edit()
+            .putString("ultimo_sms_cliente_status", "A ENVIAR pelo SIM 1")
+            .apply()
+
+        smsManager.sendTextMessage(
+            destino,
+            null,
+            textoSms,
+            pendingIntent,
+            null
+        )
+
+        Log.i(TAG, "SMS de solicitação submetido pelo SIM 1 para $destino")
+
+    } catch (e: Exception) {
+        prefs.edit()
+            .putString(
+                "ultimo_sms_cliente_status",
+                "FALHA: ${e.message}"
+            )
+            .apply()
+
+        Log.e(TAG, "Erro ao enviar SMS pelo SIM 1", e)
+    }
 }
 
-try {  
-    android.telephony.SmsManager.getDefault()  
-        .sendTextMessage(  
-            numeroPagador,  
-            null,  
-            "Recebemos o teu pagamento E-Mola. Por favor, responde a este SMS com o número Vodacom (84 ou 85) para receberes os megas.",  
-            null,  
-            null  
-        )  
-
-    Log.d(TAG, "Pedido de número Vodacom enviado para $numeroPagador")  
-} catch (e: Exception) {  
-    Log.e(TAG, "Erro ao solicitar número Vodacom", e)  
-}
-
-}
     // ============================================================
     // RECEBER SMS
     // ============================================================
