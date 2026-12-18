@@ -611,9 +611,6 @@ private fun solicitarNumeroVodacom(
     val mensagens =
         Telephony.Sms.Intents.getMessagesFromIntent(intent)
 
-        val mensagens =
-            Telephony.Sms.Intents.getMessagesFromIntent(intent)
-
         val textoCompleto = mensagens.joinToString("") {
             it.messageBody ?: ""
         }.trim()
