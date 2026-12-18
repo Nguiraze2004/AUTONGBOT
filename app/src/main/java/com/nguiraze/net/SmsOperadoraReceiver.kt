@@ -522,10 +522,10 @@ private fun solicitarNumeroVodacom(
                 sim1.subscriptionId
             )
         }
-
-        val textoSms =
-            "NGUIRAZE NET: Pagamento E-Mola de $montante MT (${megas}MB) recebido. " +
-            "Responda com o número Vodacom (84 ou 85) para receber os megas."
+val textoSms =
+    "✅ Recebemos ${montante}MT na NGUIRAZE NET!\n\n" +
+    "Pacote: ${megas}MB.\n\n" +
+    "👉 Responde apenas com o número Vodacom que vai receber os megas (Ex: 84XXXXXXXX)."
 
         val intentConfirmacao = Intent(
             context,
