@@ -716,15 +716,8 @@ try {
     candidatos.first()
 } else {
     ""
-}
-
-// SOLICITAR NÚMERO VODACOM SE NÃO FOI IDENTIFICADO
-if (numeroDestino.isBlank() && numeroPagador.isNotBlank()) {
-    solicitarNumeroVodacom(
-        context,
-        numeroPagador
-    )
-}
+      }
+            
         } else {
             Log.w(TAG, "SMS não reconhecido")
             return
