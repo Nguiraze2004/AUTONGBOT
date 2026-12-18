@@ -645,6 +645,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             referencia = emola.groupValues[1].trim()
             montante = emola.groupValues[2].replace(",", ".")
             pessoa = emola.groupValues[4].trim()
+            numeroPagador = emola.groupValues[3].trim()
 
             val conteudo = Regex(
                 """Conte[uú]do\s*:\s*(.*?)(?:\.?\s*(?:O seu novo saldo|Em caso de duvida|$))""",
