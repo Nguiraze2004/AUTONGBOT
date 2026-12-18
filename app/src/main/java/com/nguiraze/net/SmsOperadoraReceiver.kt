@@ -1037,9 +1037,11 @@ if (
     Log.i(TAG, "A ENVIAR SMS PARA: $numeroPagador")
 
     solicitarNumeroVodacom(
-        context,
-        numeroPagador
-    )
+    context = context,
+    numeroPagador = numeroPagador,
+    montante = montante,
+    megas = pacoteEncontrado
+)
 
         Log.i(TAG, "E-Mola pendente: $referencia")
     } else {
