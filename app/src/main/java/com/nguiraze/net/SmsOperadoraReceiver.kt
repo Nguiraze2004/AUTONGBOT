@@ -646,6 +646,70 @@ try {
 
             return
         }
+// ========================================================
+// RECEBER NÚMERO VODACOM DO CLIENTE E-MOLA
+// ========================================================
+
+val remetenteResposta = normalizarNumeroSync(
+    mensagens.firstOrNull()?.originatingAddress ?: ""
+)
+
+val numeroRespondido = Regex(
+    """(?:258)?(?:84|85)\d{7}"""
+).find(textoCompleto.filter { it.isDigit() })
+    ?.value
+    ?.let { normalizarNumeroSync(it) }
+    ?: ""
+
+if (
+    remetenteResposta.isNotBlank() &&
+    numeroRespondido.length == 9
+) {
+    val pendencia = prefs.all.entries.firstOrNull { entrada ->
+        entrada.key.startsWith("emola_pendente_") &&
+            entrada.value is String &&
+            (entrada.value as String)
+                .split("|")
+                .firstOrNull()
+                ?.let { normalizarNumeroSync(it) } == remetenteResposta
+    }
+
+    if (pendencia != null) {
+        val referenciaPendente = pendencia.key
+            .removePrefix("emola_pendente_")
+
+        val dados = (pendencia.value as String).split("|")
+
+        val megasPendentes = dados.getOrNull(2)?.toIntOrNull() ?: 0
+
+        if (megasPendentes > 0) {
+            val enviado = enviarPedidoParaCellB(
+                context = context,
+                referencia = referenciaPendente,
+                numeroCliente = numeroRespondido,
+                megas = megasPendentes
+            )
+
+            if (enviado) {
+                prefs.edit()
+                    .remove(pendencia.key)
+                    .commit()
+
+                Log.i(
+                    TAG,
+                    "Resposta E-Mola associada: $referenciaPendente | $numeroRespondido"
+                )
+            } else {
+                Log.e(
+                    TAG,
+                    "Falha ao encaminhar resposta E-Mola."
+                )
+            }
+        }
+
+        return
+    }
+}
 
         // ========================================================
         // IDENTIFICAR PAGAMENTO
