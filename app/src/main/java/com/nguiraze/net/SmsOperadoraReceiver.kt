@@ -622,6 +622,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         var pessoa = ""
         var referencia = ""
         var numeroDestino = ""
+        var numeroPagador = ""
 
         val mpesa = Regex(
             """Confirmado\s+([A-Z0-9]+)\.\s*Recebeste\s+([\d.,]+)\s*MT\s+de\s+(258(?:84|85)\d{7})\s*-\s*(.+?)\s+aos\s+\d{1,2}/\d{1,2}/\d{2,4}""",
