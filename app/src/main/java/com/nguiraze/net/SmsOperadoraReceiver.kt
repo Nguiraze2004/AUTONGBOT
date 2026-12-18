@@ -448,6 +448,40 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         }
     }
 
+
+// ============================================================
+// SOLICITAR NÚMERO VODACOM AO CLIENTE E-MOLA
+// ============================================================
+
+private fun solicitarNumeroVodacom(
+context: Context,
+numeroPagador: String
+) {
+if (
+context.checkSelfPermission(
+android.Manifest.permission.SEND_SMS
+) != android.content.pm.PackageManager.PERMISSION_GRANTED
+) {
+Log.e(TAG, "Permissão SEND_SMS não concedida.")
+return
+}
+
+try {  
+    android.telephony.SmsManager.getDefault()  
+        .sendTextMessage(  
+            numeroPagador,  
+            null,  
+            "Recebemos o teu pagamento E-Mola. Por favor, responde a este SMS com o número Vodacom (84 ou 85) para receberes os megas.",  
+            null,  
+            null  
+        )  
+
+    Log.d(TAG, "Pedido de número Vodacom enviado para $numeroPagador")  
+} catch (e: Exception) {  
+    Log.e(TAG, "Erro ao solicitar número Vodacom", e)  
+}
+
+}
     // ============================================================
     // RECEBER SMS
     // ============================================================
