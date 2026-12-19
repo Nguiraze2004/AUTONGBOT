@@ -18,6 +18,8 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.app.PendingIntent
+import android.telephony.SmsMessage
 
 class SmsOperadoraReceiver : BroadcastReceiver() {
 
