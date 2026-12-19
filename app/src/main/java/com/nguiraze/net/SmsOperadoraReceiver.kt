@@ -1,8 +1,10 @@
 package com.nguiraze.net
 
 import android.Manifest
+import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -10,6 +12,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Telephony
 import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
 import android.util.Base64
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -43,6 +46,52 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
 
             else -> ""
         }
+    }
+
+    // ============================================================
+    // NOTIFICAÇÃO VISUAL DE SMS ENVIADO AO CLIENTE
+    // ============================================================
+
+    private fun notificarSmsClienteEnviado(
+        context: Context,
+        numero: String,
+        sucesso: Boolean
+    ) {
+        val canalId = "nguiraze_sms_clientes"
+        val gestor = context.getSystemService(
+            Context.NOTIFICATION_SERVICE
+        ) as NotificationManager
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val canal = NotificationChannel(
+                canalId,
+                "SMS enviados a clientes",
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+            gestor.createNotificationChannel(canal)
+        }
+
+        val titulo = if (sucesso) {
+            "SMS enviado ao cliente"
+        } else {
+            "Falha ao enviar SMS ao cliente"
+        }
+
+        val corpo = if (sucesso) {
+            "Pedido de número Vodacom enviado para $numero."
+        } else {
+            "Não foi possível enviar o pedido de número para $numero."
+        }
+
+        val notificacao = NotificationCompat.Builder(context, canalId)
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setContentTitle(titulo)
+            .setContentText(corpo)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .build()
+
+        gestor.notify((System.currentTimeMillis() % 10000).toInt() + 4000, notificacao)
     }
 
     // ============================================================
@@ -448,168 +497,197 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         }
     }
 
-// ============================================================
-// SOLICITAR NÚMERO VODACOM AO CLIENTE E-MOLA
-// ENVIO EXCLUSIVO PELO SIM 1
-// ============================================================
+    // ============================================================
+    // SOLICITAR NÚMERO VODACOM AO CLIENTE E-MOLA
+    // ENVIO EXCLUSIVO PELO SIM 1
+    // ============================================================
 
-@Suppress("MissingPermission")
-private fun solicitarNumeroVodacom(
-    context: Context,
-    numeroPagador: String,
-    montante: String,
-    megas: Int
-) {
-    val prefs = context.getSharedPreferences(
-        PREFS,
-        Context.MODE_PRIVATE
-    )
-
-    if (
-        context.checkSelfPermission(Manifest.permission.SEND_SMS) !=
-        PackageManager.PERMISSION_GRANTED
+    @Suppress("MissingPermission")
+    private fun solicitarNumeroVodacom(
+        context: Context,
+        numeroPagador: String,
+        montante: String,
+        megas: Int
     ) {
-        prefs.edit()
-            .putString("ultimo_sms_cliente_status", "ERRO: Sem permissão SEND_SMS")
-            .apply()
-        return
-    }
+        val prefs = context.getSharedPreferences(
+            PREFS,
+            Context.MODE_PRIVATE
+        )
 
-    if (
-        context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) !=
-        PackageManager.PERMISSION_GRANTED
-    ) {
-        prefs.edit()
-            .putString("ultimo_sms_cliente_status", "ERRO: Sem permissão READ_PHONE_STATE")
-            .apply()
-        return
-    }
-
-    val destino = normalizarNumeroSync(numeroPagador)
-
-    if (destino.length != 9) {
-        prefs.edit()
-            .putString("ultimo_sms_cliente_status", "ERRO: Número inválido")
-            .apply()
-        return
-    }
-
-    try {
-        val subscriptionManager =
-            context.getSystemService(
-                android.telephony.SubscriptionManager::class.java
-            )
-
-        val sim1 = subscriptionManager
-            ?.activeSubscriptionInfoList
-            ?.firstOrNull { it.simSlotIndex == 0 }
-
-        if (sim1 == null) {
+        if (
+            context.checkSelfPermission(Manifest.permission.SEND_SMS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
             prefs.edit()
-                .putString("ultimo_sms_cliente_status", "ERRO: SIM 1 não encontrado")
+                .putString("ultimo_sms_cliente_status", "ERRO: Sem permissão SEND_SMS")
                 .apply()
             return
         }
 
-        val smsManager = if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        if (
+            context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) !=
+            PackageManager.PERMISSION_GRANTED
         ) {
-            context.getSystemService(SmsManager::class.java)
-                .createForSubscriptionId(sim1.subscriptionId)
-        } else {
-            @Suppress("DEPRECATION")
-            SmsManager.getSmsManagerForSubscriptionId(
-                sim1.subscriptionId
-            )
-        }
-val textoSms =
-    "✅ Recebemos ${montante}MT na NGUIRAZE NET!\n\n" +
-    "Pacote: ${megas}MB.\n\n" +
-    "👉 Responde apenas com o número Vodacom que vai receber os megas (Ex: 84XXXXXXXX)."
-
-        val intentConfirmacao = Intent(
-            context,
-            SmsOperadoraReceiver::class.java
-        ).apply {
-            action = "com.nguiraze.net.SMS_CLIENTE_ENVIADO"
-            putExtra("numero_pagador", destino)
+            prefs.edit()
+                .putString("ultimo_sms_cliente_status", "ERRO: Sem permissão READ_PHONE_STATE")
+                .apply()
+            return
         }
 
-        val pendingIntent = android.app.PendingIntent.getBroadcast(
-            context,
-            System.currentTimeMillis().toInt(),
-            intentConfirmacao,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or
-                android.app.PendingIntent.FLAG_IMMUTABLE
-        )
+        val destino = normalizarNumeroSync(numeroPagador)
 
-        prefs.edit()
-            .putString("ultimo_sms_cliente_status", "A ENVIAR pelo SIM 1")
-            .apply()
+        if (destino.length != 9) {
+            prefs.edit()
+                .putString("ultimo_sms_cliente_status", "ERRO: Número inválido")
+                .apply()
+            return
+        }
 
-        smsManager.sendTextMessage(
-            destino,
-            null,
-            textoSms,
-            pendingIntent,
-            null
-        )
+        try {
+            val subscriptionManager =
+                context.getSystemService(
+                    SubscriptionManager::class.java
+                )
 
-        Log.i(TAG, "SMS de solicitação submetido pelo SIM 1 para $destino")
+            val sim1 = subscriptionManager
+                ?.activeSubscriptionInfoList
+                ?.firstOrNull { it.simSlotIndex == 0 }
 
-    } catch (e: Exception) {
-        prefs.edit()
-            .putString(
-                "ultimo_sms_cliente_status",
-                "FALHA: ${e.message}"
+            if (sim1 == null) {
+                prefs.edit()
+                    .putString("ultimo_sms_cliente_status", "ERRO: SIM 1 não encontrado")
+                    .apply()
+                return
+            }
+
+            val smsManager = if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            ) {
+                context.getSystemService(SmsManager::class.java)
+                    .createForSubscriptionId(sim1.subscriptionId)
+            } else {
+                @Suppress("DEPRECATION")
+                SmsManager.getSmsManagerForSubscriptionId(
+                    sim1.subscriptionId
+                )
+            }
+
+            val textoSms =
+                "✅ Recebemos ${montante}MT na NGUIRAZE NET!\n\n" +
+                    "Pacote: ${megas}MB.\n\n" +
+                    "👉 Responde apenas com o número Vodacom que vai receber os megas (Ex: 84XXXXXXXX)."
+
+            val intentConfirmacao = Intent(
+                context,
+                SmsOperadoraReceiver::class.java
+            ).apply {
+                action = "com.nguiraze.net.SMS_CLIENTE_ENVIADO"
+                putExtra("numero_pagador", destino)
+                putExtra("montante", montante)
+                putExtra("megas", megas)
+            }
+
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                System.currentTimeMillis().toInt(),
+                intentConfirmacao,
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
             )
-            .apply()
 
-        Log.e(TAG, "Erro ao enviar SMS pelo SIM 1", e)
+            prefs.edit()
+                .putString("ultimo_sms_cliente_status", "A ENVIAR pelo SIM 1")
+                .apply()
+
+            val partes = smsManager.divideMessage(textoSms)
+            if (partes.size > 1) {
+                val intents = ArrayList<PendingIntent>().apply {
+                    repeat(partes.size) { add(pendingIntent) }
+                }
+                smsManager.sendMultipartTextMessage(
+                    destino,
+                    null,
+                    partes,
+                    intents,
+                    null
+                )
+            } else {
+                smsManager.sendTextMessage(
+                    destino,
+                    null,
+                    textoSms,
+                    pendingIntent,
+                    null
+                )
+            }
+
+            Log.i(TAG, "SMS de solicitação submetido pelo SIM 1 para $destino")
+
+        } catch (e: Exception) {
+            prefs.edit()
+                .putString(
+                    "ultimo_sms_cliente_status",
+                    "FALHA: ${e.message}"
+                )
+                .apply()
+
+            Log.e(TAG, "Erro ao enviar SMS pelo SIM 1", e)
+        }
     }
-}
 
     // ============================================================
     // RECEBER SMS
     // ============================================================
 
     override fun onReceive(
-    context: Context,
-    intent: Intent
+        context: Context,
+        intent: Intent
     ) {
-    val prefs = context.getSharedPreferences(
-        PREFS,
-        Context.MODE_PRIVATE
-    )
+        val prefs = context.getSharedPreferences(
+            PREFS,
+            Context.MODE_PRIVATE
+        )
 
-    // CONFIRMAR ENVIO DO SMS AO CLIENTE
-    if (intent.action == "com.nguiraze.net.SMS_CLIENTE_ENVIADO") {
+        // CONFIRMAR ENVIO DO SMS AO CLIENTE
+        if (intent.action == "com.nguiraze.net.SMS_CLIENTE_ENVIADO") {
+            val numero = intent.getStringExtra("numero_pagador") ?: ""
+            val montante = intent.getStringExtra("montante") ?: ""
+            val megas = intent.getIntExtra("megas", 0)
+            val sucesso = resultCode == Activity.RESULT_OK
 
-        val numero = intent.getStringExtra("numero_pagador") ?: ""
+            val status = if (sucesso) {
+                "ENVIADO pelo SIM 1 para $numero"
+            } else {
+                "FALHA NO ENVIO (código $resultCode) para $numero"
+            }
 
-        val status = if (resultCode == android.app.Activity.RESULT_OK) {
-            "ENVIADO pelo SIM 1 para $numero"
-        } else {
-            "FALHA NO ENVIO (código $resultCode) para $numero"
+            val hora = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date())
+            val infoPacote = if (montante.isNotBlank() && megas > 0) " (${montante}MT • ${megas}MB)" else ""
+            val linhaLog = "$hora|$numero|${if (sucesso) "Enviado$infoPacote" else "Falhou ($resultCode)"}"
+
+            val historicoSms = prefs.getString("historico_sms_clientes", "") ?: ""
+            val novoHistorico = if (historicoSms.isBlank()) linhaLog else "$linhaLog\n$historicoSms"
+
+            prefs.edit()
+                .putString("ultimo_sms_cliente_status", status)
+                .putString("historico_sms_clientes", novoHistorico)
+                .apply()
+
+            notificarSmsClienteEnviado(context, numero, sucesso)
+
+            Log.i(TAG, status)
+            return
         }
 
-        prefs.edit()
-            .putString("ultimo_sms_cliente_status", status)
-            .apply()
+        if (
+            intent.action !=
+            Telephony.Sms.Intents.SMS_RECEIVED_ACTION
+        ) {
+            return
+        }
 
-        Log.i(TAG, status)
-        return
-    }
-
-    if (
-        intent.action !=
-        Telephony.Sms.Intents.SMS_RECEIVED_ACTION
-    ) {
-        return
-    }
-
-    val mensagens =
-        Telephony.Sms.Intents.getMessagesFromIntent(intent)
+        val mensagens =
+            Telephony.Sms.Intents.getMessagesFromIntent(intent)
 
         val textoCompleto = mensagens.joinToString("") {
             it.messageBody ?: ""
@@ -752,70 +830,71 @@ val textoSms =
 
             return
         }
-// ========================================================
-// RECEBER NÚMERO VODACOM DO CLIENTE E-MOLA
-// ========================================================
 
-val remetenteResposta = normalizarNumeroSync(
-    mensagens.firstOrNull()?.originatingAddress ?: ""
-)
+        // ========================================================
+        // RECEBER NÚMERO VODACOM DO CLIENTE E-MOLA
+        // ========================================================
 
-val numeroRespondido = Regex(
-    """(?:258)?(?:84|85)\d{7}"""
-).find(textoCompleto.filter { it.isDigit() })
-    ?.value
-    ?.let { normalizarNumeroSync(it) }
-    ?: ""
+        val remetenteResposta = normalizarNumeroSync(
+            mensagens.firstOrNull()?.originatingAddress ?: ""
+        )
 
-if (
-    remetenteResposta.isNotBlank() &&
-    numeroRespondido.length == 9
-) {
-    val pendencia = prefs.all.entries.firstOrNull { entrada ->
-        entrada.key.startsWith("emola_pendente_") &&
-            entrada.value is String &&
-            (entrada.value as String)
-                .split("|")
-                .firstOrNull()
-                ?.let { normalizarNumeroSync(it) } == remetenteResposta
-    }
+        val numeroRespondido = Regex(
+            """(?:258)?(?:84|85)\d{7}"""
+        ).find(textoCompleto.filter { it.isDigit() })
+            ?.value
+            ?.let { normalizarNumeroSync(it) }
+            ?: ""
 
-    if (pendencia != null) {
-        val referenciaPendente = pendencia.key
-            .removePrefix("emola_pendente_")
+        if (
+            remetenteResposta.isNotBlank() &&
+            numeroRespondido.length == 9
+        ) {
+            val pendencia = prefs.all.entries.firstOrNull { entrada ->
+                entrada.key.startsWith("emola_pendente_") &&
+                    entrada.value is String &&
+                    (entrada.value as String)
+                        .split("|")
+                        .firstOrNull()
+                        ?.let { normalizarNumeroSync(it) } == remetenteResposta
+            }
 
-        val dados = (pendencia.value as String).split("|")
+            if (pendencia != null) {
+                val referenciaPendente = pendencia.key
+                    .removePrefix("emola_pendente_")
 
-        val megasPendentes = dados.getOrNull(2)?.toIntOrNull() ?: 0
+                val dados = (pendencia.value as String).split("|")
 
-        if (megasPendentes > 0) {
-            val enviado = enviarPedidoParaCellB(
-                context = context,
-                referencia = referenciaPendente,
-                numeroCliente = numeroRespondido,
-                megas = megasPendentes
-            )
+                val megasPendentes = dados.getOrNull(2)?.toIntOrNull() ?: 0
 
-            if (enviado) {
-                prefs.edit()
-                    .remove(pendencia.key)
-                    .commit()
+                if (megasPendentes > 0) {
+                    val enviado = enviarPedidoParaCellB(
+                        context = context,
+                        referencia = referenciaPendente,
+                        numeroCliente = numeroRespondido,
+                        megas = megasPendentes
+                    )
 
-                Log.i(
-                    TAG,
-                    "Resposta E-Mola associada: $referenciaPendente | $numeroRespondido"
-                )
-            } else {
-                Log.e(
-                    TAG,
-                    "Falha ao encaminhar resposta E-Mola."
-                )
+                    if (enviado) {
+                        prefs.edit()
+                            .remove(pendencia.key)
+                            .commit()
+
+                        Log.i(
+                            TAG,
+                            "Resposta E-Mola associada: $referenciaPendente | $numeroRespondido"
+                        )
+                    } else {
+                        Log.e(
+                            TAG,
+                            "Falha ao encaminhar resposta E-Mola."
+                        )
+                    }
+                }
+
+                return
             }
         }
-
-        return
-    }
-}
 
         // ========================================================
         // IDENTIFICAR PAGAMENTO
@@ -883,11 +962,10 @@ if (
                 .toList()
 
             numeroDestino = if (candidatos.size == 1) {
-    candidatos.first()
-} else {
-    ""
-      }
-            
+                candidatos.first()
+            } else {
+                ""
+            }
         } else {
             Log.w(TAG, "SMS não reconhecido")
             return
@@ -1029,44 +1107,44 @@ if (
             Log.e(TAG, "Erro ao guardar pagamento no histórico.")
             return
         }
-      // ========================================================
-      // GUARDAR E-MOLA À ESPERA DO NÚMERO VODACOM
-      // ========================================================
 
-if (
-    operadora == "E-Mola" &&
-    numeroDestino.isBlank() &&
-    numeroPagador.isNotBlank() &&
-    pacoteEncontrado != null
-) {
-    val chavePendente = "emola_pendente_$referencia"
+        // ========================================================
+        // GUARDAR E-MOLA À ESPERA DO NÚMERO VODACOM
+        // ========================================================
 
-    val dadosPendente = listOf(
-        numeroPagador,
-        montante,
-        pacoteEncontrado.toString()
-    ).joinToString("|")
+        if (
+            operadora == "E-Mola" &&
+            numeroDestino.isBlank() &&
+            numeroPagador.isNotBlank() &&
+            pacoteEncontrado != null
+        ) {
+            val chavePendente = "emola_pendente_$referencia"
 
-    val pendenteGuardado = prefs.edit()
-        .putString(chavePendente, dadosPendente)
-        .commit()
+            val dadosPendente = listOf(
+                numeroPagador,
+                montante,
+                pacoteEncontrado.toString()
+            ).joinToString("|")
 
-    if (pendenteGuardado) {
+            val pendenteGuardado = prefs.edit()
+                .putString(chavePendente, dadosPendente)
+                .commit()
 
-    Log.i(TAG, "A ENVIAR SMS PARA: $numeroPagador")
+            if (pendenteGuardado) {
+                Log.i(TAG, "A ENVIAR SMS PARA: $numeroPagador")
 
-    solicitarNumeroVodacom(
-    context = context,
-    numeroPagador = numeroPagador,
-    montante = montante,
-    megas = pacoteEncontrado
-)
+                solicitarNumeroVodacom(
+                    context = context,
+                    numeroPagador = numeroPagador,
+                    montante = montante,
+                    megas = pacoteEncontrado
+                )
 
-        Log.i(TAG, "E-Mola pendente: $referencia")
-    } else {
-        Log.e(TAG, "Erro ao guardar E-Mola pendente.")
-    }
-}
+                Log.i(TAG, "E-Mola pendente: $referencia")
+            } else {
+                Log.e(TAG, "Erro ao guardar E-Mola pendente.")
+            }
+        }
 
         Log.i(
             TAG,
