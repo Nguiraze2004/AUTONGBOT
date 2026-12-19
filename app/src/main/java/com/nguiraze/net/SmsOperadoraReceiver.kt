@@ -648,7 +648,9 @@ private fun solicitarNumeroVodacom(
         // Dividir mensagem automaticamente, se necessário.
         val partes = smsManager.divideMessage(textoSms)
 
+
         val confirmacoes = ArrayList<android.app.PendingIntent>()
+        val confirmacoesEntrega = ArrayList<android.app.PendingIntent>()
 
         for (i in partes.indices) {
             val intentConfirmacao = Intent(
@@ -665,13 +667,36 @@ private fun solicitarNumeroVodacom(
             val pendingIntent =
                 android.app.PendingIntent.getBroadcast(
                     context,
-                    (idSms.hashCode() + i),
+                    idSms.hashCode() + i,
                     intentConfirmacao,
                     android.app.PendingIntent.FLAG_UPDATE_CURRENT or
                         android.app.PendingIntent.FLAG_IMMUTABLE
                 )
 
             confirmacoes.add(pendingIntent)
+
+            // CONFIRMAÇÃO DE ENTREGA
+            val intentEntrega = Intent(
+                context,
+                SmsOperadoraReceiver::class.java
+            ).apply {
+                action = "com.nguiraze.net.SMS_CLIENTE_ENTREGUE"
+                putExtra("numero_pagador", destino)
+                putExtra("sms_id", idSms)
+                putExtra("sms_parte", i)
+                putExtra("sms_total_partes", partes.size)
+            }
+
+            val pendingEntrega =
+                android.app.PendingIntent.getBroadcast(
+                    context,
+                    idSms.hashCode() + 10000 + i,
+                    intentEntrega,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                        android.app.PendingIntent.FLAG_IMMUTABLE
+                )
+
+            confirmacoesEntrega.add(pendingEntrega)
         }
 
         guardarHistoricoSms(
@@ -695,7 +720,7 @@ private fun solicitarNumeroVodacom(
             null,
             partes,
             confirmacoes,
-            null
+            confirmacoesEntrega
         )
 
         Log.i(
@@ -720,6 +745,7 @@ private fun solicitarNumeroVodacom(
         Log.e(TAG, "Erro ao enviar SMS pelo SIM 1", e)
     }
 }
+
 
    // ============================================================
     // RECEBER SMS
