@@ -872,6 +872,57 @@ if (intent.action == "com.nguiraze.net.SMS_CLIENTE_ENVIADO") {
 }
 
         // ========================================================
+        // CONFIRMAR RELATÓRIO DE ENTREGA
+        // ========================================================
+
+        if (intent.action == "com.nguiraze.net.SMS_CLIENTE_ENTREGUE") {
+            val numero = intent.getStringExtra("numero_pagador") ?: ""
+            val idSms = intent.getStringExtra("sms_id") ?: ""
+            val parte = intent.getIntExtra("sms_parte", 0)
+            val total = intent.getIntExtra("sms_total_partes", 1)
+
+            if (idSms.isNotBlank()) {
+                atualizarEstadoHistoricoSms(
+                    context,
+                    idSms,
+                    "RELATÓRIO RECEBIDO",
+                    "Relatório recebido para a parte ${parte + 1}/$total. A entrega ainda não foi confirmada."
+                )
+            }
+
+            Log.i(TAG, "Relatório de entrega recebido para $numero")
+            return
+        }
+
+        // ========================================================
+        // IDENTIFICAR SMS RECEBIDOS
+        // ========================================================
+
+        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
+            return
+        }
+
+        val mensagens = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+
+        if (mensagens.isEmpty()) {
+            Log.w(TAG, "SMS recebido sem conteúdo")
+            return
+        }
+
+        val textoCompleto = mensagens.joinToString("") {
+            it.messageBody ?: ""
+        }
+
+        val originatingAddress =
+            mensagens.firstOrNull()?.originatingAddress ?: ""
+
+        if (textoCompleto.isBlank()) {
+            Log.w(TAG, "Mensagem SMS vazia")
+            return
+        }
+
+        Log.i(TAG, "SMS recebido de $originatingAddress")
+        // ========================================================
         // RECEBER COMANDOS ENTRE CELULARES
         // ========================================================
 
