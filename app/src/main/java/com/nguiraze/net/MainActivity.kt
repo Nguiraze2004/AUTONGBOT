@@ -3704,7 +3704,9 @@ adicionarSecao(
                 val dataHora = partes.getOrNull(0) ?: "--"
                 val numero = partes.getOrNull(1) ?: "--"
                 val estadoEnvio = partes.getOrNull(2) ?: "--"
-                val enviadoOk = estadoEnvio.startsWith("Enviado", ignoreCase = true)
+                val enviadoOk = estadoEnvio.startsWith("Enviado", ignoreCase = true) ||
+    estadoEnvio.startsWith("Cliente respondeu", ignoreCase = true)
+
 
                 val itemSms = cardBox(cardNavy, borderBlue).apply {
                     addView(txt("Cliente: $numero", 14f, white, true))
