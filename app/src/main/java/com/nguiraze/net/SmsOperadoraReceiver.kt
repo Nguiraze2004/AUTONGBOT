@@ -49,7 +49,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
     }
 
     // ============================================================
-    // NOTIFICAÇÃO VISUAL DE SMS ENVIADO AO CLIENTE
+    // NOTIFICAÇÕES DE SMS A CLIENTES E-MOLA
     // ============================================================
 
     private fun notificarSmsClienteEnviado(
@@ -92,6 +92,36 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             .build()
 
         gestor.notify((System.currentTimeMillis() % 10000).toInt() + 4000, notificacao)
+    }
+
+    private fun notificarRespostaCliente(
+        context: Context,
+        numeroPagador: String,
+        numeroVodacom: String
+    ) {
+        val canalId = "nguiraze_sms_clientes"
+        val gestor = context.getSystemService(
+            Context.NOTIFICATION_SERVICE
+        ) as NotificationManager
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val canal = NotificationChannel(
+                canalId,
+                "SMS enviados a clientes",
+                NotificationManager.IMPORTANCE_HIGH
+            )
+            gestor.createNotificationChannel(canal)
+        }
+
+        val notificacao = NotificationCompat.Builder(context, canalId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Cliente respondeu")
+            .setContentText("Cliente $numeroPagador respondeu com $numeroVodacom.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+
+        gestor.notify((System.currentTimeMillis() % 10000).toInt() + 5000, notificacao)
     }
 
     // ============================================================
@@ -575,7 +605,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             val textoSms =
                 "✅ Recebemos ${montante}MT na NGUIRAZE NET!\n\n" +
                     "Pacote: ${megas}MB.\n\n" +
-                    "👉 Responde apenas com o número Vodacom que vai receber os megas (Ex: 84XXXXXXXX)."
+                    "👉 Responde essa mensagem apenas com o número Vodacom que vai receber os megas (Ex: 84XXXXXXXX)."
 
             val intentConfirmacao = Intent(
                 context,
@@ -599,10 +629,10 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 .putString("ultimo_sms_cliente_status", "A ENVIAR pelo SIM 1")
                 .apply()
 
-                        val partes = smsManager.divideMessage(textoSms)
+            val partes = smsManager.divideMessage(textoSms)
             if (partes.size > 1) {
                 val intents = ArrayList<PendingIntent?>().apply {
-                    add(pendingIntent) // Confirma apenas uma vez
+                    add(pendingIntent)
                     repeat(partes.size - 1) { add(null) }
                 }
                 smsManager.sendMultipartTextMessage(
@@ -621,7 +651,6 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                     null
                 )
             }
-
 
             Log.i(TAG, "SMS de solicitação submetido pelo SIM 1 para $destino")
 
@@ -878,13 +907,26 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                     )
 
                     if (enviado) {
+                        val hora = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date())
+                        val linhaResposta = "$hora|$remetenteResposta|Cliente respondeu com $numeroRespondido"
+                        val historicoSms = prefs.getString("historico_sms_clientes", "") ?: ""
+                        val novoHistorico = if (historicoSms.isBlank()) linhaResposta else "$linhaResposta\n$historicoSms"
+
                         prefs.edit()
                             .remove(pendencia.key)
+                            .putString("ultimo_sms_cliente_status", "ENVIADO: Cliente respondeu com $numeroRespondido")
+                            .putString("historico_sms_clientes", novoHistorico)
                             .commit()
+
+                        notificarRespostaCliente(
+                            context = context,
+                            numeroPagador = remetenteResposta,
+                            numeroVodacom = numeroRespondido
+                        )
 
                         Log.i(
                             TAG,
-                            "Resposta E-Mola associada: $referenciaPendente | $numeroRespondido"
+                            "Resposta E-Mola associada: $referenciaPendente | Cliente respondeu com $numeroRespondido"
                         )
                     } else {
                         Log.e(
