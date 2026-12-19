@@ -735,11 +735,20 @@ private fun solicitarNumeroVodacom(
     )
 
     // CONFIRMAR ENVIO DO SMS AO CLIENTE
-    if (intent.action == "com.nguiraze.net.SMS_CLIENTE_ENVIADO") {
+    
+if (intent.action == "com.nguiraze.net.SMS_CLIENTE_ENVIADO") {
 
-        val numero = intent.getStringExtra("numero_pagador") ?: ""
+    val numero = intent.getStringExtra("numero_pagador") ?: ""
+    val idSms = intent.getStringExtra("sms_id") ?: ""
+    val parte = intent.getIntExtra("sms_parte", 0)
+    val totalPartes = intent.getIntExtra("sms_total_partes", 1)
 
-        val status = if (resultCode == android.app.Activity.RESULT_OK) {
+    val sucesso =
+        resultCode == android.app.Activity.RESULT_OK
+
+    // Compatibilidade com confirmações antigas.
+    if (idSms.isBlank()) {
+        val status = if (sucesso) {
             "ENVIADO pelo SIM 1 para $numero"
         } else {
             "FALHA NO ENVIO (código $resultCode) para $numero"
@@ -753,21 +762,88 @@ private fun solicitarNumeroVodacom(
         return
     }
 
-    if (
-        intent.action !=
-        Telephony.Sms.Intents.SMS_RECEIVED_ACTION
-    ) {
-        return
+    val chavePartes = "sms_cliente_partes_$idSms"
+
+    val estados = try {
+        val guardado = prefs.getString(chavePartes, null)
+
+        if (guardado != null) {
+            JSONArray(guardado)
+        } else {
+            JSONArray().apply {
+                repeat(totalPartes) {
+                    put("PENDENTE")
+                }
+            }
+        }
+    } catch (_: Exception) {
+        JSONArray().apply {
+            repeat(totalPartes) {
+                put("PENDENTE")
+            }
+        }
     }
 
-    val mensagens =
-        Telephony.Sms.Intents.getMessagesFromIntent(intent)
+    if (parte in 0 until estados.length()) {
+        estados.put(
+            parte,
+            if (sucesso) "ENVIADO" else "FALHOU"
+        )
+    }
 
-        val textoCompleto = mensagens.joinToString("") {
-            it.messageBody ?: ""
-        }.trim()
+    var enviados = 0
+    var falhados = 0
+    var pendentes = 0
 
-        if (textoCompleto.isBlank()) return
+    for (i in 0 until estados.length()) {
+        when (estados.optString(i)) {
+            "ENVIADO" -> enviados++
+            "FALHOU" -> falhados++
+            else -> pendentes++
+        }
+    }
+
+    val estadoFinal: String
+    val detalhe: String
+
+    if (pendentes == 0 && falhados == 0) {
+        estadoFinal = "ENVIADO"
+        detalhe = "Todas as $totalPartes partes foram enviadas pelo SIM 1."
+    } else if (pendentes == 0 && falhados > 0) {
+        estadoFinal = "FALHOU"
+        detalhe = "$falhados parte(s) falharam; $enviados enviada(s)."
+    } else {
+        estadoFinal = "A ENVIAR"
+        detalhe = "$enviados/$totalPartes enviadas; $falhados falharam."
+    }
+
+    if (pendentes > 0) {
+        prefs.edit()
+            .putString(chavePartes, estados.toString())
+            .apply()
+    } else {
+        prefs.edit()
+            .remove(chavePartes)
+            .apply()
+    }
+
+    atualizarEstadoHistoricoSms(
+        context,
+        idSms,
+        estadoFinal,
+        detalhe
+    )
+
+    prefs.edit()
+        .putString(
+            "ultimo_sms_cliente_status",
+            "$estadoFinal para $numero — $detalhe"
+        )
+        .apply()
+
+    Log.i(TAG, "SMS $idSms: $estadoFinal — $detalhe")
+    return
+}
 
         // ========================================================
         // RECEBER COMANDOS ENTRE CELULARES
