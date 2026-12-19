@@ -599,10 +599,11 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 .putString("ultimo_sms_cliente_status", "A ENVIAR pelo SIM 1")
                 .apply()
 
-            val partes = smsManager.divideMessage(textoSms)
+                        val partes = smsManager.divideMessage(textoSms)
             if (partes.size > 1) {
-                val intents = ArrayList<PendingIntent>().apply {
-                    repeat(partes.size) { add(pendingIntent) }
+                val intents = ArrayList<PendingIntent?>().apply {
+                    add(pendingIntent) // Confirma apenas uma vez
+                    repeat(partes.size - 1) { add(null) }
                 }
                 smsManager.sendMultipartTextMessage(
                     destino,
@@ -620,6 +621,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                     null
                 )
             }
+
 
             Log.i(TAG, "SMS de solicitação submetido pelo SIM 1 para $destino")
 
