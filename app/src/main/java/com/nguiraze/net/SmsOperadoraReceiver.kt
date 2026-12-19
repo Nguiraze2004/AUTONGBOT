@@ -450,6 +450,94 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         }
     }
 
+    
+private fun guardarHistoricoSms(
+    context: Context,
+    id: String,
+    numero: String,
+    sim: String,
+    estado: String,
+    detalhe: String = ""
+) {
+    val prefs = context.getSharedPreferences(
+        "nguiraze_net_dados",
+        Context.MODE_PRIVATE
+    )
+
+    val chave = "sms_cliente_historico"
+
+    val historico = try {
+        JSONArray(prefs.getString(chave, "[]") ?: "[]")
+    } catch (_: Exception) {
+        JSONArray()
+    }
+
+    val novo = JSONObject().apply {
+        put("id", id)
+        put("numero", numero)
+        put("sim", sim)
+        put("estado", estado)
+        put("detalhe", detalhe)
+        put("data", System.currentTimeMillis())
+    }
+
+    // Evitar registos duplicados do mesmo envio.
+    val atualizado = JSONArray()
+    for (i in 0 until historico.length()) {
+        val item = historico.optJSONObject(i) ?: continue
+        if (item.optString("id") != id) {
+            atualizado.put(item)
+        }
+    }
+
+    atualizado.put(0, novo)
+
+    // Guardar apenas os últimos 50 envios.
+    val limitado = JSONArray()
+    for (i in 0 until minOf(50, atualizado.length())) {
+        limitado.put(atualizado.getJSONObject(i))
+    }
+
+    prefs.edit()
+        .putString(chave, limitado.toString())
+        .apply()
+}
+
+private fun atualizarEstadoHistoricoSms(
+    context: Context,
+    id: String,
+    estado: String,
+    detalhe: String = ""
+) {
+    val prefs = context.getSharedPreferences(
+        "nguiraze_net_dados",
+        Context.MODE_PRIVATE
+    )
+
+    val chave = "sms_cliente_historico"
+
+    val historico = try {
+        JSONArray(prefs.getString(chave, "[]") ?: "[]")
+    } catch (_: Exception) {
+        JSONArray()
+    }
+
+    for (i in 0 until historico.length()) {
+        val item = historico.optJSONObject(i) ?: continue
+
+        if (item.optString("id") == id) {
+            item.put("estado", estado)
+            item.put("detalhe", detalhe)
+            item.put("data", System.currentTimeMillis())
+            break
+        }
+    }
+
+    prefs.edit()
+        .putString(chave, historico.toString())
+        .apply()
+}
+
 // ============================================================
 // SOLICITAR NÚMERO VODACOM AO CLIENTE E-MOLA
 // ENVIO EXCLUSIVO PELO SIM 1
