@@ -538,9 +538,11 @@ private fun atualizarEstadoHistoricoSms(
         .apply()
 }
 
+
 // ============================================================
 // SOLICITAR NÚMERO VODACOM AO CLIENTE E-MOLA
 // ENVIO EXCLUSIVO PELO SIM 1
+// COM HISTÓRICO DE SMS
 // ============================================================
 
 @Suppress("MissingPermission")
@@ -555,13 +557,22 @@ private fun solicitarNumeroVodacom(
         Context.MODE_PRIVATE
     )
 
+    val idSms = System.currentTimeMillis().toString()
+    val destino = normalizarNumeroSync(numeroPagador)
+
     if (
         context.checkSelfPermission(Manifest.permission.SEND_SMS) !=
         PackageManager.PERMISSION_GRANTED
     ) {
+        val erro = "ERRO: Sem permissão SEND_SMS"
+
         prefs.edit()
-            .putString("ultimo_sms_cliente_status", "ERRO: Sem permissão SEND_SMS")
+            .putString("ultimo_sms_cliente_status", erro)
             .apply()
+
+        guardarHistoricoSms(
+            context, idSms, destino, "SIM 1", "FALHOU", erro
+        )
         return
     }
 
@@ -569,18 +580,28 @@ private fun solicitarNumeroVodacom(
         context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) !=
         PackageManager.PERMISSION_GRANTED
     ) {
+        val erro = "ERRO: Sem permissão READ_PHONE_STATE"
+
         prefs.edit()
-            .putString("ultimo_sms_cliente_status", "ERRO: Sem permissão READ_PHONE_STATE")
+            .putString("ultimo_sms_cliente_status", erro)
             .apply()
+
+        guardarHistoricoSms(
+            context, idSms, destino, "SIM 1", "FALHOU", erro
+        )
         return
     }
 
-    val destino = normalizarNumeroSync(numeroPagador)
-
     if (destino.length != 9) {
+        val erro = "ERRO: Número inválido"
+
         prefs.edit()
-            .putString("ultimo_sms_cliente_status", "ERRO: Número inválido")
+            .putString("ultimo_sms_cliente_status", erro)
             .apply()
+
+        guardarHistoricoSms(
+            context, idSms, destino, "SIM 1", "FALHOU", erro
+        )
         return
     }
 
@@ -595,9 +616,15 @@ private fun solicitarNumeroVodacom(
             ?.firstOrNull { it.simSlotIndex == 0 }
 
         if (sim1 == null) {
+            val erro = "ERRO: SIM 1 não encontrado"
+
             prefs.edit()
-                .putString("ultimo_sms_cliente_status", "ERRO: SIM 1 não encontrado")
+                .putString("ultimo_sms_cliente_status", erro)
                 .apply()
+
+            guardarHistoricoSms(
+                context, idSms, destino, "SIM 1", "FALHOU", erro
+            )
             return
         }
 
@@ -612,54 +639,89 @@ private fun solicitarNumeroVodacom(
                 sim1.subscriptionId
             )
         }
-val textoSms =
-    "✅ Recebemos ${montante}MT na NGUIRAZE NET!\n\n" +
-    "Pacote: ${megas}MB.\n\n" +
-    "👉 Responde apenas com o número Vodacom que vai receber os megas (Ex: 84XXXXXXXX)."
 
-        val intentConfirmacao = Intent(
-            context,
-            SmsOperadoraReceiver::class.java
-        ).apply {
-            action = "com.nguiraze.net.SMS_CLIENTE_ENVIADO"
-            putExtra("numero_pagador", destino)
+        val textoSms =
+            "✅ Recebemos ${montante}MT na NGUIRAZE NET!\n\n" +
+            "Pacote: ${megas}MB.\n\n" +
+            "👉 Responde apenas com o número Vodacom que vai receber os megas (Ex: 84XXXXXXXX)."
+
+        // Dividir mensagem automaticamente, se necessário.
+        val partes = smsManager.divideMessage(textoSms)
+
+        val confirmacoes = ArrayList<android.app.PendingIntent>()
+
+        for (i in partes.indices) {
+            val intentConfirmacao = Intent(
+                context,
+                SmsOperadoraReceiver::class.java
+            ).apply {
+                action = "com.nguiraze.net.SMS_CLIENTE_ENVIADO"
+                putExtra("numero_pagador", destino)
+                putExtra("sms_id", idSms)
+                putExtra("sms_parte", i)
+                putExtra("sms_total_partes", partes.size)
+            }
+
+            val pendingIntent =
+                android.app.PendingIntent.getBroadcast(
+                    context,
+                    (idSms.hashCode() + i),
+                    intentConfirmacao,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                        android.app.PendingIntent.FLAG_IMMUTABLE
+                )
+
+            confirmacoes.add(pendingIntent)
         }
 
-        val pendingIntent = android.app.PendingIntent.getBroadcast(
+        guardarHistoricoSms(
             context,
-            System.currentTimeMillis().toInt(),
-            intentConfirmacao,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or
-                android.app.PendingIntent.FLAG_IMMUTABLE
-        )
-
-        prefs.edit()
-            .putString("ultimo_sms_cliente_status", "A ENVIAR pelo SIM 1")
-            .apply()
-
-        smsManager.sendTextMessage(
+            idSms,
             destino,
-            null,
-            textoSms,
-            pendingIntent,
-            null
+            "SIM 1",
+            "A ENVIAR",
+            "Aguardando confirmação do envio."
         )
 
-        Log.i(TAG, "SMS de solicitação submetido pelo SIM 1 para $destino")
-
-    } catch (e: Exception) {
         prefs.edit()
             .putString(
                 "ultimo_sms_cliente_status",
-                "FALHA: ${e.message}"
+                "A ENVIAR pelo SIM 1"
             )
             .apply()
+
+        smsManager.sendMultipartTextMessage(
+            destino,
+            null,
+            partes,
+            confirmacoes,
+            null
+        )
+
+        Log.i(
+            TAG,
+            "SMS submetido pelo SIM 1 para $destino. ID: $idSms"
+        )
+
+    } catch (e: Exception) {
+        val erro = "FALHA: ${e.message ?: "Erro desconhecido"}"
+
+        prefs.edit()
+            .putString("ultimo_sms_cliente_status", erro)
+            .apply()
+
+        atualizarEstadoHistoricoSms(
+            context,
+            idSms,
+            "FALHOU",
+            erro
+        )
 
         Log.e(TAG, "Erro ao enviar SMS pelo SIM 1", e)
     }
 }
 
-    // ============================================================
+   // ============================================================
     // RECEBER SMS
     // ============================================================
 
