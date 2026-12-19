@@ -543,17 +543,15 @@ val textoSms =
                 android.app.PendingIntent.FLAG_IMMUTABLE
         )
 
-        prefs.edit()
+             prefs.edit()
             .putString("ultimo_sms_cliente_status", "A ENVIAR pelo SIM 1")
+            .putString("ultimo_sms_cliente_texto", "Para: $destino\n$textoSms")
             .apply()
 
-        smsManager.sendTextMessage(
-            destino,
-            null,
-            textoSms,
-            pendingIntent,
-            null
-        )
+        val partes = smsManager.divideMessage(textoSms)
+        val intents = ArrayList<android.app.PendingIntent>()
+        repeat(partes.size) { intents.add(pendingIntent) }
+        smsManager.sendMultipartTextMessage(destino, null, partes, intents, null)
 
         Log.i(TAG, "SMS de solicitação submetido pelo SIM 1 para $destino")
 
