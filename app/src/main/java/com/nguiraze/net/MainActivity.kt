@@ -3655,6 +3655,105 @@ adicionarSecao(
             if (enviarAuto || receberAuto) cyan else lightBlue
         )
     }
+            // ============================================================
+        // SMS ENVIADOS A CLIENTES E-MOLA
+        // ============================================================
+        val dadosPrefs = getSharedPreferences("nguiraze_net_dados", MODE_PRIVATE)
+        val ultimoStatusSms = dadosPrefs.getString(
+            "ultimo_sms_cliente_status",
+            "Nenhum SMS automático enviado ainda."
+        ) ?: "Nenhum SMS automático enviado ainda."
+
+        val historicoSmsBruto = dadosPrefs.getString("historico_sms_clientes", "") ?: ""
+        val linhasSms = historicoSmsBruto.lines().filter { it.isNotBlank() }.take(15)
+
+        val conteudoSmsClientes = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val cardUltimoSms = cardBox(cardNavy, borderBlue).apply {
+            addView(txt("ÚLTIMO ENVIO AUTOMÁTICO", 11f, lightBlue, true))
+            addView(
+                txt(
+                    ultimoStatusSms,
+                    13f,
+                    if (ultimoStatusSms.startsWith("ENVIADO")) green else yellow,
+                    true
+                ).apply { setPadding(0, dp(4), 0, 0) }
+            )
+        }
+        conteudoSmsClientes.addView(cardUltimoSms)
+
+        if (linhasSms.isEmpty()) {
+            conteudoSmsClientes.addView(
+                txt(
+                    "Ainda não há SMS registados para clientes E-Mola sem número.",
+                    12f,
+                    lightBlue
+                ).apply { setPadding(0, dp(10), 0, 0) }
+            )
+        } else {
+            conteudoSmsClientes.addView(
+                txt("ÚLTIMOS SMS ENVIADOS", 11f, lightBlue, true).apply {
+                    setPadding(0, dp(12), 0, dp(4))
+                }
+            )
+
+            linhasSms.forEach { linha ->
+                val partes = linha.split("|")
+                val dataHora = partes.getOrNull(0) ?: "--"
+                val numero = partes.getOrNull(1) ?: "--"
+                val estadoEnvio = partes.getOrNull(2) ?: "--"
+                val enviadoOk = estadoEnvio.startsWith("Enviado", ignoreCase = true)
+
+                val itemSms = cardBox(cardNavy, borderBlue).apply {
+                    addView(txt("Cliente: $numero", 14f, white, true))
+                    addView(
+                        txt(
+                            "$dataHora  •  $estadoEnvio",
+                            12f,
+                            if (enviadoOk) green else yellow
+                        ).apply { setPadding(0, dp(2), 0, 0) }
+                    )
+                }
+
+                conteudoSmsClientes.addView(
+                    itemSms,
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+                )
+            }
+
+            val btnLimparSms = TextView(this).apply {
+                text = "Limpar registo de SMS"
+                textSize = 13f
+                setTextColor(white)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(12), 0, dp(12))
+                background = roundRect(cardNavy, borderBlue, 10)
+
+                setOnClickListener {
+                    dadosPrefs.edit()
+                        .remove("historico_sms_clientes")
+                        .remove("ultimo_sms_cliente_status")
+                        .apply()
+                    content.removeAllViews()
+                    telaConfig()
+                }
+            }
+
+            conteudoSmsClientes.addView(
+                btnLimparSms,
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+            )
+        }
+
+        adicionarSecao(
+            "SMS a clientes E-Mola",
+            "● ${linhasSms.size} registo(s)",
+            conteudoSmsClientes,
+            cyan
+        )
+
 
 // ============================================================
 // TESTAR AVISOS POR VOZ
