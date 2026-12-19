@@ -1040,35 +1040,6 @@ if (intent.action == "com.nguiraze.net.SMS_CLIENTE_ENVIADO") {
         }
 
         // ========================================================
-        // IDENTIFICAR E REUNIR SMS RECEBIDOS
-        // ========================================================
-
-        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
-            return
-        }
-
-        val mensagens = Telephony.Sms.Intents.getMessagesFromIntent(intent)
-
-        if (mensagens.isEmpty()) {
-            Log.w(TAG, "SMS recebido sem conteúdo")
-            return
-        }
-
-        val textoCompleto = mensagens.joinToString("") {
-            it.messageBody ?: ""
-        }
-
-        val originatingAddress =
-            mensagens.firstOrNull()?.originatingAddress ?: ""
-
-        if (textoCompleto.isBlank()) {
-            Log.w(TAG, "Mensagem SMS vazia")
-            return
-        }
-
-        Log.i(TAG, "SMS recebido de $originatingAddress")
-
-        // ========================================================
         // RECEBER SINCRONIZAÇÃO DE PAGAMENTOS
         // ========================================================
 
