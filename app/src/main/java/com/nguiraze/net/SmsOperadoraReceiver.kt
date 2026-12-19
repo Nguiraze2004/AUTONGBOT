@@ -1,4 +1,4 @@
-package com.nguiraze.net
+Vackage com.nguiraze.net
 
 import android.Manifest
 import android.app.Activity
