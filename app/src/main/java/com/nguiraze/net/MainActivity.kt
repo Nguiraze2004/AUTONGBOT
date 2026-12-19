@@ -3654,8 +3654,8 @@ adicionarSecao(
             conteudoSms,
             if (enviarAuto || receberAuto) cyan else lightBlue
         )
-    }
-            // ============================================================
+    
+        // ============================================================
         // SMS ENVIADOS A CLIENTES E-MOLA
         // ============================================================
         val dadosPrefs = getSharedPreferences("nguiraze_net_dados", MODE_PRIVATE)
@@ -3753,6 +3753,7 @@ adicionarSecao(
             conteudoSmsClientes,
             cyan
         )
+    }
 
 
 // ============================================================
