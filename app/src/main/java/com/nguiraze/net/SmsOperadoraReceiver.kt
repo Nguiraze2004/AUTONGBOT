@@ -419,16 +419,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 SmsManager::class.java
             )
 
-            val partes = smsManager.divideMessage(textoSms)
-val intents = ArrayList<android.app.PendingIntent>()
-repeat(partes.size) { intents.add(pendingIntent) }
-smsManager.sendMultipartTextMessage(destino, null, partes, intents, null)
-                destino,
-                null,
-                comando,
-                null,
-                null
-            )
+            smsManager.sendTextMessage(destino, null, comando, null, null)
 
             syncPrefs.edit()
                 .putInt(
