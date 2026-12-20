@@ -628,7 +628,7 @@ private fun guardarHistoricoTransferencias() {
 
         if (executores.size >= 1) {
             executores[0].vendas = sim1Usados
-            executores[0].simTag = rotuloSim
+            executores[0].simTag = rotuloSim1
             executores[0].online = preferencias.getBoolean("executor_1_online", executorLocalAtivo)
         }
 
