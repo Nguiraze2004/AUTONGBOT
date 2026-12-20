@@ -623,8 +623,8 @@ private fun guardarHistoricoTransferencias() {
     }
 
     private fun sincronizarExecutoresComEstado() {
-        val simAtual = obterSimVisivelNaUi()
-        val rotuloSim = "SIM $simAtual"
+        val rotuloSim1 = "SIM 1"
+        val rotuloSim2 = "SIM 2"
 
         if (executores.size >= 1) {
             executores[0].vendas = sim1Usados
