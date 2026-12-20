@@ -493,30 +493,49 @@ private fun obterOperadoraSim(slotSim: Int): String {
         navegarPara("Início")
     }
 
-    private fun carregarHistoricoTransferencias() {
-        val dados = preferencias.getString("historico_transferencias", "") ?: ""
+    
+private fun carregarHistoricoTransferencias() {
+    val dados = preferencias.getString(
+        "historico_transferencias",
+        ""
+    ) ?: ""
 
-        concluidos.clear()
+    concluidos.clear()
 
-        if (dados.isBlank()) return
+    if (dados.isBlank()) return
 
-        dados.lines().forEach { linha ->
-            val partes = linha.split("|")
+    dados.lines().forEach { linha ->
+        val partes = linha.split("|")
 
-            if (partes.size == 6) {
-                concluidos.add(
-                    TransacaoConcluida(
-                        numeroCliente = partes[0],
-                        megas = partes[1].toIntOrNull() ?: 0,
-                        valorMT = partes[2].toIntOrNull() ?: 0,
-                        hora = partes[3],
-                        simInfo = partes[4],
-                        status = partes[5]
-                    )
-                )
+        if (partes.size == 6 || partes.size == 8) {
+            val simInfo = partes[4]
+
+            val agenteAntigo = when {
+                simInfo.trim() == "SIM 1" -> "A1"
+                simInfo.trim() == "SIM 2" -> "A2"
+                else -> "REMOTO"
             }
+
+            concluidos.add(
+                TransacaoConcluida(
+                    numeroCliente = partes[0],
+                    megas = partes[1].toIntOrNull() ?: 0,
+                    valorMT = partes[2].toIntOrNull() ?: 0,
+                    hora = partes[3],
+                    simInfo = simInfo,
+                    status = partes[5],
+                    data = if (partes.size >= 8) partes[6] else "",
+                    agenteId = if (partes.size >= 8) {
+                        partes[7]
+                    } else {
+                        agenteAntigo
+                    }
+                )
+            )
         }
     }
+}
+
 
     private fun guardarHistoricoTransferencias() {
         val dados = concluidos.joinToString("\n") { item ->
