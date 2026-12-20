@@ -2655,7 +2655,8 @@ private fun guardarHistoricoTransferencias() {
     // 8. TELA DE GESTÃO DOS SIMs
     // ============================================================
 
-    private fun telaSims() {
+    
+        private fun telaSims() {
         val limiteAtual = limiteDiarioSim
         val simAtivo = simSelecionado.coerceIn(1, 2)
         val outroSim = if (simAtivo == 1) 2 else 1
@@ -2663,327 +2664,304 @@ private fun guardarHistoricoTransferencias() {
         val usadosAtivo = if (simAtivo == 1) sim1Usados else sim2Usados
         val outrosUsados = if (outroSim == 1) sim1Usados else sim2Usados
         val restantesAtivo = (limiteAtual - usadosAtivo).coerceAtLeast(0)
+        val restantesOutro = (limiteAtual - outrosUsados).coerceAtLeast(0)
 
-        val numAtivo = obterNumeroSim(simAtivo)
-        val numOutro = obterNumeroSim(outroSim)
-        val saldoAtivo = obterSaldoSim(simAtivo)
-        val saldoOutro = obterSaldoSim(outroSim)
         val consultaPrefs = getSharedPreferences(
-         "nguiraze_sim_consultas",
-          MODE_PRIVATE
-          )
- 
-        val mbAtivo = consultaPrefs.getInt("mb_sim_$simAtivo", 0)
-        val gbAtivo = consultaPrefs.getFloat("gb_sim_$simAtivo", 0f)
-
-        val mbOutro = consultaPrefs.getInt("mb_sim_$outroSim", 0)
-        val gbOutro = consultaPrefs.getFloat("gb_sim_$outroSim", 0f)
-
-        val progressoAtivo = if (limiteAtual > 0) {
-            (usadosAtivo.toFloat() / limiteAtual.toFloat()).coerceIn(0f, 1f)
-        } else 0f
-
-        val ativoCard = cardBox(Color.rgb(10, 28, 22), green)
-
-        ativoCard.addView(
-            txt("Sub ID: $simAtivo", 11f, lightBlue).apply {
-                setPadding(0, 0, 0, dp(6))
-            }
+            "nguiraze_sim_consultas",
+            MODE_PRIVATE
         )
 
-        val faixaNumero = LinearLayout(this).apply {
+        val cCardTop = Color.parseColor("#121D33")
+        val cCardBot = Color.parseColor("#0B1322")
+        val cBorderSoft = Color.parseColor("#1E3152")
+        val cCyan = Color.parseColor("#16E0BD")
+        val cGreen = Color.parseColor("#10B981")
+        val cRed = Color.parseColor("#EF4444")
+        val cMuted = Color.parseColor("#8FA3BF")
+
+        // ========================================================
+        // CABEÇALHO COM BOTÃO RECUAR (‹)
+        // ========================================================
+        val headerSims = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = roundRect(Color.rgb(42, 12, 16), red, 12)
+            setPadding(0, dp(2), 0, dp(12))
         }
 
-        val colNum = LinearLayout(this).apply {
-    orientation = LinearLayout.VERTICAL
-
-    addView(
-        txt(
-            if (numAtivo.isNotBlank()) numAtivo
-            else "Definir número do SIM $simAtivo",
-            15f,
-            white,
-            true
-        )
-    )
-
-    addView(
-        pillBadge(
-            obterOperadoraSim(simAtivo),
-            red,
-            Color.rgb(75, 18, 24),
-            red
-        ).apply {
-            setPadding(dp(6), dp(2), dp(6), dp(2))
-        }
-    )
-        }
-          
-
-        faixaNumero.addView(
-            txt("📞", 16f, red, true).apply { setPadding(0, 0, dp(10), 0) }
-        )
-        faixaNumero.addView(colNum, LinearLayout.LayoutParams(0, -2, 1f))
-        faixaNumero.addView(
-    txt("⌕ Actualizar", 12f, lightBlue, true).apply {
-        setPadding(dp(6), dp(4), dp(4), dp(4))
-        setOnClickListener {
-            solicitarConsultaSim(simAtivo, "numero")
-        }
-    }
-)
-ativoCard.addView(faixaNumero)
-
-        val linhaEstado = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, dp(10))
-        }
-
-        val circuloSim = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val btnVoltarSims = TextView(this).apply {
+            text = "‹"
+            textSize = 26f
+            setTextColor(white)
+            setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
-            background = oval(Color.rgb(9, 36, 28), green)
-            addView(txt("$usadosAtivo", 22f, white, true))
-            addView(txt("de $limiteAtual", 11f, lightBlue))
+            setPadding(dp(4), dp(2), dp(14), dp(4))
+            setOnClickListener {
+                navegarPara("Início")
+            }
         }
+        headerSims.addView(btnVoltarSims)
 
-        val colDireita = LinearLayout(this).apply {
+        val colTituloSims = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), 0, 0, 0)
-            addView(txt("Transferências hoje", 12f, lightBlue))
-            addView(
-                txt(
-                    "$restantesAtivo restantes",
-                    16f,
-                    if (restantesAtivo > 0) green else yellow,
-                    true
-                ).apply {
-                    setPadding(0, dp(2), 0, dp(4))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        colTituloSims.addView(txt("Gestão de Cartões SIM", 17f, white, true))
+        colTituloSims.addView(txt("Dual-SIM • Saldo de dados e limites", 11.5f, cMuted))
+        headerSims.addView(colTituloSims)
+
+        content.addView(headerSims)
+
+        // ========================================================
+        // HELPER VISUAL UNIFICADO (MANTENDO TODA A LÓGICA REAL)
+        // ========================================================
+        fun criarPainelSimNeoGlass(
+            subId: Int,
+            isAtivo: Boolean,
+            usados: Int,
+            restantes: Int
+        ): LinearLayout {
+            val numSim = obterNumeroSim(subId)
+            val opSim = obterOperadoraSim(subId)
+            val saldoManual = obterSaldoSim(subId)
+            val mbSim = consultaPrefs.getInt("mb_sim_$subId", 0)
+            val gbSim = consultaPrefs.getFloat("gb_sim_$subId", 0f)
+            val temNumero = numSim.isNotBlank()
+
+            val strokeCard = if (isAtivo) cGreen else cBorderSoft
+            val topCard = if (isAtivo) Color.parseColor("#0B241D") else cCardTop
+            val botCard = if (isAtivo) Color.parseColor("#081412") else cCardBot
+
+            return neoGlassCard(strokeCard, topCard, botCard, 18, 1).apply {
+                // 1. TOPO DO CARTÃO
+                val topo = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
                 }
-            )
-            addView(
-                txt(
-                    if (usadosAtivo < limiteAtual) "✓ A funcionar normalmente" else "⚠ Limite diário atingido",
-                    12f,
-                    if (usadosAtivo < limiteAtual) green else yellow,
-                    true
+
+                if (isAtivo) {
+                    topo.addView(
+                        txt("Sub ID: $subId • ATIVO", 11.5f, cGreen, true).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                        }
+                    )
+                    val dotAtivo = View(this@MainActivity).apply {
+                        background = neoPill(cGreen, cGreen, 8)
+                    }
+                    topo.addView(dotAtivo, LinearLayout.LayoutParams(dp(9), dp(9)))
+                } else {
+                    val btnUsar = TextView(this@MainActivity).apply {
+                        text = "✓ Usar"
+                        textSize = 12f
+                        setTextColor(Color.parseColor("#041711"))
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        background = neoPill(cGreen, cGreen, 14)
+                        setPadding(dp(16), dp(6), dp(16), dp(6))
+                        setOnClickListener {
+                            simSelecionado = outroSim
+                            guardarContadores()
+
+                            val intentManual = Intent(this@MainActivity, FilaExecutorService::class.java).apply {
+                                action = FilaExecutorService.ACTION_DEFINIR_SIM_MANUAL
+                                putExtra(FilaExecutorService.EXTRA_SIM, outroSim)
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(intentManual)
+                            } else {
+                                startService(intentManual)
+                            }
+
+                            navegarPara("SIMs")
+                        }
+                    }
+                    topo.addView(btnUsar)
+                    topo.addView(View(this@MainActivity), LinearLayout.LayoutParams(0, dp(1), 1f))
+                    topo.addView(txt("Sub ID: $subId", 11.5f, cMuted, true))
+                }
+                addView(topo, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+                // 2. FAIXA SUPERIOR: NÚMERO + OPERADORA + BOTÃO ACTUALIZAR
+                val corCaixaNum = if (temNumero) cGreen else cRed
+                val fundoCaixaNum = if (temNumero) Color.parseColor("#0F3126") else Color.parseColor("#2A1219")
+
+                val faixaNumero = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = neoPill(fundoCaixaNum, corCaixaNum, 12)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                }
+
+                faixaNumero.addView(
+                    txt("📞", 15f, corCaixaNum, true).apply {
+                        setPadding(0, 0, dp(10), 0)
+                    }
                 )
-            )
-        }
 
-        linhaEstado.addView(circuloSim, LinearLayout.LayoutParams(dp(84), dp(84)))
-        linhaEstado.addView(colDireita, LinearLayout.LayoutParams(0, -2, 1f))
-        ativoCard.addView(linhaEstado)
-
-        val barraSyncSim = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = roundRect(cardDark, borderBlue, 10)
-        }
-
-        val infoSyncSim = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(
-                txt(
-                    if (saldoAtivo.isNotBlank()) "Saldo: $saldoAtivo" else "nunca sincronizado",
-                    12f,
-                    lightBlue
+                val colNum = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                }
+                colNum.addView(
+                    txt(
+                        if (temNumero) numSim else "Definir número do SIM $subId",
+                        15f,
+                        white,
+                        true
+                    )
                 )
-            )
-        }
+                val badgeOp = TextView(this@MainActivity).apply {
+                    text = opSim
+                    textSize = 10f
+                    setTextColor(corCaixaNum)
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    background = neoPill(Color.parseColor("#081513"), corCaixaNum, 6)
+                    setPadding(dp(8), dp(2), dp(8), dp(2))
+                }
+                colNum.addView(
+                    badgeOp,
+                    LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) }
+                )
+                faixaNumero.addView(colNum)
 
-        barraSyncSim.addView(
-            txt("(•)", 13f, green, true).apply { setPadding(0, 0, dp(8), 0) }
-        )
-        barraSyncSim.addView(infoSyncSim, LinearLayout.LayoutParams(0, -2, 1f))
-        barraSyncSim.addView(
-            txt("✎", 15f, lightBlue, true).apply {
-                setPadding(dp(8), dp(4), dp(8), dp(4))
-                setOnClickListener {
-                    abrirDialogoEditarTexto(
-                        "Saldo / Nota do SIM $simAtivo",
-                        "Ex: 500 MB ou 25 MT",
-                        saldoAtivo,
-                        InputType.TYPE_CLASS_TEXT
-                    ) { novoSaldo ->
-                        guardarSaldoSim(simAtivo, novoSaldo)
-                        navegarPara("SIMs")
+                val btnActualizar = TextView(this@MainActivity).apply {
+                    text = "↻ Actualizar"
+                    textSize = 12f
+                    setTextColor(white)
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    background = neoPill(Color.parseColor("#112132"), cBorderSoft, 14)
+                    setPadding(dp(12), dp(7), dp(12), dp(7))
+                    setOnClickListener {
+                        solicitarConsultaSim(subId, "numero")
                     }
                 }
-            }
-        )
-        barraSyncSim.addView(
-            txt("↻", 16f, green, true).apply {
-                setPadding(dp(6), dp(4), dp(2), dp(4))
-                setOnClickListener {
-    solicitarConsultaSim(simAtivo, "megas")
-                }
-            }
-        )
-        ativoCard.addView(barraSyncSim)
-        ativoCard.addView(
-    txt(
-        if (mbAtivo > 0)
-            "🌐 Internet: $mbAtivo MB  |  ${String.format("%.2f", gbAtivo)} GB"
-        else
-            "🌐 Internet: Ainda não consultada",
-        12f,
-        cyan,
-        true
-    ).apply {
-        setPadding(0, dp(8), 0, dp(4))
-    }
-)
-        content.addView(ativoCard)
+                faixaNumero.addView(btnActualizar)
+                addView(faixaNumero)
 
+                // 3. FAIXA INFERIOR: SALDO DE DADOS (MB) + BOTÃO CONSULTAR
+                val faixaSaldo = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = neoPill(Color.parseColor("#0A1320"), cBorderSoft, 12)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                }
+
+                val colSaldo = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    setOnClickListener {
+                        abrirDialogoEditarTexto(
+                            "Saldo / Nota do SIM $subId",
+                            "Ex: 500 MB ou 25 MT",
+                            saldoManual,
+                            InputType.TYPE_CLASS_TEXT
+                        ) { novoSaldo ->
+                            guardarSaldoSim(subId, novoSaldo)
+                            navegarPara("SIMs")
+                        }
+                    }
+                }
+
+                val linhaValorMb = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                linhaValorMb.addView(txt("Saldo de dados: ", 12f, white, true))
+                linhaValorMb.addView(
+                    txt(
+                        if (mbSim > 0) "%,d MB".format(Locale.US, mbSim) else "Ainda não consultada",
+                        12.5f,
+                        cCyan,
+                        true
+                    )
+                )
+                colSaldo.addView(linhaValorMb)
+
+                val subInfoTexto = buildString {
+                    if (mbSim > 0) {
+                        append(String.format(Locale.US, "%.2f GB", gbSim))
+                        if (saldoManual.isNotBlank()) append("  •  $saldoManual")
+                    } else if (saldoManual.isNotBlank()) {
+                        append("Saldo: $saldoManual")
+                    } else {
+                        append("Toque para editar ou consultar")
+                    }
+                    append("  •  $usados/$limiteAtual hoje")
+                }
+                colSaldo.addView(
+                    txt(subInfoTexto, 10.5f, cMuted).apply {
+                        setPadding(0, dp(3), 0, 0)
+                    }
+                )
+                faixaSaldo.addView(colSaldo)
+
+                val btnConsultar = TextView(this@MainActivity).apply {
+                    text = "↻ Consultar"
+                    textSize = 12f
+                    setTextColor(cCyan)
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    background = neoPill(Color.parseColor("#0D2636"), cCyan, 14)
+                    setPadding(dp(12), dp(7), dp(12), dp(7))
+                    setOnClickListener {
+                        solicitarConsultaSim(subId, "megas")
+                    }
+                }
+                faixaSaldo.addView(btnConsultar)
+
+                addView(
+                    faixaSaldo,
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+                )
+            }
+        }
+
+        // ========================================================
+        // CARTÃO 1: SIM ATIVO
+        // ========================================================
         content.addView(
-            txt("OUTROS CARTÕES", 12f, lightBlue, true).apply {
-                setPadding(0, dp(8), 0, dp(8))
-            }
-        )
-
-        val outroCard = cardBox(cardDark, borderBlue)
-        val topoOutro = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        topoOutro.addView(
-            smallActionBtn("Usar", green) {
-                simSelecionado = outroSim
-                guardarContadores()
-
-                val intentManual = Intent(this@MainActivity, FilaExecutorService::class.java).apply {
-                    action = FilaExecutorService.ACTION_DEFINIR_SIM_MANUAL
-                    putExtra(FilaExecutorService.EXTRA_SIM, outroSim)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(intentManual)
-                } else {
-                    startService(intentManual)
-                }
-
-                navegarPara("SIMs")
-            },
-            LinearLayout.LayoutParams(dp(72), dp(32))
-        )
-        outroCard.addView(topoOutro)
-
-        val progOutro = ProgressBar(
-            this,
-            null,
-            android.R.attr.progressBarStyleHorizontal
-        ).apply {
-            max = limiteAtual
-            progress = outrosUsados.coerceIn(0, limiteAtual)
-            progressTintList = ColorStateList.valueOf(green)
-            progressBackgroundTintList = ColorStateList.valueOf(borderBlue)
-        }
-        outroCard.addView(
-            progOutro,
-            LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(8) }
-        )
-        outroCard.addView(
-            txt("$outrosUsados/$limiteAtual", 11f, lightBlue).apply {
-                gravity = Gravity.END
-                setPadding(0, dp(2), 0, dp(8))
-            }
-        )
-
-        val faixaOutroNum = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = roundRect(Color.rgb(12, 38, 28), green, 12)
-        }
-
-        val operadoraOutro = obterOperadoraSim(outroSim)
-        val rotuloOutro = if (numOutro.isNotBlank()) "$numOutro · $operadoraOutro" else operadoraOutro
-
-        faixaOutroNum.addView(
-            txt("📞", 15f, green).apply { setPadding(0, 0, dp(10), 0) }
-        )
-        faixaOutroNum.addView(
-            txt(rotuloOutro, 13f, white, true),
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-        faixaOutroNum.addView(
-            txt("⌕ Consultar número", 12f, green, true).apply {
-                setOnClickListener {
-    solicitarConsultaSim(outroSim, "numero")
-                  }
-                }
-        )
-        outroCard.addView(faixaOutroNum)
-
-        val linhaSaldoOutro = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, 0)
-        }
-        linhaSaldoOutro.addView(
-            txt(
-                if (saldoOutro.isNotBlank()) "Saldo: $saldoOutro" else "Saldo:",
-                13f,
-                lightBlue
+            criarPainelSimNeoGlass(
+                subId = simAtivo,
+                isAtivo = true,
+                usados = usadosAtivo,
+                restantes = restantesAtivo
             ),
-            LinearLayout.LayoutParams(0, -2, 1f)
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
         )
-        
-linhaSaldoOutro.addView(
-    txt("✎", 15f, lightBlue).apply {
-        setPadding(dp(8), dp(2), dp(8), dp(2))
-        setOnClickListener {
-            abrirDialogoEditarTexto(
-                "Saldo do SIM $outroSim",
-                "Ex: 200 MB ou 15 MT",
-                saldoOutro,
-                InputType.TYPE_CLASS_TEXT
-            ) { novoSaldo ->
-                guardarSaldoSim(outroSim, novoSaldo)
-                navegarPara("SIMs")
+
+        // ========================================================
+        // CABEÇALHO OUTROS CARTÕES + DUAL-SIM
+        // ========================================================
+        val cabOutros = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, dp(2), dp(8))
+        }
+        cabOutros.addView(
+            txt("OUTROS CARTÕES", 12f, white, true).apply {
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             }
-        }
-    }
-)
+        )
+        cabOutros.addView(txt("Dual-SIM", 11.5f, cMuted))
+        content.addView(cabOutros)
 
-linhaSaldoOutro.addView(
-    txt("↻", 16f, green, true).apply {
-        setPadding(dp(6), dp(2), dp(2), dp(2))
-        setOnClickListener {
-            solicitarConsultaSim(outroSim, "megas")
-        }
-    }
-)
+        // ========================================================
+        // CARTÃO 2: OUTRO SIM (MESMO LAYOUT NEO-GLASS)
+        // ========================================================
+        content.addView(
+            criarPainelSimNeoGlass(
+                subId = outroSim,
+                isAtivo = false,
+                usados = outrosUsados,
+                restantes = restantesOutro
+            ),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
+        )
 
-outroCard.addView(linhaSaldoOutro)
-
-outroCard.addView(
-    txt(
-        if (mbOutro > 0)
-            "🌐 Internet: $mbOutro MB  |  ${String.format("%.2f", gbOutro)} GB"
-        else
-            "🌐 Internet: Ainda não consultada",
-        12f,
-        cyan,
-        true
-    ).apply {
-        setPadding(0, dp(8), 0, dp(4))
-    }
-)
-
-content.addView(outroCard)
-
-
+        // ========================================================
+        // SOBRA AUTOMÁTICA DE MEGAS (LÓGICA INTACTA)
+        // ========================================================
         val sobraAtiva = preferencias.getBoolean("sobra_auto_ativa", false)
         val sobraNumero = preferencias.getString("sobra_auto_numero", "") ?: ""
 
-        val sobraCard = cardBox(cardDark, borderBlue)
+        val sobraCard = neoGlassCard(cBorderSoft, cCardTop, cCardBot, 16, 1)
         val topoSobra = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2995,7 +2973,7 @@ content.addView(outroCard)
                 txt(
                     "Opcional envia o saldo que sobrar no dia para um número fixo, em vez de perder",
                     11f,
-                    lightBlue
+                    cMuted
                 )
             )
         }
@@ -3012,34 +2990,46 @@ content.addView(outroCard)
             hint = "Número de destino da sobra (ex: 84xxxxxxx)"
             setText(sobraNumero)
             setTextColor(white)
-            setHintTextColor(lightBlue)
+            setHintTextColor(cMuted)
             textSize = 13f
             inputType = InputType.TYPE_CLASS_PHONE
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = roundRect(bgTop, borderBlue, 10)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = neoPill(Color.parseColor("#070D18"), cBorderSoft, 10)
         }
         sobraCard.addView(
             campoSobraNum,
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
         )
         sobraCard.addView(
-            smallActionBtn("Guardar número da sobra", cyan) {
-                preferencias.edit()
-                    .putString("sobra_auto_numero", campoSobraNum.text.toString().trim())
-                    .apply()
-                Toast.makeText(this, "Número da sobra guardado.", Toast.LENGTH_SHORT).show()
+            TextView(this).apply {
+                text = "Guardar número da sobra"
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(cCyan)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                background = neoPill(Color.parseColor("#0D2636"), cCyan, 10)
+                setPadding(0, dp(10), 0, dp(10))
+                setOnClickListener {
+                    preferencias.edit()
+                        .putString("sobra_auto_numero", campoSobraNum.text.toString().trim())
+                        .apply()
+                    Toast.makeText(this@MainActivity, "Número da sobra guardado.", Toast.LENGTH_SHORT).show()
+                }
             },
-            LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(8) }
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
         )
-        content.addView(sobraCard)
+        content.addView(sobraCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
-        val limiteCard = cardBox(cardDark, borderBlue)
+        // ========================================================
+        // LIMITE DIÁRIO POR SIM (LÓGICA INTACTA)
+        // ========================================================
+        val limiteCard = neoGlassCard(cBorderSoft, cCardTop, cCardBot, 16, 1)
         limiteCard.addView(txt("Limite diário por SIM", 14f, white, true))
         limiteCard.addView(
             txt(
                 "10 por omissão (o normal em Moçambique) muda só se souberes que o teu é diferente.",
                 11f,
-                lightBlue
+                cMuted
             ).apply {
                 setPadding(0, dp(2), 0, dp(10))
             }
@@ -3057,33 +3047,44 @@ content.addView(outroCard)
             gravity = Gravity.CENTER
             inputType = InputType.TYPE_CLASS_NUMBER
             setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundRect(bgTop, borderBlue, 10)
+            background = neoPill(Color.parseColor("#070D18"), cBorderSoft, 10)
         }
 
         linhaLimite.addView(campoLimite, LinearLayout.LayoutParams(dp(64), -2))
         linhaLimite.addView(
-            txt("transferências/dia", 12f, lightBlue).apply {
+            txt("transferências/dia", 12f, cMuted).apply {
                 setPadding(dp(10), 0, dp(10), 0)
             },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         linhaLimite.addView(
-            smallActionBtn("Guardar", green) {
-                val novoLimite = campoLimite.text.toString().trim().toIntOrNull()
-                if (novoLimite == null || novoLimite !in 1..100) {
-                    Toast.makeText(this, "Introduz um limite entre 1 e 100.", Toast.LENGTH_SHORT).show()
-                } else {
-                    limiteDiarioSim = novoLimite
-                    Toast.makeText(this, "Limite diário atualizado para $novoLimite.", Toast.LENGTH_SHORT).show()
-                    navegarPara("SIMs")
+            TextView(this).apply {
+                text = "Guardar"
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(cGreen)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                background = neoPill(Color.parseColor("#0D261E"), cGreen, 10)
+                setPadding(dp(18), dp(9), dp(18), dp(9))
+                setOnClickListener {
+                    val novoLimite = campoLimite.text.toString().trim().toIntOrNull()
+                    if (novoLimite == null || novoLimite !in 1..100) {
+                        Toast.makeText(this@MainActivity, "Introduz um limite entre 1 e 100.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        limiteDiarioSim = novoLimite
+                        Toast.makeText(this@MainActivity, "Limite diário atualizado para $novoLimite.", Toast.LENGTH_SHORT).show()
+                        navegarPara("SIMs")
+                    }
                 }
-            },
-            LinearLayout.LayoutParams(dp(92), dp(38))
+            }
         )
         limiteCard.addView(linhaLimite)
-        content.addView(limiteCard)
+        content.addView(limiteCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
-        val diagCard = cardBox(cardDark, borderBlue)
+        // ========================================================
+        // DIAGNÓSTICO AVANÇADO (LÓGICA INTACTA)
+        // ========================================================
+        val diagCard = neoGlassCard(cBorderSoft, cCardTop, cCardBot, 16, 1)
         var diagExpandido = false
 
         val cabDiag = LinearLayout(this).apply {
@@ -3094,7 +3095,7 @@ content.addView(outroCard)
             txt("⌕  Diagnóstico avançado", 14f, white, true),
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-        val setaDiag = txt("⌄", 18f, lightBlue, true)
+        val setaDiag = txt("⌄", 18f, cMuted, true)
         cabDiag.addView(setaDiag)
         diagCard.addView(cabDiag)
 
@@ -3121,7 +3122,7 @@ content.addView(outroCard)
         )
         corpoDiag.addView(txt("Janela: $ultimaJanela", 11f, cyan).apply { setPadding(0, dp(4), 0, dp(2)) })
         corpoDiag.addView(txt("Detalhe: $ultimoErroUssd", 11f, yellow).apply { setPadding(0, 0, 0, dp(4)) })
-        corpoDiag.addView(txt(ultimaLeitura, 11f, lightBlue))
+        corpoDiag.addView(txt(ultimaLeitura, 11f, cMuted))
 
         diagCard.addView(corpoDiag)
         cabDiag.setOnClickListener {
@@ -3131,7 +3132,8 @@ content.addView(outroCard)
         }
         content.addView(diagCard)
     }
-
+   
+ 
     // ============================================================
     // 9. CONFIGURAÇÕES
     // ============================================================
