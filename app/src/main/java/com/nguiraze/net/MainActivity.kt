@@ -1303,132 +1303,182 @@ private fun guardarHistoricoTransferencias() {
             .sumOf { it.megas.toDouble() } / 1024.0
     }
 
-    private fun telaMeta() {
-        val gbTotal = calcularGbTotal()
-        val gbSim1 = calcularGbPorSim(1)
-        val gbSim2 = calcularGbPorSim(2)
 
-        val progresso = (gbTotal / metaGb.toDouble())
-            .toFloat()
-            .coerceIn(0f, 1f)
+private fun telaMeta() {
 
-        val lucroBruto = concluidos
-            .filter { it.status.equals("Entregue", ignoreCase = true) }
-            .sumOf { it.valorMT.toDouble() }
-
-        val custoTotal = gbTotal * custoPorGb
-        val lucroLiquido = lucroBruto - custoTotal
-
-        val titulo = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(txt("PAINEL DE META", 19f, cyan, true))
-            addView(txt("Acompanhamento do Executor Local", 12f, lightBlue))
-        }
-
-        content.addView(titulo)
-
-        val metaCard = cardBox(cardNavy, borderBlue)
-
-        metaCard.addView(txt("META DE VENDAS", 12f, lightBlue, true))
-        metaCard.addView(
-            txt(
-                String.format(Locale("pt", "MZ"), "%.2f / %d GB", gbTotal, metaGb),
-                25f,
-                white,
-                true
-            )
-        )
-
-        val barra = ProgressBar(
-            this,
-            null,
-            android.R.attr.progressBarStyleHorizontal
-        ).apply {
-            max = 100
-            progress = (progresso * 100).toInt()
-        }
-
-        metaCard.addView(
-            barra,
-            LinearLayout.LayoutParams(-1, dp(12)).apply {
-                topMargin = dp(10)
+    fun calcularGb(status: String): Double {
+        return concluidos
+            .filter {
+                it.status.equals(status, ignoreCase = true)
             }
-        )
-
-        metaCard.addView(
-            txt("${(progresso * 100).toInt()}% da meta alcançada", 11f, green)
-        )
-
-        metaCard.addView(
-            smallActionBtn("Alterar meta", cyan) {
-                val campo = EditText(this).apply {
-                    inputType = InputType.TYPE_CLASS_NUMBER
-                    setText(metaGb.toString())
-                    setTextColor(white)
-                    setPadding(dp(12), dp(8), dp(12), dp(8))
-                }
-
-                android.app.AlertDialog.Builder(this)
-                    .setTitle("Definir meta em GB")
-                    .setView(campo)
-                    .setPositiveButton("Guardar") { _, _ ->
-                        val valor = campo.text.toString().toIntOrNull()
-                        if (valor != null && valor > 0) {
-                            metaGb = valor
-                            navegarPara("Meta")
-                        }
-                    }
-                    .setNegativeButton("Cancelar", null)
-                    .show()
-            }
-        )
-
-        content.addView(metaCard)
-
-        val executorCard = cardBox(cardNavy, borderBlue)
-
-        executorCard.addView(
-            txt("EXECUTOR LOCAL", 14f, cyan, true)
-        )
-
-        executorCard.addView(
-            txt(
-                String.format(Locale("pt", "MZ"), "%.2f GB", gbTotal),
-                28f,
-                white,
-                true
-            )
-        )
-
-        executorCard.addView(txt("SIM 1: %.2f GB".format(gbSim1), 13f, lightBlue))
-        executorCard.addView(txt("SIM 2: %.2f GB".format(gbSim2), 13f, lightBlue))
-
-        content.addView(executorCard)
-
-        val financeiro = cardBox(cardNavy, borderBlue)
-
-        financeiro.addView(txt("RESULTADO FINANCEIRO", 14f, cyan, true))
-        financeiro.addView(
-            txt("Vendas: %.2f MT".format(lucroBruto), 13f, white)
-        )
-        financeiro.addView(
-            txt("Custo: %.2f MT".format(custoTotal), 13f, yellow)
-        )
-        financeiro.addView(
-            txt("Lucro líquido: %.2f MT".format(lucroLiquido), 20f, green, true)
-        )
-        financeiro.addView(
-            txt("Custo configurado: %.2f MT/GB".format(custoPorGb), 11f, lightBlue)
-        )
-
-        content.addView(financeiro)
-
-        content.addView(
-            smallActionBtn("Voltar ao início", cyan) {
-                navegarPara("Início")
-            }
-        )
+            .sumOf { it.megas.toDouble() } / 1024.0
     }
+
+    val gbVendidos = calcularGb("Entregue")
+    val gbIncerto = calcularGb("Incerto")
+    val gbFalhou = calcularGb("Falhou")
+
+    val receita = concluidos
+        .filter { it.status.equals("Entregue", true) }
+        .sumOf { it.valorMT.toDouble() }
+
+    val custoTotal = gbVendidos * custoPorGb
+    val lucro = receita - custoTotal
+
+    val formato = Locale("pt", "MZ")
+
+    // CABEÇALHO
+    val titulo = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(txt("PAINEL DE LUCRO", 20f, cyan, true))
+        addView(txt("NGUIRAZE NET • Dados reais", 12f, lightBlue))
+    }
+
+    content.addView(titulo)
+
+    // CARTÃO INDIVIDUAL
+    fun criarKpi(
+        nome: String,
+        valor: String,
+        cor: Int,
+        detalhe: String
+    ): LinearLayout {
+        return cardBox(cardNavy, borderBlue).apply {
+            addView(txt(nome, 11f, lightBlue, true))
+            addView(txt(valor, 21f, cor, true))
+            addView(txt(detalhe, 10f, lightBlue))
+        }
+    }
+
+    // PRIMEIRA LINHA
+    val linha1 = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+
+    val vendidoCard = criarKpi(
+        "GB VENDIDOS",
+        "%.2f GB".format(formato, gbVendidos),
+        cyan,
+        "Transferências entregues"
+    )
+
+    val incertoCard = criarKpi(
+        "INCERTO",
+        "%.2f GB".format(formato, gbIncerto),
+        yellow,
+        "Aguardam confirmação"
+    )
+
+    linha1.addView(
+        vendidoCard,
+        LinearLayout.LayoutParams(0, -2, 1f).apply {
+            marginEnd = dp(5)
+        }
+    )
+
+    linha1.addView(
+        incertoCard,
+        LinearLayout.LayoutParams(0, -2, 1f).apply {
+            marginStart = dp(5)
+        }
+    )
+
+    content.addView(linha1)
+
+    // SEGUNDA LINHA
+    val linha2 = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+
+    val lucroCard = criarKpi(
+        "LUCRO",
+        "%.2f MT".format(formato, lucro),
+        if (lucro >= 0) green else red,
+        "Receita menos custos"
+    )
+
+    val falhouCard = criarKpi(
+        "GB FALHOU",
+        "%.2f GB".format(formato, gbFalhou),
+        red,
+        "Transferências falhadas"
+    )
+
+    linha2.addView(
+        lucroCard,
+        LinearLayout.LayoutParams(0, -2, 1f).apply {
+            marginEnd = dp(5)
+        }
+    )
+
+    linha2.addView(
+        falhouCard,
+        LinearLayout.LayoutParams(0, -2, 1f).apply {
+            marginStart = dp(5)
+        }
+    )
+
+    content.addView(linha2)
+
+    // CUSTO POR GB
+    val custoCard = cardBox(cardNavy, borderBlue)
+
+    custoCard.addView(
+        txt("CONFIGURAÇÃO FINANCEIRA", 13f, cyan, true)
+    )
+
+    custoCard.addView(
+        txt(
+            "Custo actual: %.2f MT/GB".format(formato, custoPorGb),
+            16f,
+            white,
+            true
+        )
+    )
+
+    custoCard.addView(
+        smallActionBtn("Alterar custo por GB", cyan) {
+
+            val campo = EditText(this).apply {
+                inputType =
+                    InputType.TYPE_CLASS_NUMBER or
+                    InputType.TYPE_NUMBER_FLAG_DECIMAL
+
+                setText(custoPorGb.toString())
+                setTextColor(white)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Custo por GB")
+                .setView(campo)
+                .setPositiveButton("Guardar") { _, _ ->
+
+                    val valor = campo.text.toString()
+                        .replace(",", ".")
+                        .toDoubleOrNull()
+
+                    if (valor != null && valor >= 0) {
+                        custoPorGb = valor
+                        navegarPara("Meta")
+                    }
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+        }
+    )
+
+    content.addView(custoCard)
+
+    content.addView(
+        txt(
+            "Os indicadores são calculados a partir do histórico de transferências.",
+            11f,
+            lightBlue
+        )
+    )
+}
+
 
     // ============================================================
     // 6. TELA FILA E EXECUTORES
