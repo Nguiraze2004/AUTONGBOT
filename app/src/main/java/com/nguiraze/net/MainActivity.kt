@@ -1644,6 +1644,131 @@ private fun telaMeta() {
     graficoCard.addView(colunasDias)
 
     content.addView(graficoCard)
+    
+    // ============================================================
+    // PAINEL DOS AGENTES — DADOS REAIS
+    // ============================================================
+
+    val agenteSelecionado = preferencias.getString(
+        "painel_agente_selecionado",
+        "TODOS"
+    ) ?: "TODOS"
+
+    val agentesCard = cardBox(cardNavy, borderBlue)
+
+    agentesCard.addView(
+        txt("DESEMPENHO DOS AGENTES", 14f, cyan, true)
+    )
+
+    val filtrosAgentes = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+
+    val opcoesAgentes = listOf(
+        "TODOS" to "Todos",
+        "A1" to "A1 • Este aparelho",
+        "A2" to "A2 • Agente 2"
+    )
+
+    opcoesAgentes.forEach { (id, nome) ->
+        val botao = smallActionBtn(
+            nome,
+            if (agenteSelecionado == id) cyan else lightBlue
+        ) {
+            preferencias.edit()
+                .putString("painel_agente_selecionado", id)
+                .apply()
+
+            navegarPara("Meta")
+        }
+
+        filtrosAgentes.addView(
+            botao,
+            LinearLayout.LayoutParams(
+                0,
+                -2,
+                1f
+            ).apply {
+                marginEnd = dp(3)
+                marginStart = dp(3)
+            }
+        )
+    }
+
+    agentesCard.addView(filtrosAgentes)
+
+    val agentesPainel = listOf(
+        Triple("A1", "Este aparelho", "SIM 1"),
+        Triple("A2", "Agente Local 2", "SIM 2")
+    )
+
+    agentesPainel
+        .filter {
+            agenteSelecionado == "TODOS" ||
+            agenteSelecionado == it.first
+        }
+        .forEach { (id, nome, sim) ->
+
+            val historicoAgente = concluidos.filter {
+                it.agenteId == id
+            }
+
+            fun gbAgente(status: String): Double {
+                return historicoAgente
+                    .filter {
+                        it.status.equals(status, true)
+                    }
+                    .sumOf {
+                        it.megas.toDouble()
+                    } / 1024.0
+            }
+
+            val entregue = gbAgente("Entregue")
+            val incerto = gbAgente("Incerto")
+            val falhou = gbAgente("Falhou")
+
+            val cartaoAgente = cardBox(
+                cardDark,
+                borderBlue
+            )
+
+            cartaoAgente.addView(
+                txt("#$id • $nome", 15f, white, true)
+            )
+
+            cartaoAgente.addView(
+                txt(sim, 11f, lightBlue)
+            )
+
+            cartaoAgente.addView(
+                txt(
+                    "GB ENTREGUES: %.2f GB".format(formato, entregue),
+                    13f,
+                    green,
+                    true
+                )
+            )
+
+            cartaoAgente.addView(
+                txt(
+                    "GB INCERTOS: %.2f GB".format(formato, incerto),
+                    12f,
+                    yellow
+                )
+            )
+
+            cartaoAgente.addView(
+                txt(
+                    "GB FALHADOS: %.2f GB".format(formato, falhou),
+                    12f,
+                    red
+                )
+            )
+
+            agentesCard.addView(cartaoAgente)
+        }
+
+    content.addView(agentesCard)
 
 
     // CUSTO POR GB
