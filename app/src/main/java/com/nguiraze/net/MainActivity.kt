@@ -537,15 +537,19 @@ private fun carregarHistoricoTransferencias() {
 }
 
 
-    private fun guardarHistoricoTransferencias() {
-        val dados = concluidos.joinToString("\n") { item ->
-            "${item.numeroCliente}|${item.megas}|${item.valorMT}|${item.hora}|${item.simInfo}|${item.status}"
-        }
-
-        preferencias.edit()
-            .putString("historico_transferencias", dados)
-            .apply()
+    
+private fun guardarHistoricoTransferencias() {
+    val dados = concluidos.joinToString("\n") { item ->
+        "${item.numeroCliente}|${item.megas}|${item.valorMT}|" +
+        "${item.hora}|${item.simInfo}|${item.status}|" +
+        "${item.data}|${item.agenteId}"
     }
+
+    preferencias.edit()
+        .putString("historico_transferencias", dados)
+        .apply()
+}
+
 
     override fun onResume() {
         super.onResume()
