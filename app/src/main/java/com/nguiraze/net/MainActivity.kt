@@ -1304,531 +1304,612 @@ private fun guardarHistoricoTransferencias() {
     }
 
 
-private fun telaMeta() {
-
-    fun calcularGb(status: String): Double {
-        return concluidos
-            .filter {
-                it.status.equals(status, ignoreCase = true)
-            }
-            .sumOf { it.megas.toDouble() } / 1024.0
-    }
-
-    val gbVendidos = calcularGb("Entregue")
-    val gbIncerto = calcularGb("Incerto")
-    val gbFalhou = calcularGb("Falhou")
-
-    val receita = concluidos
-        .filter { it.status.equals("Entregue", true) }
-        .sumOf { it.valorMT.toDouble() }
-
-    val custoTotal = gbVendidos * custoPorGb
-    val lucro = receita - custoTotal
-
-    val formato = Locale("pt", "MZ")
-
-    // CABEÇALHO
-    val titulo = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(txt("PAINEL DE LUCRO", 20f, cyan, true))
-        addView(txt("NGUIRAZE NET • Dados reais", 12f, lightBlue))
-    }
-
-    content.addView(titulo)
-
-    // CARTÃO INDIVIDUAL
-    fun criarKpi(
-        nome: String,
-        valor: String,
-        cor: Int,
-        detalhe: String
+    private fun neoGlassCard(
+        strokeColor: Int,
+        fillTop: Int = android.graphics.Color.parseColor("#111B2E"),
+        fillBottom: Int = android.graphics.Color.parseColor("#0B1220"),
+        radiusDp: Int = 16,
+        strokeDp: Int = 1
     ): LinearLayout {
-        return cardBox(cardNavy, borderBlue).apply {
-            addView(txt(nome, 11f, lightBlue, true))
-            addView(txt(valor, 21f, cor, true))
-            addView(txt(detalhe, 10f, lightBlue))
+        val bg = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(fillTop, fillBottom)
+        ).apply {
+            cornerRadius = dp(radiusDp).toFloat()
+            setStroke(dp(strokeDp), strokeColor)
         }
-    }
-
-    // PRIMEIRA LINHA
-    val linha1 = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-    }
-
-    val vendidoCard = criarKpi(
-        "GB VENDIDOS",
-        "%.2f GB".format(formato, gbVendidos),
-        cyan,
-        "Transferências entregues"
-    )
-
-    val incertoCard = criarKpi(
-        "INCERTO",
-        "%.2f GB".format(formato, gbIncerto),
-        yellow,
-        "Aguardam confirmação"
-    )
-
-    linha1.addView(
-        vendidoCard,
-        LinearLayout.LayoutParams(0, -2, 1f).apply {
-            marginEnd = dp(5)
-        }
-    )
-
-    linha1.addView(
-        incertoCard,
-        LinearLayout.LayoutParams(0, -2, 1f).apply {
-            marginStart = dp(5)
-        }
-    )
-
-    content.addView(linha1)
-
-    // SEGUNDA LINHA
-    val linha2 = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-    }
-
-    val lucroCard = criarKpi(
-        "LUCRO",
-        "%.2f MT".format(formato, lucro),
-        if (lucro >= 0) green else red,
-        "Receita menos custos"
-    )
-
-    val falhouCard = criarKpi(
-        "GB FALHOU",
-        "%.2f GB".format(formato, gbFalhou),
-        red,
-        "Transferências falhadas"
-    )
-
-    linha2.addView(
-        lucroCard,
-        LinearLayout.LayoutParams(0, -2, 1f).apply {
-            marginEnd = dp(5)
-        }
-    )
-
-    linha2.addView(
-        falhouCard,
-        LinearLayout.LayoutParams(0, -2, 1f).apply {
-            marginStart = dp(5)
-        }
-    )
-
-    content.addView(linha2)
-    
-    // ============================================================
-    // GRÁFICO SEMANAL — ENTREGUE / INCERTO / FALHADO
-    // ============================================================
-
-    val semanaSelecionada = preferencias.getInt(
-        "painel_semana_selecionada", 0
-    ).coerceIn(0, 3)
-
-    val inicioSemana = java.util.Calendar.getInstance().apply {
-        val diasDesdeSegunda =
-            (get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
-
-        add(java.util.Calendar.DAY_OF_MONTH, -diasDesdeSegunda)
-        add(
-            java.util.Calendar.DAY_OF_MONTH,
-            -7 * semanaSelecionada
-        )
-
-        set(java.util.Calendar.HOUR_OF_DAY, 0)
-        set(java.util.Calendar.MINUTE, 0)
-        set(java.util.Calendar.SECOND, 0)
-        set(java.util.Calendar.MILLISECOND, 0)
-    }
-
-    val formatoData = java.text.SimpleDateFormat(
-        "yyyy-MM-dd",
-        Locale.getDefault()
-    )
-
-    val diasSemana = listOf(
-        "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"
-    )
-
-    val dadosSemana = MutableList(7) {
-        mutableMapOf(
-            "Entregue" to 0.0,
-            "Incerto" to 0.0,
-            "Falhou" to 0.0
-        )
-    }
-
-    for (item in concluidos) {
-        if (item.data.isBlank()) continue
-
-        val dataRegisto = try {
-            formatoData.parse(item.data)
-        } catch (_: Exception) {
-            null
-        } ?: continue
-
-        val calendarioRegisto =
-            java.util.Calendar.getInstance().apply {
-                time = dataRegisto
-            }
-
-        val calendarioInicio =
-            inicioSemana.clone() as java.util.Calendar
-
-        val calendarioFim =
-            inicioSemana.clone() as java.util.Calendar
-
-        calendarioFim.add(
-            java.util.Calendar.DAY_OF_MONTH,
-            7
-        )
-
-        if (
-            calendarioRegisto.before(calendarioInicio) ||
-            !calendarioRegisto.before(calendarioFim)
-        ) continue
-
-        val indiceDia =
-            (calendarioRegisto.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
-
-        val estado = when {
-            item.status.equals("Entregue", true) -> "Entregue"
-            item.status.equals("Incerto", true) -> "Incerto"
-            item.status.equals("Falhou", true) -> "Falhou"
-            else -> null
-        } ?: continue
-
-        dadosSemana[indiceDia][estado] =
-            (dadosSemana[indiceDia][estado] ?: 0.0) +
-                item.megas.toDouble() / 1024.0
-    }
-
-    val maiorValor = dadosSemana.maxOfOrNull {
-        it.values.sum()
-    } ?: 0.0
-
-    val totalSemana = dadosSemana.sumOf {
-        it.values.sum()
-    }
-
-    val graficoCard = cardBox(cardNavy, borderBlue)
-
-    graficoCard.addView(
-        txt("GB DISTRIBUÍDOS POR SEMANA", 14f, cyan, true)
-    )
-
-    graficoCard.addView(
-        txt(
-            "%.2f GB".format(formato, totalSemana),
-            19f,
-            white,
-            true
-        )
-    )
-
-    // SELECÇÃO DA SEMANA
-    val seletorSemanas = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-    }
-
-    for (i in 0..3) {
-        val botao = smallActionBtn(
-            "Sem ${i + 1}",
-            if (i == semanaSelecionada) cyan else lightBlue
-        ) {
-            preferencias.edit()
-                .putInt("painel_semana_selecionada", i)
-                .apply()
-
-            navegarPara("Meta")
-        }
-
-        seletorSemanas.addView(
-            botao,
-            LinearLayout.LayoutParams(0, -2, 1f).apply {
-                marginEnd = dp(3)
-                marginStart = dp(3)
-            }
-        )
-    }
-
-    graficoCard.addView(seletorSemanas)
-
-    // LEGENDA
-    val legenda = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-    }
-
-    legenda.addView(txt("E Entregue", 10f, green))
-    legenda.addView(txt("   I Incerto", 10f, yellow))
-    legenda.addView(txt("   F Falhou", 10f, red))
-
-    graficoCard.addView(legenda)
-
-    // COLUNAS DOS SETE DIAS
-    val colunasDias = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-    }
-
-    for (i in 0..6) {
-        val valores = dadosSemana[i]
-
-        val coluna = LinearLayout(this).apply {
+        return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = android.view.Gravity.CENTER_HORIZONTAL
-            setPadding(dp(2), dp(5), dp(2), dp(5))
+            background = bg
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-
-        coluna.addView(
-            txt(diasSemana[i], 10f, white, true)
-        )
-
-        fun adicionarBarra(
-            estado: String,
-            cor: Int
-        ) {
-            val valor = valores[estado] ?: 0.0
-
-            coluna.addView(
-                txt(
-                    "%.2f".format(formato, valor),
-                    9f,
-                    cor
-                )
-            )
-
-            val barra = ProgressBar(
-                this,
-                null,
-                android.R.attr.progressBarStyleHorizontal
-            ).apply {
-                max = 100
-
-                progress = if (maiorValor > 0) {
-                    ((valor / maiorValor) * 100)
-                        .toInt()
-                        .coerceIn(0, 100)
-                } else {
-                    0
-                }
-
-                progressTintList =
-                    android.content.res.ColorStateList.valueOf(cor)
-            }
-
-            coluna.addView(
-                barra,
-                LinearLayout.LayoutParams(
-                    -1,
-                    dp(5)
-                ).apply {
-                    topMargin = dp(2)
-                    bottomMargin = dp(4)
-                }
-            )
-        }
-
-        adicionarBarra("Entregue", green)
-        adicionarBarra("Incerto", yellow)
-        adicionarBarra("Falhou", red)
-
-        colunasDias.addView(
-            coluna,
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
     }
 
-    graficoCard.addView(colunasDias)
-
-    content.addView(graficoCard)
-    
-    // ============================================================
-    // PAINEL DOS AGENTES — DADOS REAIS
-    // ============================================================
-
-    val agenteSelecionado = preferencias.getString(
-        "painel_agente_selecionado",
-        "TODOS"
-    ) ?: "TODOS"
-
-    val agentesCard = cardBox(cardNavy, borderBlue)
-
-    agentesCard.addView(
-        txt("DESEMPENHO DOS AGENTES", 14f, cyan, true)
-    )
-
-    val filtrosAgentes = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
+    private fun neoPill(
+        fillColor: Int,
+        strokeColor: Int,
+        radiusDp: Int = 20
+    ): android.graphics.drawable.GradientDrawable {
+        return android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(fillColor)
+            setStroke(dp(1), strokeColor)
+        }
     }
 
-    val opcoesAgentes = listOf(
-        "TODOS" to "Todos",
-        "A1" to "A1 • Este aparelho",
-        "A2" to "A2 • Agente 2"
-    )
+    private fun telaMeta() {
+        custoPorGb = preferencias.getFloat("custo_por_gb_real", custoPorGb.toFloat()).toDouble()
+        metaGb = preferencias.getInt("meta_gb_real", metaGb.coerceAtLeast(1)).coerceAtLeast(1)
 
-    opcoesAgentes.forEach { (id, nome) ->
-        val botao = smallActionBtn(
-            nome,
-            if (agenteSelecionado == id) cyan else lightBlue
-        ) {
-            preferencias.edit()
-                .putString("painel_agente_selecionado", id)
-                .apply()
+        val formato = Locale.US
+        val cBgDark = android.graphics.Color.parseColor("#080D17")
+        val cCardTop = android.graphics.Color.parseColor("#121D33")
+        val cCardBot = android.graphics.Color.parseColor("#0B1322")
+        val cBorderSoft = android.graphics.Color.parseColor("#1E3152")
+        val cCyan = android.graphics.Color.parseColor("#16E0BD")
+        val cCyanGlow = android.graphics.Color.parseColor("#2416E0BD")
+        val cGreen = android.graphics.Color.parseColor("#10B981")
+        val cGreenGlow = android.graphics.Color.parseColor("#2410B981")
+        val cAmber = android.graphics.Color.parseColor("#F59E0B")
+        val cAmberGlow = android.graphics.Color.parseColor("#24F59E0B")
+        val cRed = android.graphics.Color.parseColor("#EF4444")
+        val cRedGlow = android.graphics.Color.parseColor("#24EF4444")
+        val cMuted = android.graphics.Color.parseColor("#8FA3BF")
 
-            navegarPara("Meta")
+        val agenteSelecionado = preferencias.getString(
+            "painel_agente_selecionado",
+            "TODOS"
+        ) ?: "TODOS"
+
+        val listaFiltrada = if (agenteSelecionado == "TODOS") {
+            concluidos
+        } else {
+            concluidos.filter { it.agenteId == agenteSelecionado }
         }
 
-        filtrosAgentes.addView(
-            botao,
-            LinearLayout.LayoutParams(
-                0,
-                -2,
-                1f
-            ).apply {
-                marginEnd = dp(3)
-                marginStart = dp(3)
-            }
+        fun calcularGb(status: String): Double {
+            return listaFiltrada
+                .filter { it.status.equals(status, ignoreCase = true) }
+                .sumOf { it.megas.toDouble() } / 1024.0
+        }
+
+        val entreguesLista = listaFiltrada.filter { it.status.equals("Entregue", true) }
+        val incertosLista = listaFiltrada.filter { it.status.equals("Incerto", true) }
+        val falhadosLista = listaFiltrada.filter { it.status.equals("Falhou", true) }
+
+        val gbVendidos = calcularGb("Entregue")
+        val gbIncerto = calcularGb("Incerto")
+        val gbFalhou = calcularGb("Falhou")
+
+        val totalTentativas = entreguesLista.size + falhadosLista.size
+        val taxaEntrega = if (totalTentativas > 0) {
+            ((entreguesLista.size * 100.0) / totalTentativas).toInt()
+        } else {
+            100
+        }
+
+        val receita = entreguesLista.sumOf { it.valorMT.toDouble() }
+        val custoTotal = gbVendidos * custoPorGb
+        val lucro = receita - custoTotal
+        val margemPct = if (receita > 0.0) ((lucro / receita) * 100.0).toInt() else 0
+
+        // ========================================================
+        // CABEÇALHO NEO-GLASS
+        // ========================================================
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(12))
+        }
+
+        val colTitulo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+
+        val linhaTitulo = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val dotVerde = View(this).apply {
+            background = neoPill(cGreen, cGreen, 6)
+        }
+        linhaTitulo.addView(
+            dotVerde,
+            LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) }
         )
-    }
+        linhaTitulo.addView(txt("Painel de Lucro", 19f, white, true))
+        colTitulo.addView(linhaTitulo)
 
-    agentesCard.addView(filtrosAgentes)
-
-    val agentesPainel = listOf(
-        Triple("A1", "Este aparelho", "SIM 1"),
-        Triple("A2", "Agente Local 2", "SIM 2")
-    )
-
-    agentesPainel
-        .filter {
-            agenteSelecionado == "TODOS" ||
-            agenteSelecionado == it.first
-        }
-        .forEach { (id, nome, sim) ->
-
-            val historicoAgente = concluidos.filter {
-                it.agenteId == id
+        fun abrirEditorFinanceiro() {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(12), dp(20), dp(4))
             }
 
-            fun gbAgente(status: String): Double {
-                return historicoAgente
-                    .filter {
-                        it.status.equals(status, true)
-                    }
-                    .sumOf {
-                        it.megas.toDouble()
-                    } / 1024.0
-            }
-
-            val entregue = gbAgente("Entregue")
-            val incerto = gbAgente("Incerto")
-            val falhou = gbAgente("Falhou")
-
-            val cartaoAgente = cardBox(
-                cardDark,
-                borderBlue
-            )
-
-            cartaoAgente.addView(
-                txt("#$id • $nome", 15f, white, true)
-            )
-
-            cartaoAgente.addView(
-                txt(sim, 11f, lightBlue)
-            )
-
-            cartaoAgente.addView(
-                txt(
-                    "GB ENTREGUES: %.2f GB".format(formato, entregue),
-                    13f,
-                    green,
-                    true
-                )
-            )
-
-            cartaoAgente.addView(
-                txt(
-                    "GB INCERTOS: %.2f GB".format(formato, incerto),
-                    12f,
-                    yellow
-                )
-            )
-
-            cartaoAgente.addView(
-                txt(
-                    "GB FALHADOS: %.2f GB".format(formato, falhou),
-                    12f,
-                    red
-                )
-            )
-
-            agentesCard.addView(cartaoAgente)
-        }
-
-    content.addView(agentesCard)
-
-
-    // CUSTO POR GB
-    val custoCard = cardBox(cardNavy, borderBlue)
-
-    custoCard.addView(
-        txt("CONFIGURAÇÃO FINANCEIRA", 13f, cyan, true)
-    )
-
-    custoCard.addView(
-        txt(
-            "Custo actual: %.2f MT/GB".format(formato, custoPorGb),
-            16f,
-            white,
-            true
-        )
-    )
-
-    custoCard.addView(
-        smallActionBtn("Alterar custo por GB", cyan) {
-
-            val campo = EditText(this).apply {
-                inputType =
-                    InputType.TYPE_CLASS_NUMBER or
-                    InputType.TYPE_NUMBER_FLAG_DECIMAL
-
-                setText(custoPorGb.toString())
-                setTextColor(white)
+            box.addView(txt("Custo por GB (MT):", 12f, lightBlue, true))
+            val campoCusto = EditText(this).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setText(String.format(Locale.US, "%.2f", custoPorGb))
                 setPadding(dp(12), dp(8), dp(12), dp(8))
             }
+            box.addView(campoCusto)
+
+            box.addView(
+                txt("Meta mensal (GB):", 12f, lightBlue, true).apply {
+                    setPadding(0, dp(10), 0, 0)
+                }
+            )
+            val campoMeta = EditText(this).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setText(metaGb.toString())
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            box.addView(campoMeta)
 
             android.app.AlertDialog.Builder(this)
-                .setTitle("Custo por GB")
-                .setView(campo)
+                .setTitle("Configuração Financeira")
+                .setView(box)
                 .setPositiveButton("Guardar") { _, _ ->
-
-                    val valor = campo.text.toString()
-                        .replace(",", ".")
-                        .toDoubleOrNull()
-
-                    if (valor != null && valor >= 0) {
-                        custoPorGb = valor
-                        navegarPara("Meta")
+                    val novoCusto = campoCusto.text.toString().replace(",", ".").toDoubleOrNull()
+                    val novaMeta = campoMeta.text.toString().toIntOrNull()
+                    val ed = preferencias.edit()
+                    if (novoCusto != null && novoCusto >= 0.0) {
+                        custoPorGb = novoCusto
+                        ed.putFloat("custo_por_gb_real", novoCusto.toFloat())
                     }
+                    if (novaMeta != null && novaMeta > 0) {
+                        metaGb = novaMeta
+                        ed.putInt("meta_gb_real", novaMeta)
+                    }
+                    ed.apply()
+                    navegarPara("Meta")
                 }
                 .setNegativeButton("Cancelar", null)
                 .show()
         }
-    )
 
-    content.addView(custoCard)
-
-    content.addView(
-        txt(
-            "Os indicadores são calculados a partir do histórico de transferências.",
-            11f,
-            lightBlue
+        val pillCusto = TextView(this).apply {
+            text = String.format(formato, "Custo configurado: %.0f MT/GB  ✎", custoPorGb)
+            textSize = 11f
+            setTextColor(cMuted)
+            background = neoPill(android.graphics.Color.parseColor("#111C30"), cBorderSoft, 10)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setOnClickListener { abrirEditorFinanceiro() }
+        }
+        colTitulo.addView(
+            pillCusto,
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) }
         )
-    )
-}
+        header.addView(colTitulo)
+
+        val btnMais = TextView(this).apply {
+            text = "+"
+            textSize = 18f
+            setTextColor(cCyan)
+            gravity = Gravity.CENTER
+            background = neoPill(android.graphics.Color.parseColor("#112636"), cCyan, 12)
+            setOnClickListener { abrirEditorFinanceiro() }
+        }
+        header.addView(btnMais, LinearLayout.LayoutParams(dp(38), dp(38)))
+        content.addView(header)
+
+        // ========================================================
+        // BARRA DE META MENSAL
+        // ========================================================
+        val progressoMeta = (gbVendidos / metaGb.toDouble()).toFloat().coerceIn(0f, 1f)
+        val pctMeta = (progressoMeta * 100).toInt()
+        val faltamGb = (metaGb - gbVendidos).coerceAtLeast(0.0)
+
+        val cardMeta = neoGlassCard(cBorderSoft, cCardTop, cCardBot, 14, 1).apply {
+            val topM = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            topM.addView(
+                txt("META: %.2f / %d GB (%d%%)".format(formato, gbVendidos, metaGb, pctMeta), 11f, cCyan, true).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                }
+            )
+            topM.addView(
+                txt(
+                    if (faltamGb > 0) "Faltam %.2f GB".format(formato, faltamGb) else "Meta atingida!",
+                    10f,
+                    if (faltamGb > 0) cMuted else cGreen,
+                    true
+                )
+            )
+            addView(topM)
+
+            val track = LinearLayout(this@MainActivity).apply {
+                background = neoPill(android.graphics.Color.parseColor("#070E1A"), cBorderSoft, 8)
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+            }
+            val fillPct = progressoMeta.coerceAtLeast(if (gbVendidos > 0) 0.04f else 0f)
+            val fill = View(this@MainActivity).apply {
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(cCyan, cGreen)
+                ).apply { cornerRadius = dp(6).toFloat() }
+            }
+            track.addView(fill, LinearLayout.LayoutParams(0, dp(7), fillPct))
+            if (fillPct < 1f) {
+                track.addView(View(this@MainActivity), LinearLayout.LayoutParams(0, dp(7), 1f - fillPct))
+            }
+            addView(track, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        }
+        content.addView(cardMeta, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+        // ========================================================
+        // CARTÕES KPI 2x2 NEO-GLASS
+        // ========================================================
+        fun criarKpi(
+            nome: String,
+            valor: String,
+            cor: Int,
+            corGlow: Int,
+            detalhe: String,
+            icone: String
+        ): LinearLayout {
+            return neoGlassCard(cor, corGlow, cCardBot, 16, 1).apply {
+                val topo = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                topo.addView(
+                    txt(nome, 10f, cMuted, true).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    }
+                )
+                val badge = TextView(this@MainActivity).apply {
+                    text = icone
+                    textSize = 11f
+                    setTextColor(cor)
+                    gravity = Gravity.CENTER
+                    background = neoPill(cBgDark, cor, 14)
+                }
+                topo.addView(badge, LinearLayout.LayoutParams(dp(24), dp(24)))
+                addView(topo)
+
+                addView(
+                    txt(valor, 21f, cor, true).apply {
+                        setPadding(0, dp(8), 0, dp(4))
+                    }
+                )
+                addView(txt(detalhe, 10f, cMuted))
+            }
+        }
+
+        val linha1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        linha1.addView(
+            criarKpi(
+                "GB VENDIDOS",
+                "%.2f GB".format(formato, gbVendidos),
+                cGreen,
+                cGreenGlow,
+                "${entreguesLista.size} entregas • $taxaEntrega% taxa",
+                "✓"
+            ),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) }
+        )
+        linha1.addView(
+            criarKpi(
+                "INCERTO",
+                "%.2f GB".format(formato, gbIncerto),
+                cAmber,
+                cAmberGlow,
+                if (incertosLista.isEmpty()) "0 pendentes • tudo confirm..." else "${incertosLista.size} pendentes",
+                "◷"
+            ),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) }
+        )
+        content.addView(linha1, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+        val linha2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val sinalMargem = if (margemPct >= 0) "+$margemPct%" else "$margemPct%"
+        linha2.addView(
+            criarKpi(
+                "LUCRO",
+                "%.1f MT".format(formato, lucro),
+                if (lucro >= 0) cCyan else cRed,
+                if (lucro >= 0) cCyanGlow else cRedGlow,
+                "Custo: %.1f MT • %s marg.".format(formato, custoTotal, sinalMargem),
+                "↗"
+            ),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) }
+        )
+        linha2.addView(
+            criarKpi(
+                "GB FALHOU",
+                "%.2f GB".format(formato, gbFalhou),
+                cRed,
+                cRedGlow,
+                if (falhadosLista.isEmpty()) "0 falhas • sem erros" else "${falhadosLista.size} falhas • ver log",
+                "!"
+            ),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) }
+        )
+        content.addView(linha2, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        // ============================================================
+        // GRÁFICO SEMANAL — BARRAS VERTICAIS NEO-GLASS
+        // ============================================================
+        val semanaSelecionada = preferencias.getInt(
+            "painel_semana_selecionada", 0
+        ).coerceIn(0, 3)
+
+        val inicioSemana = java.util.Calendar.getInstance().apply {
+            val diasDesdeSegunda = (get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+            add(java.util.Calendar.DAY_OF_MONTH, -diasDesdeSegunda)
+            add(java.util.Calendar.DAY_OF_MONTH, -7 * semanaSelecionada)
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+
+        val formatoData = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val diasSemana = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+
+        val dadosSemana = MutableList(7) {
+            mutableMapOf(
+                "Entregue" to 0.0,
+                "Incerto" to 0.0,
+                "Falhou" to 0.0
+            )
+        }
+
+        for (item in listaFiltrada) {
+            if (item.data.isBlank()) continue
+            val dataRegisto = try {
+                formatoData.parse(item.data)
+            } catch (_: Exception) {
+                null
+            } ?: continue
+
+            val calendarioRegisto = java.util.Calendar.getInstance().apply { time = dataRegisto }
+            val calendarioInicio = inicioSemana.clone() as java.util.Calendar
+            val calendarioFim = inicioSemana.clone() as java.util.Calendar
+            calendarioFim.add(java.util.Calendar.DAY_OF_MONTH, 7)
+
+            if (calendarioRegisto.before(calendarioInicio) || !calendarioRegisto.before(calendarioFim)) continue
+
+            val indiceDia = (calendarioRegisto.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+            val estado = when {
+                item.status.equals("Entregue", true) -> "Entregue"
+                item.status.equals("Incerto", true) -> "Incerto"
+                item.status.equals("Falhou", true) -> "Falhou"
+                else -> null
+            } ?: continue
+
+            dadosSemana[indiceDia][estado] =
+                (dadosSemana[indiceDia][estado] ?: 0.0) + item.megas.toDouble() / 1024.0
+        }
+
+        val maiorValor = dadosSemana.maxOfOrNull { it["Entregue"] ?: 0.0 } ?: 0.0
+        val totalSemana = dadosSemana.sumOf { it["Entregue"] ?: 0.0 }
+
+        val graficoCard = neoGlassCard(cBorderSoft, cCardTop, cCardBot, 16, 1)
+
+        val topoGrafico = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topoGrafico.addView(
+            txt("GB DISTRIBUÍDOS POR SEMANA", 11f, white, true).apply {
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+        )
+        val badgeTotalSem = TextView(this).apply {
+            text = "%.2f GB".format(formato, totalSemana)
+            textSize = 11f
+            setTextColor(cCyan)
+            background = neoPill(android.graphics.Color.parseColor("#0D2636"), cCyan, 12)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+        topoGrafico.addView(badgeTotalSem)
+        graficoCard.addView(topoGrafico)
+
+        // SELETOR DE SEMANAS EM PÍLULA
+        val seletorSemanas = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = neoPill(android.graphics.Color.parseColor("#070D18"), cBorderSoft, 14)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+
+        for (i in 0..3) {
+            val ativo = i == semanaSelecionada
+            val botao = TextView(this).apply {
+                text = "Sem ${i + 1}"
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(if (ativo) android.graphics.Color.parseColor("#05131A") else cMuted)
+                setTypeface(null, if (ativo) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                if (ativo) {
+                    background = neoPill(cCyan, cCyan, 10)
+                }
+                setPadding(0, dp(6), 0, dp(6))
+                setOnClickListener {
+                    preferencias.edit()
+                        .putInt("painel_semana_selecionada", i)
+                        .apply()
+                    navegarPara("Meta")
+                }
+            }
+            seletorSemanas.addView(botao, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        graficoCard.addView(seletorSemanas, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+        // COLUNAS VERTICAIS DOS 7 DIAS
+        val colunasDias = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+        }
+
+        for (i in 0..6) {
+            val valores = dadosSemana[i]
+            val valEntregue = valores["Entregue"] ?: 0.0
+
+            val coluna = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+
+            coluna.addView(
+                txt(
+                    "%.1f".format(formato, valEntregue),
+                    10f,
+                    if (valEntregue > 0) cCyan else cMuted,
+                    valEntregue > 0
+                ).apply { setPadding(0, 0, 0, dp(4)) }
+            )
+
+            val alturaTrack = dp(86)
+            val proporcao = if (maiorValor > 0) (valEntregue / maiorValor).toFloat().coerceIn(0f, 1f) else 0f
+            val alturaBarra = if (valEntregue > 0) (alturaTrack * proporcao).toInt().coerceAtLeast(dp(12)) else 0
+
+            val slot = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.BOTTOM
+                background = neoPill(android.graphics.Color.parseColor("#0A1221"), cBorderSoft, 10)
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+            }
+
+            if (alturaBarra > 0) {
+                val barraGrad = View(this).apply {
+                    background = android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                        intArrayOf(cCyan, cGreen)
+                    ).apply { cornerRadius = dp(8).toFloat() }
+                }
+                slot.addView(barraGrad, LinearLayout.LayoutParams(-1, alturaBarra))
+            }
+
+            coluna.addView(slot, LinearLayout.LayoutParams(dp(32), alturaTrack))
+            coluna.addView(
+                txt(diasSemana[i], 10f, if (valEntregue > 0) white else cMuted, valEntregue > 0).apply {
+                    setPadding(0, dp(6), 0, 0)
+                }
+            )
+
+            colunasDias.addView(coluna, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+
+        graficoCard.addView(colunasDias, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        content.addView(graficoCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        // ============================================================
+        // POR AGENTE — CARTÕES HORIZONTAIS CLICÁVEIS
+        // ============================================================
+        val totalGeralEntregue = concluidos
+            .filter { it.status.equals("Entregue", true) }
+            .sumOf { it.megas.toDouble() } / 1024.0
+
+        val agentesPainel = listOf(
+            Triple("A1", "Este aparelho", "SIM 1"),
+            Triple("A2", "Agente 2", "SIM 2")
+        )
+
+        val agentesCard = neoGlassCard(cBorderSoft, cCardTop, cCardBot, 16, 1)
+
+        val topoAgentes = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topoAgentes.addView(
+            txt("POR AGENTE", 11f, white, true).apply {
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+        )
+        val btnLimparFiltro = TextView(this).apply {
+            text = if (agenteSelecionado == "TODOS") "Todos ativos" else "Limpar filtro"
+            textSize = 11f
+            setTextColor(cCyan)
+            background = neoPill(android.graphics.Color.parseColor("#0D2636"), cCyan, 12)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setOnClickListener {
+                preferencias.edit()
+                    .putString("painel_agente_selecionado", "TODOS")
+                    .apply()
+                navegarPara("Meta")
+            }
+        }
+        topoAgentes.addView(btnLimparFiltro)
+        agentesCard.addView(topoAgentes)
+
+        val rowAgentes = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        agentesPainel.forEachIndexed { idx, (id, nome, _) ->
+            val historicoAgente = concluidos.filter { it.agenteId == id }
+            val entregasAg = historicoAgente.filter { it.status.equals("Entregue", true) }
+            val gbAg = entregasAg.sumOf { it.megas.toDouble() } / 1024.0
+            val sharePct = if (totalGeralEntregue > 0) {
+                ((gbAg / totalGeralEntregue) * 100.0).toInt().coerceIn(0, 100)
+            } else {
+                0
+            }
+            val selecionado = agenteSelecionado == id
+
+            val cartaoAgente = neoGlassCard(
+                if (selecionado) cCyan else cBorderSoft,
+                if (selecionado) android.graphics.Color.parseColor("#112938") else android.graphics.Color.parseColor("#0E1728"),
+                cCardBot,
+                14,
+                if (selecionado) 2 else 1
+            ).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+
+                val barTop = View(this@MainActivity).apply {
+                    background = neoPill(
+                        if (selecionado) cCyan else cGreen,
+                        if (selecionado) cCyan else cGreen,
+                        4
+                    )
+                }
+                addView(barTop, LinearLayout.LayoutParams(dp(32), dp(4)).apply { bottomMargin = dp(8) })
+
+                addView(txt("#$id $nome", 11f, white, true))
+                addView(
+                    txt("%.2f GB".format(formato, gbAg), 15f, if (selecionado) cCyan else cGreen, true).apply {
+                        setPadding(0, dp(4), 0, dp(2))
+                    }
+                )
+                addView(txt("$sharePct% • ${entregasAg.size} envios", 10f, cMuted))
+
+                setOnClickListener {
+                    val proximoFiltro = if (selecionado) "TODOS" else id
+                    preferencias.edit()
+                        .putString("painel_agente_selecionado", proximoFiltro)
+                        .apply()
+                    navegarPara("Meta")
+                }
+            }
+
+            rowAgentes.addView(
+                cartaoAgente,
+                LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    if (idx > 0) marginStart = dp(8)
+                }
+            )
+        }
+
+        agentesCard.addView(rowAgentes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        content.addView(agentesCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+        content.addView(
+            txt(
+                "Os indicadores são calculados a partir do histórico de transferências.",
+                11f,
+                cMuted
+            )
+        )
+    }
+
+
+
 
 
     // ============================================================
