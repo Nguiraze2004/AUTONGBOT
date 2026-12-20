@@ -68,8 +68,11 @@ data class TransacaoConcluida(
     val valorMT: Int,
     val hora: String,
     val simInfo: String,
-    val status: String // Entregue, Falhou ou Incerto
+    val status: String,
+    val data: String = "",
+    val agenteId: String = ""
 )
+
 
 data class AgenteExecutor(
     val id: Int,
