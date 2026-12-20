@@ -1419,6 +1419,232 @@ private fun telaMeta() {
     )
 
     content.addView(linha2)
+    
+    // ============================================================
+    // GRÁFICO SEMANAL — ENTREGUE / INCERTO / FALHADO
+    // ============================================================
+
+    val semanaSelecionada = preferencias.getInt(
+        "painel_semana_selecionada", 0
+    ).coerceIn(0, 3)
+
+    val inicioSemana = java.util.Calendar.getInstance().apply {
+        val diasDesdeSegunda =
+            (get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+
+        add(java.util.Calendar.DAY_OF_MONTH, -diasDesdeSegunda)
+        add(
+            java.util.Calendar.DAY_OF_MONTH,
+            -7 * semanaSelecionada
+        )
+
+        set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }
+
+    val formatoData = java.text.SimpleDateFormat(
+        "yyyy-MM-dd",
+        Locale.getDefault()
+    )
+
+    val diasSemana = listOf(
+        "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"
+    )
+
+    val dadosSemana = MutableList(7) {
+        mutableMapOf(
+            "Entregue" to 0.0,
+            "Incerto" to 0.0,
+            "Falhou" to 0.0
+        )
+    }
+
+    for (item in concluidos) {
+        if (item.data.isBlank()) continue
+
+        val dataRegisto = try {
+            formatoData.parse(item.data)
+        } catch (_: Exception) {
+            null
+        } ?: continue
+
+        val calendarioRegisto =
+            java.util.Calendar.getInstance().apply {
+                time = dataRegisto
+            }
+
+        val calendarioInicio =
+            inicioSemana.clone() as java.util.Calendar
+
+        val calendarioFim =
+            inicioSemana.clone() as java.util.Calendar
+
+        calendarioFim.add(
+            java.util.Calendar.DAY_OF_MONTH,
+            7
+        )
+
+        if (
+            calendarioRegisto.before(calendarioInicio) ||
+            !calendarioRegisto.before(calendarioFim)
+        ) continue
+
+        val indiceDia =
+            (calendarioRegisto.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+
+        val estado = when {
+            item.status.equals("Entregue", true) -> "Entregue"
+            item.status.equals("Incerto", true) -> "Incerto"
+            item.status.equals("Falhou", true) -> "Falhou"
+            else -> null
+        } ?: continue
+
+        dadosSemana[indiceDia][estado] =
+            (dadosSemana[indiceDia][estado] ?: 0.0) +
+                item.megas.toDouble() / 1024.0
+    }
+
+    val maiorValor = dadosSemana.maxOfOrNull {
+        it.values.sum()
+    } ?: 0.0
+
+    val totalSemana = dadosSemana.sumOf {
+        it.values.sum()
+    }
+
+    val graficoCard = cardBox(cardNavy, borderBlue)
+
+    graficoCard.addView(
+        txt("GB DISTRIBUÍDOS POR SEMANA", 14f, cyan, true)
+    )
+
+    graficoCard.addView(
+        txt(
+            "%.2f GB".format(formato, totalSemana),
+            19f,
+            white,
+            true
+        )
+    )
+
+    // SELECÇÃO DA SEMANA
+    val seletorSemanas = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+
+    for (i in 0..3) {
+        val botao = smallActionBtn(
+            "Sem ${i + 1}",
+            if (i == semanaSelecionada) cyan else lightBlue
+        ) {
+            preferencias.edit()
+                .putInt("painel_semana_selecionada", i)
+                .apply()
+
+            navegarPara("Meta")
+        }
+
+        seletorSemanas.addView(
+            botao,
+            LinearLayout.LayoutParams(0, -2, 1f).apply {
+                marginEnd = dp(3)
+                marginStart = dp(3)
+            }
+        )
+    }
+
+    graficoCard.addView(seletorSemanas)
+
+    // LEGENDA
+    val legenda = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+
+    legenda.addView(txt("E Entregue", 10f, green))
+    legenda.addView(txt("   I Incerto", 10f, yellow))
+    legenda.addView(txt("   F Falhou", 10f, red))
+
+    graficoCard.addView(legenda)
+
+    // COLUNAS DOS SETE DIAS
+    val colunasDias = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+    }
+
+    for (i in 0..6) {
+        val valores = dadosSemana[i]
+
+        val coluna = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(dp(2), dp(5), dp(2), dp(5))
+        }
+
+        coluna.addView(
+            txt(diasSemana[i], 10f, white, true)
+        )
+
+        fun adicionarBarra(
+            estado: String,
+            cor: Int
+        ) {
+            val valor = valores[estado] ?: 0.0
+
+            coluna.addView(
+                txt(
+                    "%.2f".format(formato, valor),
+                    9f,
+                    cor
+                )
+            )
+
+            val barra = ProgressBar(
+                this,
+                null,
+                android.R.attr.progressBarStyleHorizontal
+            ).apply {
+                max = 100
+
+                progress = if (maiorValor > 0) {
+                    ((valor / maiorValor) * 100)
+                        .toInt()
+                        .coerceIn(0, 100)
+                } else {
+                    0
+                }
+
+                progressTintList =
+                    android.content.res.ColorStateList.valueOf(cor)
+            }
+
+            coluna.addView(
+                barra,
+                LinearLayout.LayoutParams(
+                    -1,
+                    dp(5)
+                ).apply {
+                    topMargin = dp(2)
+                    bottomMargin = dp(4)
+                }
+            )
+        }
+
+        adicionarBarra("Entregue", green)
+        adicionarBarra("Incerto", yellow)
+        adicionarBarra("Falhou", red)
+
+        colunasDias.addView(
+            coluna,
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+    }
+
+    graficoCard.addView(colunasDias)
+
+    content.addView(graficoCard)
+
 
     // CUSTO POR GB
     val custoCard = cardBox(cardNavy, borderBlue)
