@@ -3839,11 +3839,9 @@ conteudoVoz.addView(switchInicioVoz)
 // MENSAGEM PERSONALIZADA DO INÍCIO
 adicionarCampoVoz(
     "voz_inicio",
-    "A enviar {megas} megabytes para o cliente {numero}.",
+    "Solicitando {megas} megabytes para o cliente {numero}.",
     "Mensagem falada quando o executor iniciar o envio:"
 )
-
-// MENSAGENS PERSONALIZADAS
 
 // MENSAGENS PERSONALIZADAS
 adicionarTituloVoz("TRANSFERÊNCIA CONCLUÍDA")
@@ -3858,7 +3856,7 @@ adicionarTituloVoz("TRANSFERÊNCIA INCERTA")
 
 adicionarCampoVoz(
     "voz_incerto",
-    "Atenção! Transferência incerta para o cliente {numero}. Verifique o resultado.",
+    "Falha, Transferência anormal {numero}. Verifique o resultado.",
     "Mensagem falada quando o resultado for incerto:"
 )
 
@@ -4081,10 +4079,13 @@ conteudoVoz.addView(
 )
 
 adicionarSecao(
-    "Avisos por voz",
-    "● Configurável",
-    conteudoVoz,
-    green
+    nome = "Avisos por voz",
+    estadoTexto = "● Configurável",
+    conteudo = conteudoVoz,
+    corEstado = green,
+    tipoIcone = "VOICE",
+    corIcone = green,
+    corFundoIcone = Color.parseColor("#122B22")
 )
 
         var numeroSync = prefsSmsSync.getString("numero_outro_telemovel", "") ?: ""
