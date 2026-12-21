@@ -32,7 +32,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
     }
 
     // ============================================================
-    // NORMALIZAR NÚMERO
+    // NORMALIZAR NÚMERO.
     // ============================================================
 
     private fun normalizarNumeroSync(numero: String): String {
