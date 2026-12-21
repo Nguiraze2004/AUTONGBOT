@@ -3208,32 +3208,138 @@ private fun guardarHistoricoTransferencias() {
     // 9. CONFIGURAÇÕES
     // ============================================================
 
-    private fun telaConfig() {
-        content.addView(txt("Configurações", 20f, white, true))
+        private fun iconeConfigBadge(tipo: String, corIcone: Int, corFundo: Int): ImageView {
+        val iv = ImageView(this)
+        val size = dp(40)
+        iv.layoutParams = LinearLayout.LayoutParams(size, size)
+        iv.setPadding(dp(9), dp(9), dp(9), dp(9))
+        iv.background = GradientDrawable().apply {
+            setColor(corFundo)
+            cornerRadius = dp(12).toFloat()
+        }
 
-        content.addView(
-            txt(
-                "Personaliza e controla o funcionamento do aplicativo.",
-                12f,
-                lightBlue
-            ).apply { setPadding(0, 0, 0, dp(12)) }
-        )
+        // Desenha o ícone vetorial correspondente diretamente via Bitmap/Canvas (zero XML necessário)
+        val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = corIcone
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 5.5f
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+
+        when (tipo) {
+            "GEAR" -> {
+                c.drawCircle(32f, 32f, 11f, p)
+                for (i in 0 until 8) {
+                    val ang = Math.toRadians(i * 45.0)
+                    c.drawLine(
+                        (32 + 15 * Math.cos(ang)).toFloat(), (32 + 15 * Math.sin(ang)).toFloat(),
+                        (32 + 22 * Math.cos(ang)).toFloat(), (32 + 22 * Math.sin(ang)).toFloat(), p
+                    )
+                }
+            }
+            "CHECK" -> {
+                c.drawCircle(32f, 32f, 22f, p)
+                val path = android.graphics.Path().apply {
+                    moveTo(21f, 33f)
+                    lineTo(29f, 41f)
+                    lineTo(44f, 24f)
+                }
+                c.drawPath(path, p)
+            }
+            "SPEED" -> {
+                val arc = android.graphics.RectF(10f, 14f, 54f, 58f)
+                c.drawArc(arc, 180f, 180f, false, p)
+                c.drawLine(32f, 38f, 44f, 22f, p)
+                c.drawCircle(32f, 38f, 4f, p)
+            }
+            "VOICE" -> {
+                val cone = android.graphics.Path().apply {
+                    moveTo(14f, 26f); lineTo(22f, 26f); lineTo(32f, 17f)
+                    lineTo(32f, 47f); lineTo(22f, 38f); lineTo(14f, 38f); close()
+                }
+                c.drawPath(cone, p)
+                c.drawArc(android.graphics.RectF(34f, 23f, 43f, 41f), -60f, 120f, false, p)
+                c.drawArc(android.graphics.RectF(38f, 16f, 52f, 48f), -60f, 120f, false, p)
+            }
+            "SMS" -> {
+                c.drawRoundRect(android.graphics.RectF(12f, 14f, 52f, 42f), 8f, 8f, p)
+                val tail = android.graphics.Path().apply {
+                    moveTo(22f, 42f); lineTo(18f, 51f); lineTo(31f, 42f)
+                }
+                c.drawPath(tail, p)
+                c.drawLine(21f, 25f, 43f, 25f, p)
+                c.drawLine(21f, 33f, 35f, 33f, p)
+            }
+            "EMOLA" -> {
+                c.drawRoundRect(android.graphics.RectF(11f, 16f, 53f, 48f), 7f, 7f, p)
+                val env = android.graphics.Path().apply {
+                    moveTo(13f, 18f); lineTo(32f, 34f); lineTo(51f, 18f)
+                }
+                c.drawPath(env, p)
+            }
+        }
+        iv.setImageBitmap(bmp)
+        return iv
+    }
+
+    private fun telaConfig() {
+        // Cabeçalho vermelho com engrenagem igual à referência
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(18))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#DC2626"))
+                cornerRadii = floatArrayOf(
+                    0f, 0f, 0f, 0f,
+                    dp(22).toFloat(), dp(22).toFloat(),
+                    dp(22).toFloat(), dp(22).toFloat()
+                )
+            }
+        }
+
+        val gearBox = iconeConfigBadge("GEAR", white, Color.parseColor("#180808")).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#180808"))
+            }
+        }
+        header.addView(gearBox)
+
+        val headerTextos = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        headerTextos.addView(txt("Config", 20f, white, true))
+        headerTextos.addView(txt("Configurações", 12f, Color.parseColor("#FEE2E2")))
+        header.addView(headerTextos, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val headerParams = LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(14)
+        }
+        content.addView(header, headerParams)
 
         fun adicionarSecao(
             nome: String,
             estadoTexto: String,
             conteudo: LinearLayout,
-            corEstado: Int = yellow
+            corEstado: Int = yellow,
+            tipoIcone: String = "CHECK",
+            corIcone: Int = green,
+            corFundoIcone: Int = Color.parseColor("#122B22")
         ) {
             val cartao = cardBox(cardDark, borderBlue)
-            var expandida = false 
+            var expandida = false
 
             val titulo = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
 
-            titulo.addView(txt("☷", 23f, green, true))
+            titulo.addView(iconeConfigBadge(tipoIcone, corIcone, corFundoIcone))
 
             val tituloTexto = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -3245,7 +3351,7 @@ private fun guardarHistoricoTransferencias() {
 
             titulo.addView(tituloTexto, LinearLayout.LayoutParams(0, -2, 1f))
 
-            val seta = txt("⌃", 22f, lightBlue, true)
+            val seta = txt("⌄", 22f, lightBlue, true)
             titulo.addView(seta)
 
             cartao.addView(titulo)
@@ -3258,7 +3364,6 @@ private fun guardarHistoricoTransferencias() {
             area.addView(conteudo)
             cartao.addView(area)
             area.visibility = View.GONE
-seta.text = "⌄"
 
             titulo.setOnClickListener {
                 expandida = !expandida
@@ -3271,20 +3376,7 @@ seta.text = "⌄"
             content.addView(cartao, parametros)
         }
 
-        val conteudoUssd = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(txt("Serviço de Acessibilidade USSD", 15f, white, true))
-            addView(
-                txt(
-                    "Toque aqui para abrir as definições de acessibilidade do aparelho.",
-                    12f,
-                    lightBlue
-                )
-            )
-            setOnClickListener { abrirDefinicoesAcessibilidade() }
-        }
-        adicionarSecao("Motor USSD e Acessibilidade", "● Ajustes do executor", conteudoUssd)
-
+        // 1. Confirmação de transferências (Motor USSD e Meta diária removidos)
         val conteudoConfirmacao = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(txt("Confirmação de transferências", 15f, white, true))
@@ -3296,16 +3388,16 @@ seta.text = "⌄"
                 )
             )
         }
-        adicionarSecao("Confirmação de transferências", "● Verificação de sucesso", conteudoConfirmacao)
-
-        val conteudoMeta = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(txt("Meta diária atual", 15f, white, true))
-            addView(txt("$metaGb GB", 17f, cyan, true))
-        }
-        adicionarSecao("Meta diária", "● Meta atual: $metaGb GB", conteudoMeta)
-
-        
+        adicionarSecao(
+            nome = "Confirmação de transferências",
+            estadoTexto = "● Verificação de sucesso",
+            conteudo = conteudoConfirmacao,
+            corEstado = green,
+            tipoIcone = "CHECK",
+            corIcone = green,
+            corFundoIcone = Color.parseColor("#122B22")
+        )
+ 
  
         // ============================================================
         // 2. VELOCIDADE DO USSD — PAINEL NEON
