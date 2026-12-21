@@ -17,6 +17,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.telephony.SmsManager
@@ -29,8 +31,6 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 
 class FilaExecutorService : Service() {
 
@@ -56,6 +56,7 @@ class FilaExecutorService : Service() {
 
         // A sessão de acessibilidade pode precisar de até 90 segundos.
         private const val TIMEOUT_USSD_MS = 80_000L
+        private const val INTERVALO_SYNC_INTERNET_MS = 4_000L
     }
 
     private val preferencias by lazy {
@@ -65,15 +66,63 @@ class FilaExecutorService : Service() {
     private val ussdPedidoPrefs by lazy {
         getSharedPreferences("ussd_pedido_ativo", Context.MODE_PRIVATE)
     }
-    
+
     private val consultaSimPrefs by lazy {
-    getSharedPreferences("nguiraze_sim_consultas", Context.MODE_PRIVATE)
-    
+        getSharedPreferences("nguiraze_sim_consultas", Context.MODE_PRIVATE)
     }
 
     private val handler = Handler(Looper.getMainLooper())
     private var receptorRegistado = false
     private var aFinalizarPedido = false
+
+    // ============================================================
+    // LOOP DE ESCUTA POR INTERNET (CANAL 2 PARA CELL B / AGENTE 2)
+    // ============================================================
+
+    private val loopSyncInternet = object : Runnable {
+        override fun run() {
+            val papel = preferencias.getString("papel_aparelho", "A1") ?: "A1"
+
+            if (papel == "A2" && InternetSyncManager.internetAtiva(this@FilaExecutorService)) {
+                InternetSyncManager.verificarPedidosInternetCellB(this@FilaExecutorService) { id, numeroCliente, megas, sim ->
+                    val filaBruta = preferencias.getString("fila_pedidos", "") ?: ""
+                    val fila = try {
+                        if (filaBruta.isBlank()) JSONArray() else JSONArray(filaBruta)
+                    } catch (_: Exception) {
+                        JSONArray()
+                    }
+
+                    val jaExiste = (0 until fila.length()).any { i ->
+                        fila.optJSONObject(i)?.optString("id") == id
+                    }
+
+                    if (!jaExiste) {
+                        val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                        val item = JSONObject().apply {
+                            put("id", id)
+                            put("numero", numeroCliente)
+                            put("megas", megas)
+                            put("hora", hora)
+                            put("origemRemota", "INTERNET")
+                        }
+                        fila.put(item)
+                    }
+
+                    preferencias.edit()
+                        .putString("fila_pedidos", fila.toString())
+                        .putInt("sim_selecionado", sim.coerceIn(1, 2))
+                        .commit()
+
+                    handler.post {
+                        notificarEstadoAtualizado()
+                        processarProximaFila()
+                    }
+                }
+            }
+
+            handler.postDelayed(this, INTERVALO_SYNC_INTERNET_MS)
+        }
+    }
 
     private val watchdogUssd = Runnable {
         val pedidoAtual = preferencias.getString("pedido_em_curso", "") ?: ""
@@ -151,6 +200,7 @@ class FilaExecutorService : Service() {
         super.onCreate()
         criarCanalNotificacao()
         registarReceptor()
+        handler.postDelayed(loopSyncInternet, 2_000L)
         Log.i(TAG, "Serviço criado.")
     }
 
@@ -165,6 +215,7 @@ class FilaExecutorService : Service() {
     ): Int {
         if (intent?.action == ACTION_PARAR) {
             cancelarWatchdog()
+            handler.removeCallbacks(loopSyncInternet)
             stopForeground(true)
             stopSelf()
             return START_NOT_STICKY
@@ -181,7 +232,6 @@ class FilaExecutorService : Service() {
         startForeground(NOTIFICATION_ID, notificacao)
 
         when (intent?.action) {
-            
             ACTION_CONSULTAR_SIM -> {
                 val sim =
                     intent.getIntExtra(EXTRA_SIM, 1).coerceIn(1, 2)
@@ -489,19 +539,22 @@ class FilaExecutorService : Service() {
                 codigoStatus =
                     if (statusFinal == "Incerto") "INCERTO" else "FALHOU"
             }
-            // ANÚNCIO AUTOMÁTICO POR VOZ
-if (deveEnviarStatus) {
-    anunciarResultadoVoz(
-        id,
-        numero,
-        megas,
-        codigoStatus
-    )
-}
 
+            // ANÚNCIO AUTOMÁTICO POR VOZ
+            if (deveEnviarStatus) {
+                anunciarResultadoVoz(
+                    id,
+                    numero,
+                    megas,
+                    codigoStatus
+                )
+            }
+
+            // CANAL 1: RETORNO DE STATUS POR SMS (se veio de origem SMS)
             if (
                 deveEnviarStatus &&
                 origemRemota.isNotBlank() &&
+                origemRemota != "INTERNET" &&
                 getSharedPreferences(
                     "nguiraze_sms_sync",
                     Context.MODE_PRIVATE
@@ -510,6 +563,17 @@ if (deveEnviarStatus) {
                 enviarSmsSyncServico(
                     "NGSYNC|STATUS|$id|$numero|$megas|$codigoStatus",
                     origemRemota
+                )
+            }
+
+            // CANAL 2: RETORNO DE STATUS POR INTERNET (Firebase)
+            if (deveEnviarStatus && InternetSyncManager.internetAtiva(this)) {
+                InternetSyncManager.publicarStatusExecucaoInternet(
+                    context = this,
+                    id = id,
+                    numero = numero,
+                    megas = megas,
+                    codigoStatus = codigoStatus
                 )
             }
 
@@ -538,235 +602,113 @@ if (deveEnviarStatus) {
         }
     }
 
-    
-private fun anunciarResultadoVoz(
-    id: String,
-    numero: String,
-    megas: Int,
-    estado: String
-) {
-    val prefs = getSharedPreferences(
-        "nguiraze_voz_config",
-        Context.MODE_PRIVATE
-    )
-
-    if (!prefs.getBoolean("voz_ativa", true)) return
-    if (id.isBlank()) return
-
-    // Impede anunciar o mesmo pedido duas vezes.
-    val chaveAnuncio = "voz_anunciado_$id"
-
-    if (preferencias.getBoolean(chaveAnuncio, false)) return
-
-    // Regista antes de iniciar a fala.
-    if (!preferencias.edit()
-            .putBoolean(chaveAnuncio, true)
-            .commit()
-    ) return
-
-    val modeloMensagem = when (estado) {
-        "CONCLUIDO" -> prefs.getString(
-            "voz_concluido",
-            "Transferência concluída! Cliente {numero}, {megas} megabytes enviados."
+    private fun anunciarResultadoVoz(
+        id: String,
+        numero: String,
+        megas: Int,
+        estado: String
+    ) {
+        val prefs = getSharedPreferences(
+            "nguiraze_voz_config",
+            Context.MODE_PRIVATE
         )
 
-        "INCERTO" -> prefs.getString(
-            "voz_incerto",
-            "Transferência incerta para o cliente {numero}."
-        )
+        if (!prefs.getBoolean("voz_ativa", true)) return
+        if (id.isBlank()) return
 
-        "ENCERRADO_TIMEOUT" -> prefs.getString(
-            "voz_timeout",
-            "Tempo de confirmação esgotado para o cliente {numero}."
-        )
+        val chaveAnuncio = "voz_anunciado_$id"
 
-        "FALHOU" -> prefs.getString(
-            "voz_falhou",
-            "Transferência falhou para o cliente {numero}."
-        )
+        if (preferencias.getBoolean(chaveAnuncio, false)) return
 
-        else -> null
-    } ?: return
+        if (!preferencias.edit()
+                .putBoolean(chaveAnuncio, true)
+                .commit()
+        ) return
 
-    val mensagem = modeloMensagem
-        .replace("{numero}", numero)
-        .replace("{megas}", megas.toString())
+        val modeloMensagem = when (estado) {
+            "CONCLUIDO" -> prefs.getString(
+                "voz_concluido",
+                "Transferência concluída! Cliente {numero}, {megas} megabytes enviados."
+            )
 
-    if (mensagem.isBlank()) return
+            "INCERTO" -> prefs.getString(
+                "voz_incerto",
+                "Transferência incerta para o cliente {numero}."
+            )
 
-    val velocidade = prefs.getString(
-        "voz_velocidade", "1.0"
-    )?.toFloatOrNull() ?: 1.0f
+            "ENCERRADO_TIMEOUT" -> prefs.getString(
+                "voz_timeout",
+                "Tempo de confirmação esgotado para o cliente {numero}."
+            )
 
-    val tipoVoz = prefs.getString(
-        "voz_tipo", "masculina"
-    ) ?: "masculina"
+            "FALHOU" -> prefs.getString(
+                "voz_falhou",
+                "Transferência falhou para o cliente {numero}."
+            )
 
-    val volume = prefs.getInt(
-        "voz_volume", 80
-    ).coerceIn(0, 100) / 100f
+            else -> null
+        } ?: return
 
-    val repeticoes = prefs.getInt(
-        "voz_repeticao", 1
-    ).coerceIn(1, 2)
+        val mensagem = modeloMensagem
+            .replace("{numero}", numero)
+            .replace("{megas}", megas.toString())
 
-    lateinit var motor: TextToSpeech
+        if (mensagem.isBlank()) return
 
-motor = TextToSpeech(this) { status ->
-        if (status != TextToSpeech.SUCCESS) {
-            Log.e(TAG, "Não foi possível iniciar a voz.")
-            return@TextToSpeech
-        }
+        val velocidade = prefs.getString(
+            "voz_velocidade", "1.0"
+        )?.toFloatOrNull() ?: 1.0f
 
-        val idioma = motor.setLanguage(Locale("pt", "PT"))
+        val tipoVoz = prefs.getString(
+            "voz_tipo", "masculina"
+        ) ?: "masculina"
 
-        if (
-            idioma == TextToSpeech.LANG_MISSING_DATA ||
-            idioma == TextToSpeech.LANG_NOT_SUPPORTED
-        ) {
-            motor.setLanguage(Locale("pt", "BR"))
-        }
+        val volume = prefs.getInt(
+            "voz_volume", 80
+        ).coerceIn(0, 100) / 100f
 
-        motor.setSpeechRate(velocidade.coerceIn(0.5f, 2f))
-        motor.setPitch(
-            if (tipoVoz == "feminina") 1.15f else 0.90f
-        )
+        val repeticoes = prefs.getInt(
+            "voz_repeticao", 1
+        ).coerceIn(1, 2)
 
-        motor.setOnUtteranceProgressListener(
-            object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
+        lateinit var motor: TextToSpeech
 
-                override fun onDone(utteranceId: String?) {
-                    if (utteranceId == "voz_final_$id") {
+        motor = TextToSpeech(this) { status ->
+            if (status != TextToSpeech.SUCCESS) {
+                Log.e(TAG, "Não foi possível iniciar a voz.")
+                return@TextToSpeech
+            }
+
+            val idioma = motor.setLanguage(Locale("pt", "PT"))
+
+            if (
+                idioma == TextToSpeech.LANG_MISSING_DATA ||
+                idioma == TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                motor.setLanguage(Locale("pt", "BR"))
+            }
+
+            motor.setSpeechRate(velocidade.coerceIn(0.5f, 2f))
+            motor.setPitch(
+                if (tipoVoz == "feminina") 1.15f else 0.90f
+            )
+
+            motor.setOnUtteranceProgressListener(
+                object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+
+                    override fun onDone(utteranceId: String?) {
+                        if (utteranceId == "voz_final_$id") {
+                            motor.shutdown()
+                        }
+                    }
+
+                    override fun onError(utteranceId: String?) {
                         motor.shutdown()
                     }
                 }
-
-                override fun onError(utteranceId: String?) {
-                    motor.shutdown()
-                }
-            }
-        )
-
-        val parametros = Bundle().apply {
-            putFloat(
-                TextToSpeech.Engine.KEY_PARAM_VOLUME,
-                volume
             )
-        }
 
-        for (i in 1..repeticoes) {
-            val fila = if (i == 1) {
-                TextToSpeech.QUEUE_FLUSH
-            } else {
-                TextToSpeech.QUEUE_ADD
-            }
-
-            val identificador = if (i == repeticoes) {
-                "voz_final_$id"
-            } else {
-                "voz_${id}_$i"
-            }
-
-            motor.speak(
-                mensagem,
-                fila,
-                Bundle(parametros),
-                identificador
-            )
-        }
-    }
-}
-
-private fun anunciarInicioVoz(
-    id: String,
-    numero: String,
-    megas: Int
-) {
-    val prefs = getSharedPreferences(
-        "nguiraze_voz_config",
-        Context.MODE_PRIVATE
-    )
-
-    if (!prefs.getBoolean("voz_ativa", true)) return
-
-if (!prefs.getBoolean("voz_inicio_ativa", true)) return
-
-if (id.isBlank()) return
-
-    val chave = "voz_inicio_anunciado_$id"
-
-    if (preferencias.getBoolean(chave, false)) return
-
-    if (!preferencias.edit().putBoolean(chave, true).commit()) {
-        return
-    }
-
-    val mensagem = (
-        prefs.getString(
-            "voz_inicio",
-            "A enviar {megas} megabytes para o cliente {numero}."
-        ) ?: "A enviar {megas} megabytes para o cliente {numero}."
-    )
-        .replace("{numero}", numero)
-        .replace("{megas}", megas.toString())
-
-    val velocidade = (
-        prefs.getString("voz_velocidade", "1.0")?.toFloatOrNull()
-            ?: 1.0f
-    ).coerceIn(0.5f, 2f)
-
-    val tipoVoz = prefs.getString(
-        "voz_tipo", "masculina"
-    ) ?: "masculina"
-
-    val volume = prefs.getInt(
-        "voz_volume", 80
-    ).coerceIn(0, 100) / 100f
-
-    val repeticoes = prefs.getInt(
-        "voz_repeticao", 1
-    ).coerceIn(1, 2)
-
-    lateinit var motor: TextToSpeech
-
-    motor = TextToSpeech(this) { status ->
-        if (status != TextToSpeech.SUCCESS) {
-            Log.e(TAG, "Erro ao iniciar anúncio de envio.")
-            return@TextToSpeech
-        }
-
-        val idioma = motor.setLanguage(Locale("pt", "PT"))
-
-        if (
-            idioma == TextToSpeech.LANG_MISSING_DATA ||
-            idioma == TextToSpeech.LANG_NOT_SUPPORTED
-        ) {
-            motor.setLanguage(Locale("pt", "BR"))
-        }
-
-        motor.setSpeechRate(velocidade)
-        motor.setPitch(
-            if (tipoVoz == "feminina") 1.15f else 0.90f
-        )
-
-        motor.setOnUtteranceProgressListener(
-            object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
-
-                override fun onDone(utteranceId: String?) {
-                    if (utteranceId == "inicio_final_$id") {
-                        motor.shutdown()
-                    }
-                }
-
-                override fun onError(utteranceId: String?) {
-                    motor.shutdown()
-                }
-            }
-        )
-
-        for (i in 1..repeticoes) {
             val parametros = Bundle().apply {
                 putFloat(
                     TextToSpeech.Engine.KEY_PARAM_VOLUME,
@@ -774,27 +716,144 @@ if (id.isBlank()) return
                 )
             }
 
-            val fila = if (i == 1) {
-                TextToSpeech.QUEUE_FLUSH
-            } else {
-                TextToSpeech.QUEUE_ADD
-            }
+            for (i in 1..repeticoes) {
+                val fila = if (i == 1) {
+                    TextToSpeech.QUEUE_FLUSH
+                } else {
+                    TextToSpeech.QUEUE_ADD
+                }
 
-            val identificador = if (i == repeticoes) {
-                "inicio_final_$id"
-            } else {
-                "inicio_${id}_$i"
-            }
+                val identificador = if (i == repeticoes) {
+                    "voz_final_$id"
+                } else {
+                    "voz_${id}_$i"
+                }
 
-            motor.speak(
-                mensagem,
-                fila,
-                parametros,
-                identificador
-            )
+                motor.speak(
+                    mensagem,
+                    fila,
+                    Bundle(parametros),
+                    identificador
+                )
+            }
         }
     }
-}
+
+    private fun anunciarInicioVoz(
+        id: String,
+        numero: String,
+        megas: Int
+    ) {
+        val prefs = getSharedPreferences(
+            "nguiraze_voz_config",
+            Context.MODE_PRIVATE
+        )
+
+        if (!prefs.getBoolean("voz_ativa", true)) return
+        if (!prefs.getBoolean("voz_inicio_ativa", true)) return
+        if (id.isBlank()) return
+
+        val chave = "voz_inicio_anunciado_$id"
+
+        if (preferencias.getBoolean(chave, false)) return
+
+        if (!preferencias.edit().putBoolean(chave, true).commit()) {
+            return
+        }
+
+        val mensagem = (
+            prefs.getString(
+                "voz_inicio",
+                "A enviar {megas} megabytes para o cliente {numero}."
+            ) ?: "A enviar {megas} megabytes para o cliente {numero}."
+        )
+            .replace("{numero}", numero)
+            .replace("{megas}", megas.toString())
+
+        val velocidade = (
+            prefs.getString("voz_velocidade", "1.0")?.toFloatOrNull()
+                ?: 1.0f
+        ).coerceIn(0.5f, 2f)
+
+        val tipoVoz = prefs.getString(
+            "voz_tipo", "masculina"
+        ) ?: "masculina"
+
+        val volume = prefs.getInt(
+            "voz_volume", 80
+        ).coerceIn(0, 100) / 100f
+
+        val repeticoes = prefs.getInt(
+            "voz_repeticao", 1
+        ).coerceIn(1, 2)
+
+        lateinit var motor: TextToSpeech
+
+        motor = TextToSpeech(this) { status ->
+            if (status != TextToSpeech.SUCCESS) {
+                Log.e(TAG, "Erro ao iniciar anúncio de envio.")
+                return@TextToSpeech
+            }
+
+            val idioma = motor.setLanguage(Locale("pt", "PT"))
+
+            if (
+                idioma == TextToSpeech.LANG_MISSING_DATA ||
+                idioma == TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                motor.setLanguage(Locale("pt", "BR"))
+            }
+
+            motor.setSpeechRate(velocidade)
+            motor.setPitch(
+                if (tipoVoz == "feminina") 1.15f else 0.90f
+            )
+
+            motor.setOnUtteranceProgressListener(
+                object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+
+                    override fun onDone(utteranceId: String?) {
+                        if (utteranceId == "inicio_final_$id") {
+                            motor.shutdown()
+                        }
+                    }
+
+                    override fun onError(utteranceId: String?) {
+                        motor.shutdown()
+                    }
+                }
+            )
+
+            for (i in 1..repeticoes) {
+                val parametros = Bundle().apply {
+                    putFloat(
+                        TextToSpeech.Engine.KEY_PARAM_VOLUME,
+                        volume
+                    )
+                }
+
+                val fila = if (i == 1) {
+                    TextToSpeech.QUEUE_FLUSH
+                } else {
+                    TextToSpeech.QUEUE_ADD
+                }
+
+                val identificador = if (i == repeticoes) {
+                    "inicio_final_$id"
+                } else {
+                    "inicio_${id}_$i"
+                }
+
+                motor.speak(
+                    mensagem,
+                    fila,
+                    parametros,
+                    identificador
+                )
+            }
+        }
+    }
 
     // ============================================================
     // HISTÓRICO
@@ -1074,13 +1133,12 @@ if (id.isBlank()) return
 
         notificarEstadoAtualizado()
 
-// ANÚNCIO DE INÍCIO DO ENVIO
-anunciarInicioVoz(id, numero, megas)
+        // ANÚNCIO DE INÍCIO DO ENVIO
+        anunciarInicioVoz(id, numero, megas)
 
-iniciarUssd("*162#", sim, pedidoJson, novaFila)
+        iniciarUssd("*162#", sim, pedidoJson, novaFila)
     }
 
-    
     // ============================================================
     // INICIAR CONSULTA INDEPENDENTE DOS SIMs
     // ============================================================
@@ -1101,12 +1159,13 @@ iniciarUssd("*162#", sim, pedidoJson, novaFila)
                 .apply()
             return
         }
+
         consultaSimPrefs.edit()
-    .putBoolean("ativo", false)
-    .putString("numero", "")
-    .putString("estado", "PREPARANDO")
-    .putInt("passo", 0)
-    .apply()
+            .putBoolean("ativo", false)
+            .putString("numero", "")
+            .putString("estado", "PREPARANDO")
+            .putInt("passo", 0)
+            .apply()
 
         val idConsulta = "${slotSim}_${tipo}_${System.nanoTime()}"
 
@@ -1149,7 +1208,6 @@ iniciarUssd("*162#", sim, pedidoJson, novaFila)
                 .apply()
         }
     }
-
 
     // ============================================================
     // INICIAR USSD
@@ -1404,6 +1462,7 @@ iniciarUssd("*162#", sim, pedidoJson, novaFila)
 
     override fun onDestroy() {
         cancelarWatchdog()
+        handler.removeCallbacks(loopSyncInternet)
 
         if (receptorRegistado) {
             unregisterReceiver(novoPedidoReceiver)
