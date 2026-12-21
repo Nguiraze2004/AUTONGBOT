@@ -54,7 +54,7 @@ class FilaExecutorService : Service() {
         private const val CHANNEL_ID = "nguiraze_executor"
         private const val NOTIFICATION_ID = 2001
 
-        // A sessão de acessibilidade pode precisar de até 90 segundos.
+        // A sessão de acessibilidade pode precisar de até 90 segundos
         private const val TIMEOUT_USSD_MS = 80_000L
         private const val INTERVALO_SYNC_INTERNET_MS = 4_000L
     }
