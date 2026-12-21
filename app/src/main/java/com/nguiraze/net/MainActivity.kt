@@ -84,7 +84,7 @@ data class AgenteExecutor(
 )
 
 // ============================================================
-// 2. ACTIVITY PRINCIPAL
+// 2. ACTIVITY PRINCIPAL.
 // ============================================================
 
 class MainActivity : Activity() {
