@@ -4237,7 +4237,7 @@ adicionarSecao(
 
 
         // ============================================================
-        // SINCRONIZAÇÃO POR INTERNET (ESTILO DARK CARD + BOTÃO VERMELHO)
+        // SINCRONIZAÇÃO POR INTERNET  (ESTILO DARK CARD + BOTÃO VERMELHO)
         // ============================================================
 
         val cBgCardImg = Color.parseColor("#151B26")
