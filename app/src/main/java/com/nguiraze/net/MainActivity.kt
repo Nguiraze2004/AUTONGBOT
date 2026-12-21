@@ -1653,8 +1653,58 @@ private fun guardarHistoricoTransferencias() {
             set(java.util.Calendar.MILLISECOND, 0)
         }
 
-        val formatoData = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-        val diasSemana = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+        
+        // ============================================================
+        // DATAS FLEXÍVEIS — PAINEL SEMANAL
+        // ============================================================
+
+        val formatosAceites = listOf(
+            java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()),
+            java.text.SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()),
+            java.text.SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()),
+            java.text.SimpleDateFormat("dd/MM", Locale.getDefault())
+        ).onEach {
+            it.isLenient = false
+        }
+
+        fun parsearDataFlexivel(texto: String): java.util.Date? {
+            val limpo = texto.trim().substringBefore(" ")
+
+            if (limpo.isBlank()) return null
+
+            limpo.toLongOrNull()?.let { ms ->
+                if (ms > 1_000_000_000L) {
+                    return java.util.Date(ms)
+                }
+            }
+
+            for (fmt in formatosAceites) {
+                try {
+                    val d = fmt.parse(limpo) ?: continue
+
+                    if (fmt.toPattern() == "dd/MM") {
+                        val hoje = java.util.Calendar.getInstance()
+                        val parsed = java.util.Calendar.getInstance().apply {
+                            time = d
+                            set(
+                                java.util.Calendar.YEAR,
+                                hoje.get(java.util.Calendar.YEAR)
+                            )
+                        }
+                        return parsed.time
+                    }
+
+                    return d
+                } catch (_: Exception) {
+                }
+            }
+
+            return null
+        }
+
+        val diasSemana = listOf(
+            "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"
+        )
 
         val dadosSemana = MutableList(7) {
             mutableMapOf(
@@ -1664,34 +1714,30 @@ private fun guardarHistoricoTransferencias() {
             )
         }
 
-        
-        val inicioDataSemana = formatoData.format(inicioSemana.time)
-
-        val fimSemana = (inicioSemana.clone() as java.util.Calendar).apply {
-            add(java.util.Calendar.DAY_OF_MONTH, 7)
-        }
-
-        val fimDataSemana = formatoData.format(fimSemana.time)
-
         for (item in listaFiltrada) {
-            val data = item.data.trim()
-
-            if (data.length != 10) continue
-
-            if (data < inicioDataSemana || data >= fimDataSemana) {
-                continue
-            }
-
-            val dataRegisto = try {
-                formatoData.parse(data)
-            } catch (_: Exception) {
-                null
-            } ?: continue
+            val dataRegisto = parsearDataFlexivel(item.data) ?: continue
 
             val calendarioRegisto =
                 java.util.Calendar.getInstance().apply {
                     time = dataRegisto
+                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
                 }
+
+            val calendarioFim =
+                inicioSemana.clone() as java.util.Calendar
+
+            calendarioFim.add(
+                java.util.Calendar.DAY_OF_MONTH,
+                7
+            )
+
+            if (
+                calendarioRegisto.before(inicioSemana) ||
+                !calendarioRegisto.before(calendarioFim)
+            ) continue
 
             val indiceDia =
                 (calendarioRegisto.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
@@ -1707,6 +1753,7 @@ private fun guardarHistoricoTransferencias() {
                 (dadosSemana[indiceDia][estado] ?: 0.0) +
                     item.megas.toDouble() / 1024.0
         }
+
 
 
         val maiorValor = dadosSemana.maxOfOrNull { it["Entregue"] ?: 0.0 } ?: 0.0
