@@ -876,7 +876,12 @@ private fun guardarHistoricoTransferencias() {
                         valorMT = calcularValorEstimadoMT(megas),
                         hora = hora,
                         simInfo = "Sync $origemLimpa",
-                        status = statusFormatado
+                        status = statusFormatado,
+                        data = SimpleDateFormat(
+                       "yyyy-MM-dd",
+                        Locale.getDefault()
+                       ).format(Date()),
+                        agenteId = "REMOTO"
                     )
                 )
                 guardarHistoricoTransferencias()
