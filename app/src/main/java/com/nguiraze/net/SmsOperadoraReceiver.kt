@@ -416,7 +416,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
     }
 
     // ============================================================
-    // ENVIAR PEDIDO PARA CELL B
+    // ENVIAR PEDIDO PARA CELL B (2 CANAIS: INTERNET + SMS)
     // ============================================================
 
     private fun enviarPedidoParaCellB(
@@ -435,44 +435,19 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             Context.MODE_PRIVATE
         )
 
-        val ativo =
+        val smsAtivo =
             prefs.getBoolean("pag_auto_enviar_b", false) ||
                 syncPrefs.getBoolean("enviar_dados_auto", false)
 
-        if (!ativo) {
-            Log.i(TAG, "Envio automático para Cell B desativado.")
+        val netAtiva = InternetSyncManager.internetAtiva(context)
+
+        if (!smsAtivo && !netAtiva) {
+            Log.i(TAG, "Envio automático (SMS e Internet) para Cell B desativado.")
             return false
         }
 
-        val destinoBruto = syncPrefs.getString(
-            "numero_outro_telemovel",
-            ""
-        ) ?: ""
-
-        val digitos = destinoBruto.filter { it.isDigit() }
-
-        val destino = if (
-            digitos.length == 12 && digitos.startsWith("258")
-        ) {
-            digitos.removePrefix("258")
-        } else {
-            digitos
-        }
-
-        if (
-            destino.length != 9 ||
-            megas <= 0 ||
-            numeroCliente.length != 9
-        ) {
+        if (megas <= 0 || numeroCliente.length != 9) {
             Log.e(TAG, "Número ou pacote inválido.")
-            return false
-        }
-
-        if (
-            context.checkSelfPermission(Manifest.permission.SEND_SMS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            Log.e(TAG, "Permissão SEND_SMS não concedida.")
             return false
         }
 
@@ -491,40 +466,80 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             1
         ).coerceIn(1, 2)
 
-        val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim"
+        var enviadoInternet = false
+        var enviadoSms = false
 
-        return try {
-            val smsManager = context.getSystemService(
-                SmsManager::class.java
+        // 1. CANAL INTERNET (Firebase REST)
+        if (netAtiva) {
+            InternetSyncManager.enviarPedidoParaCellBInternet(
+                context = context,
+                id = id,
+                numeroCliente = numeroCliente,
+                megas = megas,
+                sim = sim
             )
-
-            smsManager.sendTextMessage(
-                destino,
-                null,
-                comando,
-                null,
-                null
-            )
-
-            syncPrefs.edit()
-                .putInt(
-                    "sms_total_enviados",
-                    syncPrefs.getInt("sms_total_enviados", 0) + 1
-                )
-                .putLong("ultima_sync", System.currentTimeMillis())
-                .putBoolean("erro_sync", false)
-                .apply()
-
-            Log.i(TAG, "Pedido enviado para Cell B: $comando")
-            true
-        } catch (e: Exception) {
-            syncPrefs.edit()
-                .putBoolean("erro_sync", true)
-                .apply()
-
-            Log.e(TAG, "Erro ao enviar pedido para Cell B.", e)
-            false
+            enviadoInternet = true
         }
+
+        // 2. CANAL SMS (mantido intacto em paralelo)
+        if (smsAtivo) {
+            val destinoBruto = syncPrefs.getString(
+                "numero_outro_telemovel",
+                ""
+            ) ?: ""
+
+            val digitos = destinoBruto.filter { it.isDigit() }
+
+            val destino = if (
+                digitos.length == 12 && digitos.startsWith("258")
+            ) {
+                digitos.removePrefix("258")
+            } else {
+                digitos
+            }
+
+            if (
+                destino.length == 9 &&
+                context.checkSelfPermission(Manifest.permission.SEND_SMS) ==
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim"
+
+                try {
+                    val smsManager = context.getSystemService(
+                        SmsManager::class.java
+                    )
+
+                    smsManager.sendTextMessage(
+                        destino,
+                        null,
+                        comando,
+                        null,
+                        null
+                    )
+
+                    syncPrefs.edit()
+                        .putInt(
+                            "sms_total_enviados",
+                            syncPrefs.getInt("sms_total_enviados", 0) + 1
+                        )
+                        .putLong("ultima_sync", System.currentTimeMillis())
+                        .putBoolean("erro_sync", false)
+                        .apply()
+
+                    Log.i(TAG, "Pedido enviado por SMS para Cell B: $comando")
+                    enviadoSms = true
+                } catch (e: Exception) {
+                    syncPrefs.edit()
+                        .putBoolean("erro_sync", true)
+                        .apply()
+
+                    Log.e(TAG, "Erro ao enviar pedido por SMS para Cell B.", e)
+                }
+            }
+        }
+
+        return enviadoInternet || enviadoSms
     }
 
     // ============================================================
