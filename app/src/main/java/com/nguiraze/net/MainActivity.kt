@@ -4234,7 +4234,216 @@ adicionarSecao(
             conteudoSms,
             if (enviarAuto || receberAuto) cyan else lightBlue
         )
-    
+
+
+        // ============================================================
+        // SINCRONIZAÇÃO POR INTERNET (ESTILO DARK CARD + BOTÃO VERMELHO)
+        // ============================================================
+
+        val cBgCardImg = Color.parseColor("#151B26")
+        val cBorderImg = Color.parseColor("#232C3D")
+        val cSubImg = Color.parseColor("#8A94A6")
+        val cRedBtnImg = Color.parseColor("#E11D2E")
+        val cBadgeGreenBg = Color.parseColor("#132A24")
+        val cBadgeBlueBg = Color.parseColor("#132238")
+
+        val netPrefs = getSharedPreferences("nguiraze_net_dados", MODE_PRIVATE)
+        var netAtiva = netPrefs.getBoolean("internet_sync_ativo", true)
+        var papelAtual = netPrefs.getString("papel_aparelho", "A1") ?: "A1"
+        val urlFirebaseAtual = InternetSyncManager.obterBaseUrl(this)
+        val totalNetEnviados = prefsSmsSync.getInt("net_total_enviados", 0)
+
+        val cardInternet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundRect(cBgCardImg, cBorderImg, 16)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+
+        var netExpandida = false
+
+        val headerNet = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        // Badge quadrado com ícone à esquerda (igual aos cartões da imagem)
+        val badgeIconeNet = TextView(this).apply {
+            text = "🌐"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            background = roundRect(
+                if (netAtiva) cBadgeGreenBg else cBadgeBlueBg,
+                if (netAtiva) cBadgeGreenBg else cBadgeBlueBg,
+                12
+            )
+        }
+        headerNet.addView(badgeIconeNet, LinearLayout.LayoutParams(dp(42), dp(42)))
+
+        val colTituloNet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, dp(8), 0)
+        }
+
+        val tituloNet = txt("Sincronização por internet", 15.5f, white, true)
+        val subtituloNet = txt(
+            if (netAtiva) "Ativo • ${if (papelAtual == "A2") "Cell B (Agente 2)" else "Cell A (Central)"}" else "Desligado",
+            12.5f,
+            cSubImg
+        )
+        colTituloNet.addView(tituloNet)
+        colTituloNet.addView(subtituloNet)
+        headerNet.addView(colTituloNet, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val setaNet = txt("v", 16f, cSubImg, true)
+        headerNet.addView(setaNet)
+        cardInternet.addView(headerNet)
+
+        // Conteúdo interno expansível
+        val corpoNet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(16), 0, dp(4))
+            visibility = View.GONE
+        }
+
+        val switchInternet = Switch(this).apply {
+            text = "Ativar canal Internet (em paralelo com SMS)"
+            isChecked = netAtiva
+            setTextColor(white)
+            textSize = 13.5f
+            setPadding(0, 0, 0, dp(12))
+            setOnCheckedChangeListener { _, marcado ->
+                netAtiva = marcado
+                netPrefs.edit().putBoolean("internet_sync_ativo", marcado).apply()
+                subtituloNet.text =
+                    if (marcado) "Ativo • ${if (papelAtual == "A2") "Cell B (Agente 2)" else "Cell A (Central)"}" else "Desligado"
+                badgeIconeNet.background = roundRect(
+                    if (marcado) cBadgeGreenBg else cBadgeBlueBg,
+                    if (marcado) cBadgeGreenBg else cBadgeBlueBg,
+                    12
+                )
+            }
+        }
+        corpoNet.addView(switchInternet)
+
+        corpoNet.addView(
+            txt("Função deste telemóvel", 12f, cSubImg, true).apply {
+                setPadding(0, 0, 0, dp(6))
+            }
+        )
+
+        val grupoPapel = RadioGroup(this).apply {
+            orientation = RadioGroup.HORIZONTAL
+        }
+
+        val radioCellA = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "Cell A (Central)"
+            textSize = 13f
+            setTextColor(white)
+        }
+
+        val radioCellB = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "Cell B (Agente 2)"
+            textSize = 13f
+            setTextColor(white)
+        }
+
+        grupoPapel.addView(radioCellA)
+        grupoPapel.addView(radioCellB)
+        grupoPapel.check(if (papelAtual == "A2") radioCellB.id else radioCellA.id)
+
+        grupoPapel.setOnCheckedChangeListener { _, checkedId ->
+            papelAtual = if (checkedId == radioCellB.id) "A2" else "A1"
+            netPrefs.edit().putString("papel_aparelho", papelAtual).apply()
+            subtituloNet.text =
+                if (netAtiva) "Ativo • ${if (papelAtual == "A2") "Cell B (Agente 2)" else "Cell A (Central)"}" else "Desligado"
+        }
+        corpoNet.addView(grupoPapel)
+
+        corpoNet.addView(
+            txt("URL do Firebase Realtime Database", 12f, cSubImg, true).apply {
+                setPadding(0, dp(10), 0, dp(6))
+            }
+        )
+
+        val campoUrlFirebase = EditText(this).apply {
+            setText(urlFirebaseAtual)
+            hint = InternetSyncManager.URL_PADRAO_FIREBASE
+            inputType = InputType.TYPE_TEXT_VARIATION_URI
+            setTextColor(white)
+            setHintTextColor(cSubImg)
+            textSize = 13f
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            background = roundRect(Color.parseColor("#0B0E14"), cBorderImg, 12)
+        }
+        corpoNet.addView(campoUrlFirebase, LinearLayout.LayoutParams(-1, -2))
+
+        corpoNet.addView(
+            txt("Pedidos enviados por Internet: $totalNetEnviados", 12f, cSubImg).apply {
+                setPadding(0, dp(8), 0, dp(14))
+            }
+        )
+
+        // Botões vermelhos grandes e arredondados (igual aos da imagem)
+        val btnGuardarNet = TextView(this).apply {
+            text = "GUARDAR CONFIGURAÇÃO"
+            textSize = 13.5f
+            setTextColor(white)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(15), 0, dp(15))
+            background = roundRect(cRedBtnImg, cRedBtnImg, 14)
+            setOnClickListener {
+                InternetSyncManager.guardarBaseUrl(
+                    this@MainActivity,
+                    campoUrlFirebase.text.toString()
+                )
+                Toast.makeText(
+                    this@MainActivity,
+                    "Configuração da Internet guardada!",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        corpoNet.addView(btnGuardarNet, LinearLayout.LayoutParams(-1, -2))
+
+        val btnTestarNet = TextView(this).apply {
+            text = "TESTAR LIGAÇÃO FIREBASE"
+            textSize = 13.5f
+            setTextColor(white)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(15), 0, dp(15))
+            background = roundRect(cRedBtnImg, cRedBtnImg, 14)
+            setOnClickListener {
+                val urlDigitada = campoUrlFirebase.text.toString()
+                InternetSyncManager.guardarBaseUrl(this@MainActivity, urlDigitada)
+                InternetSyncManager.testarConexao(urlDigitada) { _, msg ->
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        corpoNet.addView(
+            btnTestarNet,
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+        )
+
+        cardInternet.addView(corpoNet)
+
+        headerNet.setOnClickListener {
+            netExpandida = !netExpandida
+            corpoNet.visibility = if (netExpandida) View.VISIBLE else View.GONE
+            setaNet.text = if (netExpandida) "^" else "v"
+        }
+
+        content.addView(
+            cardInternet,
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+        )
+
         // ============================================================
         // SMS ENVIADOS A CLIENTES E-MOLA
         // ============================================================
