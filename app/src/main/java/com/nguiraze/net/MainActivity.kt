@@ -3208,8 +3208,8 @@ private fun guardarHistoricoTransferencias() {
     // 9. CONFIGURAÇÕES
     // ============================================================
 
-        private fun iconeConfigBadge(tipo: String, corIcone: Int, corFundo: Int): ImageView {
-        val iv = ImageView(this)
+            private fun iconeConfigBadge(tipo: String, corIcone: Int, corFundo: Int): android.widget.ImageView {
+        val iv = android.widget.ImageView(this)
         val size = dp(40)
         iv.layoutParams = LinearLayout.LayoutParams(size, size)
         iv.setPadding(dp(9), dp(9), dp(9), dp(9))
@@ -3218,7 +3218,6 @@ private fun guardarHistoricoTransferencias() {
             cornerRadius = dp(12).toFloat()
         }
 
-        // Desenha o ícone vetorial correspondente diretamente via Bitmap/Canvas (zero XML necessário)
         val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
         val c = android.graphics.Canvas(bmp)
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
