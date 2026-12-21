@@ -1664,22 +1664,38 @@ private fun guardarHistoricoTransferencias() {
             )
         }
 
+        
+        val inicioDataSemana = formatoData.format(inicioSemana.time)
+
+        val fimSemana = (inicioSemana.clone() as java.util.Calendar).apply {
+            add(java.util.Calendar.DAY_OF_MONTH, 7)
+        }
+
+        val fimDataSemana = formatoData.format(fimSemana.time)
+
         for (item in listaFiltrada) {
-            if (item.data.isBlank()) continue
+            val data = item.data.trim()
+
+            if (data.length != 10) continue
+
+            if (data < inicioDataSemana || data >= fimDataSemana) {
+                continue
+            }
+
             val dataRegisto = try {
-                formatoData.parse(item.data)
+                formatoData.parse(data)
             } catch (_: Exception) {
                 null
             } ?: continue
 
-            val calendarioRegisto = java.util.Calendar.getInstance().apply { time = dataRegisto }
-            val calendarioInicio = inicioSemana.clone() as java.util.Calendar
-            val calendarioFim = inicioSemana.clone() as java.util.Calendar
-            calendarioFim.add(java.util.Calendar.DAY_OF_MONTH, 7)
+            val calendarioRegisto =
+                java.util.Calendar.getInstance().apply {
+                    time = dataRegisto
+                }
 
-            if (calendarioRegisto.before(calendarioInicio) || !calendarioRegisto.before(calendarioFim)) continue
+            val indiceDia =
+                (calendarioRegisto.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
 
-            val indiceDia = (calendarioRegisto.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
             val estado = when {
                 item.status.equals("Entregue", true) -> "Entregue"
                 item.status.equals("Incerto", true) -> "Incerto"
@@ -1688,8 +1704,10 @@ private fun guardarHistoricoTransferencias() {
             } ?: continue
 
             dadosSemana[indiceDia][estado] =
-                (dadosSemana[indiceDia][estado] ?: 0.0) + item.megas.toDouble() / 1024.0
+                (dadosSemana[indiceDia][estado] ?: 0.0) +
+                    item.megas.toDouble() / 1024.0
         }
+
 
         val maiorValor = dadosSemana.maxOfOrNull { it["Entregue"] ?: 0.0 } ?: 0.0
         val totalSemana = dadosSemana.sumOf { it["Entregue"] ?: 0.0 }
