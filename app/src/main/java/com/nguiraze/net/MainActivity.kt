@@ -832,102 +832,168 @@ private fun guardarHistoricoTransferencias() {
             false
         }
     }
+    
 
-    fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
-        val receberAuto = prefsSmsSync.getBoolean("receber_dados_auto", true)
-        if (!receberAuto) return
+fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
+    val receberAuto = prefsSmsSync.getBoolean("receber_dados_auto", true)
+    if (!receberAuto) return
 
-        val texto = corpoSms.trim()
-        if (!texto.startsWith("NGSYNC|")) return
+    val texto = corpoSms.trim()
+    if (!texto.startsWith("NGSYNC|")) return
 
-        val partes = texto.split("|")
-        if (partes.size < 5) return
+    val partes = texto.split("|")
+    if (partes.size < 5) return
 
-        val acao = partes[1].uppercase(Locale.ROOT)
-        val id = partes[2].trim()
-        val chaveSync = "$acao:$id"
+    val acao = partes[1].uppercase(Locale.ROOT)
+    val id = partes[2].trim()
 
-        if (jaProcessouSyncId(chaveSync)) return
-        marcarSyncIdVisto(chaveSync)
-        registarEventoSync(enviado = false)
+    if (id.isBlank()) return
 
-        when (acao) {
-            "SEND" -> {
-                if (partes.size < 6) return
-                val numero = normalizarNumeroMocambique(partes[3])
-                val megas = partes[4].toIntOrNull() ?: 0
-                val sim = partes[5].toIntOrNull()?.coerceIn(1, 2) ?: simSelecionado
+    // Permite receber estados diferentes do mesmo pedido.
+    val chaveSync = if (acao == "STATUS") {
+        "$acao:$id:${partes.getOrNull(5)?.uppercase(Locale.ROOT) ?: ""}"
+    } else {
+        "$acao:$id"
+    }
 
-                if (numero.length >= 9 && megas > 0) {
-                    sincronizarEstadoCompleto()
+    if (jaProcessouSyncId(chaveSync)) return
 
-                    val ultimoProcessado = preferencias.getString("ultimo_pedido_processado_id", "") ?: ""
-                    val jaExiste = pedidoEmCurso?.id == id ||
-                        filaEspera.any { it.id == id } ||
-                        ultimoProcessado == id
+    marcarSyncIdVisto(chaveSync)
+    registarEventoSync(enviado = false)
 
-                    if (!jaExiste) {
-                        val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-                        val pedido = PedidoFila(
-                            id = id,
-                            numeroCliente = numero,
-                            megas = megas,
-                            hora = hora,
-                            origemRemota = normalizarNumeroMocambique(remetenteSms).ifBlank { null }
-                        )
+    when (acao) {
 
-                        simSelecionado = sim
-                        guardarContadores()
+        "SEND" -> {
+            if (partes.size < 6) return
 
-                        filaEspera.add(pedido)
-                        guardarFila()
-                        processarProximaFilaSePossivel()
-                    }
+            val numero = normalizarNumeroMocambique(partes[3])
+            val megas = partes[4].toIntOrNull() ?: 0
+            val sim = partes[5].toIntOrNull()?.coerceIn(1, 2)
+                ?: simSelecionado
 
-                    if (::content.isInitialized && (abaAtual == "Fila" || abaAtual == "Início")) {
-                        navegarPara(abaAtual)
-                    }
-                }
-            }
+            if (numero.length >= 9 && megas > 0) {
+                sincronizarEstadoCompleto()
 
-            "STATUS" -> {
-                if (partes.size < 6) return
-                val numero = normalizarNumeroMocambique(partes[3])
-                val megas = partes[4].toIntOrNull() ?: 0
-                val estado = partes[5].uppercase(Locale.ROOT)
-                val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-                val origemLimpa = normalizarNumeroMocambique(remetenteSms).ifBlank { "REMOTO" }
+                val ultimoProcessado =
+                    preferencias.getString("ultimo_pedido_processado_id", "") ?: ""
 
-                val statusFormatado = when (estado) {
-                    "CONCLUIDO", "ENTREGUE", "OK" -> "Entregue"
-                    "INCERTO" -> "Incerto"
-                    else -> "Falhou"
-                }
+                val jaExiste = pedidoEmCurso?.id == id ||
+                    filaEspera.any { it.id == id } ||
+                    ultimoProcessado == id
 
-                concluidos.add(
-                    0,
-                    TransacaoConcluida(
+                if (!jaExiste) {
+                    val hora = SimpleDateFormat(
+                        "HH:mm",
+                        Locale.getDefault()
+                    ).format(Date())
+
+                    val pedido = PedidoFila(
+                        id = id,
                         numeroCliente = numero,
                         megas = megas,
-                        valorMT = calcularValorEstimadoMT(megas),
                         hora = hora,
-                        simInfo = "Sync $origemLimpa",
-                        status = statusFormatado,
-                        data = SimpleDateFormat(
-                       "yyyy-MM-dd",
-                        Locale.getDefault()
-                       ).format(Date()),
-                        agenteId = "REMOTO"
+                        origemRemota = normalizarNumeroMocambique(
+                            remetenteSms
+                        ).ifBlank { null }
                     )
-                )
-                guardarHistoricoTransferencias()
 
-                if (::content.isInitialized && (abaAtual == "Concluídos" || abaAtual == "Início")) {
+                    simSelecionado = sim
+                    guardarContadores()
+
+                    filaEspera.add(pedido)
+                    guardarFila()
+                    processarProximaFilaSePossivel()
+                }
+
+                if (
+                    ::content.isInitialized &&
+                    (abaAtual == "Fila" || abaAtual == "Início")
+                ) {
                     navegarPara(abaAtual)
                 }
             }
         }
+
+        "STATUS" -> {
+            if (partes.size < 6) return
+
+            val numero = normalizarNumeroMocambique(partes[3])
+            val megas = partes[4].toIntOrNull() ?: 0
+            val estado = partes[5].uppercase(Locale.ROOT)
+
+            if (numero.length < 9 || megas <= 0) return
+
+            val hora = SimpleDateFormat(
+                "HH:mm",
+                Locale.getDefault()
+            ).format(Date())
+
+            val dataAtual = SimpleDateFormat(
+                "yyyy-MM-dd",
+                Locale.getDefault()
+            ).format(Date())
+
+            val origemLimpa = normalizarNumeroMocambique(
+                remetenteSms
+            ).ifBlank { "REMOTO" }
+
+            val statusRecebido = when (estado) {
+                "CONCLUIDO", "ENTREGUE", "OK" -> "Entregue"
+                "INCERTO" -> "Incerto"
+                else -> "Falhou"
+            }
+
+            // Procura o pedido já existente pelo ID.
+            val anterior = concluidos.firstOrNull {
+                it.pedidoId == id
+            }
+
+            // Não permite que um estado posterior apague uma entrega confirmada.
+            val statusFinal = if (
+                anterior?.status.equals("Entregue", true) &&
+                statusRecebido != "Entregue"
+            ) {
+                "Entregue"
+            } else {
+                statusRecebido
+            }
+
+            // Remove a versão antiga da lista para evitar duplicação.
+            concluidos.removeAll {
+                it.pedidoId == id
+            }
+
+            // Guarda novamente o mesmo pedido, mantendo o ID original.
+            concluidos.add(
+                0,
+                TransacaoConcluida(
+                    numeroCliente = numero,
+                    megas = megas,
+                    valorMT = calcularValorEstimadoMT(megas),
+                    hora = hora,
+                    simInfo = "Sync $origemLimpa",
+                    status = statusFinal,
+                    data = dataAtual,
+                    agenteId = anterior?.agenteId
+                        ?.takeIf { it.isNotBlank() } ?: "REMOTO",
+                    pedidoId = id,
+                    deviceId = anterior?.deviceId ?: ""
+                )
+            )
+
+            // HistoricoManager atualiza o registo existente pelo pedidoId.
+            guardarHistoricoTransferencias()
+
+            if (
+                ::content.isInitialized &&
+                (abaAtual == "Concluídos" || abaAtual == "Início")
+            ) {
+                navegarPara(abaAtual)
+            }
+        }
     }
+}
+
 
     private fun calcularValorEstimadoMT(megas: Int): Int {
         return when {
