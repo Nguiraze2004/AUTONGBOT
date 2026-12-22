@@ -913,34 +913,34 @@ class FilaExecutorService : Service() {
         }
     }
 
-    // ============================================================
-    // HISTÓRICO (COMPATÍVEL + CAMPOS MULTI-TELEFONE)
-    // ============================================================
+// ============================================================
+// HISTÓRICO (GESTOR CENTRALIZADO)
+// ============================================================
 
-    private fun guardarLinhaHistorico(
-        numero: String,
-        megas: Int,
-        valor: Int,
-        hora: String,
-        simInfo: String,
-        status: String,
-        pedidoId: String = "",
-        agenteId: String = "",
-        deviceId: String = ""
-    ) {
-        val linha = "$numero|$megas|$valor|$hora|$simInfo|$status|$pedidoId|$agenteId|$deviceId"
-
-        val antigo = preferencias.getString(
-            "historico_transferencias",
-            ""
-        ) ?: ""
-
-        val novo = if (antigo.isBlank()) linha else "$linha\n$antigo"
-
-        preferencias.edit()
-            .putString("historico_transferencias", novo)
-            .commit()
-    }
+private fun guardarLinhaHistorico(
+    numero: String,
+    megas: Int,
+    valor: Int,
+    hora: String,
+    simInfo: String,
+    status: String,
+    pedidoId: String = "",
+    agenteId: String = "",
+    deviceId: String = ""
+) {
+    HistoricoManager.guardar(
+        context = this,
+        numero = numero,
+        megas = megas,
+        valor = valor,
+        hora = hora,
+        simInfo = simInfo,
+        status = status,
+        pedidoId = pedidoId,
+        agenteId = agenteId,
+        deviceId = deviceId
+    )
+}
 
     // ============================================================
     // SINCRONIZAÇÃO SMS
