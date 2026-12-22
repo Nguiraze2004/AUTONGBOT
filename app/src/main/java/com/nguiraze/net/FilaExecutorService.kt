@@ -79,7 +79,6 @@ class FilaExecutorService : Service() {
     // ============================================================
     // LOOP DE SINCRONIZAÇÃO POR INTERNET (CENTRAL & EXECUTORES)
     // ============================================================
-
     private val loopSyncInternet = object : Runnable {
         override fun run() {
             if (InternetSyncManager.internetAtiva(this@FilaExecutorService)) {
