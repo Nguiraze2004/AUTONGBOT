@@ -27,9 +27,8 @@ object HistoricoManager {
             Context.MODE_PRIVATE
         )
 
-        val antigo = prefs.getString(CHAVE_HISTORICO, "") ?: ""
-
-        val linhas = antigo.lines()
+        val linhas = (prefs.getString(CHAVE_HISTORICO, "") ?: "")
+            .lines()
             .filter { it.isNotBlank() }
             .toMutableList()
 
@@ -50,40 +49,44 @@ object HistoricoManager {
             linhas.add(0, novaLinha)
         } else {
             val indice = linhas.indexOfFirst { linha ->
-                linha.split("|").let { partes ->
-                    partes.size >= 9 && (
-                        partes.size >= 10 && partes[7] == pedidoId ||
-                        partes.size == 9 && partes[6] == pedidoId
-                    )
+                val p = linha.split("|")
+                when {
+                    p.size >= 10 -> p[7] == pedidoId
+                    p.size == 9 -> p[6] == pedidoId
+                    else -> false
                 }
             }
 
             if (indice >= 0) {
-                val partes = linhas[indice].split("|").toMutableList()
+                val p = linhas[indice].split("|").toMutableList()
 
-                while (partes.size < 10) partes.add("")
-
-                partes[0] = numero
-                partes[1] = megas.toString()
-                partes[2] = valor.toString()
-                partes[3] = hora
-                partes[4] = simInfo
-
-                val estadoAnterior = partes[5]
-                val estadoNovo = status
-
-                partes[5] = when {
-                    estadoAnterior.equals("Entregue", true) -> estadoAnterior
-                    estadoNovo.equals("Entregue", true) -> estadoNovo
-                    else -> estadoNovo
+                // Converter formato antigo de 9 campos para 10.
+                if (p.size == 9) {
+                    p.add(6, "")
                 }
 
-                if (data.isNotBlank()) partes[6] = data
-                partes[7] = pedidoId
-                if (agenteId.isNotBlank()) partes[8] = agenteId
-                if (deviceId.isNotBlank()) partes[9] = deviceId
+                while (p.size < 10) p.add("")
 
-                linhas[indice] = partes.joinToString("|")
+                p[0] = numero
+                p[1] = megas.toString()
+                p[2] = valor.toString()
+                p[3] = hora
+                p[4] = simInfo
+
+                // Não permitir que uma atualização antiga
+                // substitua uma confirmação de entrega.
+                if (!p[5].equals("Entregue", true)) {
+                    p[5] = status
+                }
+
+                if (data.isNotBlank()) p[6] = data
+
+                p[7] = pedidoId
+
+                if (agenteId.isNotBlank()) p[8] = agenteId
+                if (deviceId.isNotBlank()) p[9] = deviceId
+
+                linhas[indice] = p.joinToString("|")
             } else {
                 linhas.add(0, novaLinha)
             }
