@@ -1291,12 +1291,766 @@ private fun guardarHistoricoTransferencias() {
     }
 
     // ============================================================
-    // PÁGINA CONEXÕES — PAINEL DE REDE
+    // PÁGINA CONEXÕES — PAINEL PROFISSIONAL MULTI-TELEFONE
     // ============================================================
+
     private fun telaConexoes() {
         content.removeAllViews()
-        content.addView(txt("Painel de Conexões (Em construção)", 16f, cTxt, true))
+
+        val cBgCard = android.graphics.Color.parseColor("#121722")
+        val cBgInner = android.graphics.Color.parseColor("#0B0F17")
+        val cBorder = android.graphics.Color.parseColor("#1E2636")
+        val cSub = android.graphics.Color.parseColor("#8A94A6")
+        val cGreenPill = android.graphics.Color.parseColor("#0F2E22")
+        val cRedPill = android.graphics.Color.parseColor("#2E1218")
+        val cBlueBadge = android.graphics.Color.parseColor("#0E2A47")
+        val cPurpleBadge = android.graphics.Color.parseColor("#2B1645")
+        val cIndigoBadge = android.graphics.Color.parseColor("#172554")
+        val cOrangeBadge = android.graphics.Color.parseColor("#3B210B")
+
+        val netPrefs = getSharedPreferences("nguiraze_net_dados", MODE_PRIVATE)
+        var netAtiva = netPrefs.getBoolean("internet_sync_ativo", true)
+        var isExecutorAtual = AgentClusterManager.isExecutor(this)
+        val meuDeviceId = AgentClusterManager.obterDeviceId(this)
+        val urlFirebaseAtual = InternetSyncManager.obterBaseUrl(this)
+        val totalNetEnviados = prefsSmsSync.getInt("net_total_enviados", 0)
+        var formNovoAgenteAberto = netPrefs.getBoolean("form_novo_agente_aberto", false)
+        var filtroRegisto = netPrefs.getString("filtro_registo_conexao", "Todos") ?: "Todos"
+
+        val agentesCadastrados = AgentClusterManager.listarAgentes(this)
+        val onlineCount = agentesCadastrados.count { it.isOnline() }
+        val simsAtivosCount = agentesCadastrados.filter { it.isOnline() }.size * 2
+        val indiceVez = AgentClusterManager.obterIndiceSequenciaAtual(this)
+        val agenteDaVez = agentesCadastrados.getOrNull(indiceVez)
+        val agenteDaVezNome = agenteDaVez?.agenteId ?: "Nenhum"
+
+        val retidosBruto = netPrefs.getString("central_pedidos_pendentes", "") ?: ""
+        val qtdRetidos = try {
+            if (retidosBruto.isBlank()) 0 else org.json.JSONArray(retidosBruto).length()
+        } catch (_: Exception) {
+            0
+        }
+
+        // ------------------------------------------------------------
+        // 1. CABEÇALHO SUPERIOR
+        // ------------------------------------------------------------
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(14))
+        }
+
+        val colTitulo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        colTitulo.addView(txt("Painel de Conexões", 21f, white, true))
+
+        val papelLabel = if (isExecutorAtual) {
+            "Executor (${AgentClusterManager.obterMeuAgenteId(this)})"
+        } else {
+            "Central"
+        }
+        val devCurto = if (meuDeviceId.length > 18) meuDeviceId.take(18) else meuDeviceId
+        val subHeader = txt("$papelLabel  •  $devCurto  📋", 11.5f, cSub).apply {
+            setPadding(0, dp(3), 0, 0)
+            setOnClickListener {
+                val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Device ID", meuDeviceId))
+                Toast.makeText(this@MainActivity, "Device ID copiado: $meuDeviceId", Toast.LENGTH_SHORT).show()
+            }
+        }
+        colTitulo.addView(subHeader)
+        headerRow.addView(colTitulo, LinearLayout.LayoutParams(0, -2, 1f))
+
+        // Badge Status (Conectado / Desligado)
+        val pillStatus = TextView(this).apply {
+            text = if (netAtiva) "● Conectado" else "● Desligado"
+            textSize = 11.5f
+            setTextColor(if (netAtiva) green else red)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(11), dp(7), dp(11), dp(7))
+            background = roundRect(
+                if (netAtiva) cGreenPill else cRedPill,
+                if (netAtiva) green else red,
+                20
+            )
+            setOnClickListener {
+                netAtiva = !netAtiva
+                netPrefs.edit().putBoolean("internet_sync_ativo", netAtiva).apply()
+                navegarPara("Conexão")
+            }
+        }
+        headerRow.addView(pillStatus)
+
+        // Botão + (Abrir/Fechar Cadastro)
+        val btnAddTop = TextView(this).apply {
+            text = "+"
+            textSize = 16f
+            setTextColor(white)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = roundRect(cBgCard, cBorder, 18)
+            setOnClickListener {
+                formNovoAgenteAberto = !formNovoAgenteAberto
+                netPrefs.edit().putBoolean("form_novo_agente_aberto", formNovoAgenteAberto).apply()
+                navegarPara("Conexão")
+            }
+        }
+        headerRow.addView(
+            btnAddTop,
+            LinearLayout.LayoutParams(dp(34), dp(34)).apply { leftMargin = dp(8) }
+        )
+
+        // Botão Sincronizar Agora
+        val btnSyncTop = TextView(this).apply {
+            text = "↻"
+            textSize = 16f
+            setTextColor(cyan)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = roundRect(cBlueBadge, borderBlue, 18)
+            setOnClickListener {
+                if (AgentClusterManager.isCentral(this@MainActivity)) {
+                    InternetSyncManager.sincronizarCentralInternet(this@MainActivity) {
+                        runOnUiThread {
+                            SmsOperadoraReceiver.processarPedidosRetidosCentral(this@MainActivity)
+                            Toast.makeText(this@MainActivity, "Rede sincronizada!", Toast.LENGTH_SHORT).show()
+                            navegarPara("Conexão")
+                        }
+                    }
+                } else {
+                    Toast.makeText(this@MainActivity, "Modo Executor ativo.", Toast.LENGTH_SHORT).show()
+                    navegarPara("Conexão")
+                }
+            }
+        }
+        headerRow.addView(
+            btnSyncTop,
+            LinearLayout.LayoutParams(dp(34), dp(34)).apply { leftMargin = dp(6) }
+        )
+        content.addView(headerRow)
+
+        // ------------------------------------------------------------
+        // 2. SELETOR DE MODO (CELL MÃE / EXECUTOR) + SWITCH CANAL
+        // ------------------------------------------------------------
+        val rowModo = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(14))
+        }
+
+        val segBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = roundRect(cBgInner, cBorder, 12)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+
+        val tabCentral = TextView(this).apply {
+            text = "Cell Mãe (Central)"
+            textSize = 11.5f
+            setTextColor(if (!isExecutorAtual) white else cSub)
+            setTypeface(null, if (!isExecutorAtual) Typeface.BOLD else Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = if (!isExecutorAtual) roundRect(cBgCard, cBorder, 9) else null
+            setOnClickListener {
+                if (isExecutorAtual) {
+                    AgentClusterManager.definirPapelDispositivo(this@MainActivity, AgentClusterManager.PAPEL_CENTRAL)
+                    navegarPara("Conexão")
+                }
+            }
+        }
+
+        val tabExecutor = TextView(this).apply {
+            text = "Executor (Agente)"
+            textSize = 11.5f
+            setTextColor(if (isExecutorAtual) white else cSub)
+            setTypeface(null, if (isExecutorAtual) Typeface.BOLD else Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = if (isExecutorAtual) roundRect(cBgCard, cBorder, 9) else null
+            setOnClickListener {
+                if (!isExecutorAtual) {
+                    AgentClusterManager.definirPapelDispositivo(this@MainActivity, AgentClusterManager.PAPEL_EXECUTOR)
+                    navegarPara("Conexão")
+                }
+            }
+        }
+
+        segBox.addView(tabCentral)
+        segBox.addView(tabExecutor)
+        rowModo.addView(segBox)
+
+        val spacerModo = View(this)
+        rowModo.addView(spacerModo, LinearLayout.LayoutParams(0, 1, 1f))
+
+        val switchCanal = Switch(this).apply {
+            text = "Net "
+            isChecked = netAtiva
+            setTextColor(cSub)
+            textSize = 11.5f
+            setOnCheckedChangeListener { _, marcado ->
+                netPrefs.edit().putBoolean("internet_sync_ativo", marcado).apply()
+                navegarPara("Conexão")
+            }
+        }
+        rowModo.addView(switchCanal)
+        content.addView(rowModo)
+
+        // ------------------------------------------------------------
+        // 3. MODO EXECUTOR (QUANDO ESTE TELEFONE É UM AGENTE)
+        // ------------------------------------------------------------
+        if (isExecutorAtual) {
+            val cardExec = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = roundRect(cBgCard, borderBlue, 16)
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+            }
+
+            cardExec.addView(txt("IDENTIDADE DESTE EXECUTOR", 11f, cyan, true))
+            cardExec.addView(
+                txt(
+                    "Define o mesmo código cadastrado na Cell Mãe (ex: AGENTE_1, AGENTE_2).",
+                    12f,
+                    cSub
+                ).apply { setPadding(0, dp(4), 0, dp(12)) }
+            )
+
+            val rowInputExec = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            val campoMeuAgente = EditText(this).apply {
+                setText(AgentClusterManager.obterMeuAgenteId(this@MainActivity))
+                hint = "AGENTE_1"
+                setTextColor(white)
+                setHintTextColor(cSub)
+                textSize = 14f
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(cBgInner, cBorder, 10)
+            }
+            rowInputExec.addView(campoMeuAgente, LinearLayout.LayoutParams(0, -2, 1f))
+
+            val btnDefinirExec = TextView(this).apply {
+                text = "Definir"
+                textSize = 13f
+                setTextColor(Color.BLACK)
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(dp(18), dp(11), dp(18), dp(11))
+                background = roundRect(green, green, 10)
+                setOnClickListener {
+                    val idNorm = AgentClusterManager.normalizarAgenteId(campoMeuAgente.text.toString())
+                    AgentClusterManager.definirMeuAgenteId(this@MainActivity, idNorm)
+                    Toast.makeText(this@MainActivity, "Operando como $idNorm", Toast.LENGTH_SHORT).show()
+                    navegarPara("Conexão")
+                }
+            }
+            rowInputExec.addView(
+                btnDefinirExec,
+                LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) }
+            )
+            cardExec.addView(rowInputExec)
+
+            content.addView(
+                cardExec,
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
+            )
+        } else {
+            // ------------------------------------------------------------
+            // 4. MODO CENTRAL: GRELHA 2x2 DE INDICADORES
+            // ------------------------------------------------------------
+            fun criarKpiCard(
+                titulo: String,
+                valor: String,
+                icone: String,
+                corBadge: Int,
+                corTextoValor: Int = white
+            ): LinearLayout {
+                return LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = roundRect(cBgCard, cBorder, 16)
+                    setPadding(dp(14), dp(14), dp(12), dp(14))
+
+                    val colInfo = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                    }
+                    colInfo.addView(txt(titulo, 11.5f, cSub))
+                    colInfo.addView(
+                        txt(valor, 20f, corTextoValor, true).apply {
+                            setPadding(0, dp(4), 0, 0)
+                        }
+                    )
+                    addView(colInfo, LinearLayout.LayoutParams(0, -2, 1f))
+
+                    val badge = TextView(this@MainActivity).apply {
+                        text = icone
+                        textSize = 16f
+                        setTextColor(white)
+                        gravity = Gravity.CENTER
+                        background = roundRect(corBadge, corBadge, 12)
+                    }
+                    addView(badge, LinearLayout.LayoutParams(dp(40), dp(40)))
+                }
+            }
+
+            val gridRow1 = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            gridRow1.addView(
+                criarKpiCard(
+                    "Agentes Online",
+                    "$onlineCount / ${agentesCadastrados.size}",
+                    "📱",
+                    cBlueBadge,
+                    if (onlineCount > 0) white else red
+                ),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) }
+            )
+            gridRow1.addView(
+                criarKpiCard(
+                    "SIMs Ativos",
+                    "$simsAtivosCount",
+                    "▣",
+                    cPurpleBadge
+                ),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) }
+            )
+            content.addView(
+                gridRow1,
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+            )
+
+            val gridRow2 = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            gridRow2.addView(
+                criarKpiCard(
+                    "Na Vez",
+                    agenteDaVezNome,
+                    "⚡",
+                    cIndigoBadge,
+                    cyan
+                ),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) }
+            )
+            gridRow2.addView(
+                criarKpiCard(
+                    "Aguardando",
+                    "$qtdRetidos",
+                    "◷",
+                    cOrangeBadge,
+                    if (qtdRetidos > 0) yellow else white
+                ),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) }
+            )
+            content.addView(
+                gridRow2,
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) }
+            )
+
+            // ------------------------------------------------------------
+            // 5. SECÇÃO AGENTES (CARROSSEL HORIZONTAL)
+            // ------------------------------------------------------------
+            val headerAgentes = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, dp(10))
+            }
+            headerAgentes.addView(
+                txt("Agentes (${agentesCadastrados.size})", 15.5f, white, true),
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            val linkNovoAgente = txt(
+                if (formNovoAgenteAberto) "Fechar cadastro ✕" else "+ Novo agente →",
+                12.5f,
+                cyan,
+                true
+            ).apply {
+                setOnClickListener {
+                    formNovoAgenteAberto = !formNovoAgenteAberto
+                    netPrefs.edit().putBoolean("form_novo_agente_aberto", formNovoAgenteAberto).apply()
+                    navegarPara("Conexão")
+                }
+            }
+            headerAgentes.addView(linkNovoAgente)
+            content.addView(headerAgentes)
+
+            val scrollAgentes = android.widget.HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+            }
+            val rowCardsAgentes = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+
+            agentesCadastrados.forEachIndexed { idx, ag ->
+                val online = ag.isOnline()
+                val naVez = idx == indiceVez
+
+                val cardAg = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = roundRect(
+                        cBgCard,
+                        if (naVez) cyan else if (online) Color.parseColor("#1D3B32") else cBorder,
+                        16
+                    )
+                    setPadding(dp(14), dp(14), dp(14), dp(12))
+                }
+
+                // Topo do cartão do agente
+                val topAg = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+
+                val iconTel = TextView(this).apply {
+                    text = "📱"
+                    textSize = 15f
+                    gravity = Gravity.CENTER
+                    background = roundRect(
+                        if (online) cGreenPill else cBgInner,
+                        if (online) green else cBorder,
+                        10
+                    )
+                }
+                topAg.addView(iconTel, LinearLayout.LayoutParams(dp(36), dp(36)))
+
+                val colNomeAg = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), 0, dp(4), 0)
+                }
+                colNomeAg.addView(txt(ag.agenteId, 13.5f, white, true))
+                val nomeCurto = ag.nome.ifBlank { "Sem nome" }
+                colNomeAg.addView(
+                    txt(
+                        "$nomeCurto • ${ag.concluidosHoje}/${ag.limiteDiario}",
+                        11f,
+                        cSub
+                    ).apply { setPadding(0, dp(2), 0, 0) }
+                )
+                topAg.addView(colNomeAg, LinearLayout.LayoutParams(0, -2, 1f))
+
+                if (agentesCadastrados.size > 1) {
+                    val btnDel = TextView(this).apply {
+                        text = "✕"
+                        textSize = 12f
+                        setTextColor(cSub)
+                        setPadding(dp(6), dp(2), dp(2), dp(6))
+                        setOnClickListener {
+                            AgentClusterManager.removerAgente(this@MainActivity, ag.agenteId)
+                            navegarPara("Conexão")
+                        }
+                    }
+                    topAg.addView(btnDel)
+                }
+                cardAg.addView(topAg)
+
+                // Linha SIMs + Device ID
+                val devInfo = if (ag.deviceIdVinculado.isBlank()) "Aguardando aparelho" else ag.deviceIdVinculado.take(14)
+                cardAg.addView(
+                    txt(
+                        "SIM1: ${ag.sim1Usados} | SIM2: ${ag.sim2Usados} • $devInfo",
+                        10.5f,
+                        lightBlue
+                    ).apply { setPadding(0, dp(8), 0, dp(10)) }
+                )
+
+                // Rodapé: ● Online / ● Offline + Pill Na vez
+                val botAg = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                botAg.addView(
+                    txt(
+                        if (online) "● Online" else "● Offline",
+                        11.5f,
+                        if (online) green else red,
+                        true
+                    ),
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+
+                val pillVez = TextView(this).apply {
+                    text = if (naVez) "★ Na vez" else "Na vez"
+                    textSize = 11f
+                    setTextColor(if (naVez) Color.BLACK else white)
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(11), dp(5), dp(11), dp(5))
+                    background = roundRect(
+                        if (naVez) cyan else cBgInner,
+                        if (naVez) cyan else cBorder,
+                        14
+                    )
+                    setOnClickListener {
+                        AgentClusterManager.definirIndiceSequenciaManual(this@MainActivity, idx)
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Turno definido para ${ag.agenteId}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        navegarPara("Conexão")
+                    }
+                }
+                botAg.addView(pillVez)
+                cardAg.addView(botAg)
+
+                rowCardsAgentes.addView(
+                    cardAg,
+                    LinearLayout.LayoutParams(dp(225), -2).apply { rightMargin = dp(10) }
+                )
+            }
+
+            scrollAgentes.addView(rowCardsAgentes)
+            content.addView(
+                scrollAgentes,
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
+            )
+
+            // ------------------------------------------------------------
+            // 6. FORMULÁRIO EXPANSÍVEL: CADASTRAR / ATUALIZAR AGENTE
+            // ------------------------------------------------------------
+            if (formNovoAgenteAberto) {
+                val boxForm = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = roundRect(cBgCard, borderBlue, 16)
+                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                }
+                boxForm.addView(txt("CADASTRAR / ATUALIZAR AGENTE", 12f, cyan, true))
+
+                val proximoNum = agentesCadastrados.size + 1
+                val campoIdNovo = EditText(this).apply {
+                    setText("AGENTE_$proximoNum")
+                    hint = "Código (ex: AGENTE_2)"
+                    setTextColor(white)
+                    setHintTextColor(cSub)
+                    textSize = 13f
+                    setPadding(dp(11), dp(9), dp(11), dp(9))
+                    background = roundRect(cBgInner, cBorder, 10)
+                }
+                boxForm.addView(campoIdNovo, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+                val campoNomeNovo = EditText(this).apply {
+                    setText("Agente $proximoNum")
+                    hint = "Nome do telemóvel (ex: Infinix Hot 10i)"
+                    setTextColor(white)
+                    setHintTextColor(cSub)
+                    textSize = 13f
+                    setPadding(dp(11), dp(9), dp(11), dp(9))
+                    background = roundRect(cBgInner, cBorder, 10)
+                }
+                boxForm.addView(campoNomeNovo, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+
+                val rowSmsLim = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                val campoSmsNovo = EditText(this).apply {
+                    hint = "SMS Reserva (84xxxxxxx)"
+                    inputType = InputType.TYPE_CLASS_PHONE
+                    setTextColor(white)
+                    setHintTextColor(cSub)
+                    textSize = 13f
+                    setPadding(dp(11), dp(9), dp(11), dp(9))
+                    background = roundRect(cBgInner, cBorder, 10)
+                }
+                rowSmsLim.addView(campoSmsNovo, LinearLayout.LayoutParams(0, -2, 1.4f))
+
+                val campoLimiteNovo = EditText(this).apply {
+                    setText("20")
+                    hint = "Limite"
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    setTextColor(white)
+                    setHintTextColor(cSub)
+                    textSize = 13f
+                    setPadding(dp(11), dp(9), dp(11), dp(9))
+                    background = roundRect(cBgInner, cBorder, 10)
+                }
+                rowSmsLim.addView(
+                    campoLimiteNovo,
+                    LinearLayout.LayoutParams(0, -2, 0.7f).apply { leftMargin = dp(6) }
+                )
+                boxForm.addView(rowSmsLim, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+
+                val btnGuardarAg = TextView(this).apply {
+                    text = "+ GUARDAR AGENTE"
+                    textSize = 13f
+                    setTextColor(Color.BLACK)
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(12), 0, dp(12))
+                    background = roundRect(green, green, 10)
+                    setOnClickListener {
+                        val idAg = campoIdNovo.text.toString()
+                        val nomeAg = campoNomeNovo.text.toString().trim()
+                        val smsAg = campoSmsNovo.text.toString().trim()
+                        val limAg = campoLimiteNovo.text.toString().toIntOrNull() ?: 20
+
+                        AgentClusterManager.salvarOuAtualizarAgente(
+                            context = this@MainActivity,
+                            agenteId = idAg,
+                            nome = nomeAg,
+                            numeroSms = smsAg,
+                            limiteDiario = limAg,
+                            ativo = true
+                        )
+                        netPrefs.edit().putBoolean("form_novo_agente_aberto", false).apply()
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Agente ${AgentClusterManager.normalizarAgenteId(idAg)} guardado!",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        navegarPara("Conexão")
+                    }
+                }
+                boxForm.addView(btnGuardarAg, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+                // Configuração rápida da URL Firebase dentro do bloco expansível
+                boxForm.addView(
+                    txt("URL Firebase Realtime Database", 11f, cSub, true).apply {
+                        setPadding(0, dp(12), 0, dp(4))
+                    }
+                )
+                val campoUrlFb = EditText(this).apply {
+                    setText(urlFirebaseAtual)
+                    hint = InternetSyncManager.URL_PADRAO_FIREBASE
+                    inputType = InputType.TYPE_TEXT_VARIATION_URI
+                    setTextColor(white)
+                    setHintTextColor(cSub)
+                    textSize = 12f
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    background = roundRect(cBgInner, cBorder, 10)
+                }
+                boxForm.addView(campoUrlFb)
+
+                val rowBtnsFb = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                val btnSalvarFb = TextView(this).apply {
+                    text = "Guardar URL"
+                    textSize = 12f
+                    setTextColor(white)
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(10), 0, dp(10))
+                    background = roundRect(cardNavy, borderBlue, 10)
+                    setOnClickListener {
+                        InternetSyncManager.guardarBaseUrl(this@MainActivity, campoUrlFb.text.toString())
+                        Toast.makeText(this@MainActivity, "URL Firebase guardada!", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                rowBtnsFb.addView(btnSalvarFb, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(5) })
+
+                val btnTestarFb = TextView(this).apply {
+                    text = "Testar Ligação"
+                    textSize = 12f
+                    setTextColor(cyan)
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(10), 0, dp(10))
+                    background = roundRect(cBlueBadge, borderBlue, 10)
+                    setOnClickListener {
+                        val u = campoUrlFb.text.toString()
+                        InternetSyncManager.guardarBaseUrl(this@MainActivity, u)
+                        InternetSyncManager.testarConexao(u) { _, msg ->
+                            runOnUiThread {
+                                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
+                rowBtnsFb.addView(btnTestarFb, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
+                boxForm.addView(rowBtnsFb, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+                content.addView(
+                    boxForm,
+                    LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
+                )
+            }
+        }
+
+        // ------------------------------------------------------------
+        // 7. SECÇÃO REGISTOS COM FILTROS
+        // ------------------------------------------------------------
+        val headerRegistos = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(8))
+        }
+        headerRegistos.addView(txt("Registos", 15.5f, white, true))
+
+        val badgeTotalReg = TextView(this).apply {
+            text = "${concluidos.size}"
+            textSize = 11f
+            setTextColor(cSub)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            background = roundRect(cBgCard, cBorder, 10)
+        }
+        headerRegistos.addView(
+            badgeTotalReg,
+            LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) }
+        )
+
+        val spacerReg = View(this)
+        headerRegistos.addView(spacerReg, LinearLayout.LayoutParams(0, 1, 1f))
+
+        headerRegistos.addView(
+            txt("Net enviados: $totalNetEnviados", 11.5f, cSub)
+        )
+        content.addView(headerRegistos)
+
+        // Pills de filtro
+        val rowFiltros = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        val opcoesFiltro = listOf("Todos", "Entregue", "Outros")
+        opcoesFiltro.forEach { opcao ->
+            val ativo = filtroRegisto == opcao
+            val pillF = TextView(this).apply {
+                text = opcao
+                textSize = 11.5f
+                setTextColor(if (ativo) Color.BLACK else cSub)
+                setTypeface(null, if (ativo) Typeface.BOLD else Typeface.NORMAL)
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(6), dp(14), dp(6))
+                background = roundRect(
+                    if (ativo) white else cBgCard,
+                    if (ativo) white else cBorder,
+                    16
+                )
+                setOnClickListener {
+                    netPrefs.edit().putString("filtro_registo_conexao", opcao).apply()
+                    navegarPara("Conexão")
+                }
+            }
+            rowFiltros.addView(
+                pillF,
+                LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) }
+            )
+        }
+        content.addView(rowFiltros)
+
+        val listaFiltrada = when (filtroRegisto) {
+            "Entregue" -> concluidos.filter { it.status.equals("Entregue", ignoreCase = true) }
+            "Outros" -> concluidos.filter { !it.status.equals("Entregue", ignoreCase = true) }
+            else -> concluidos
+        }.take(6)
+
+        if (listaFiltrada.isEmpty()) {
+            content.addView(
+                txt("Sem registos neste filtro.", 12f, cSub).apply {
+                    setPadding(0, dp(6), 0, dp(12))
+                }
+            )
+        } else {
+            listaFiltrada.forEach { content.addView(buildTransacaoRow(it)) }
+        }
     }
+
 
     // ============================================================
     // PÁGINA META — NGUIRAZE NET
