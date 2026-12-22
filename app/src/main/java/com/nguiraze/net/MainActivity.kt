@@ -4328,8 +4328,9 @@ adicionarSecao(
         )
 
 
+        
         // ============================================================
-        // SINCRONIZAÇÃO POR INTERNET  (ESTILO DARK CARD + BOTÃO VERMELHO)
+        // PAINEL DE CONEXÕES & MULTI-TELEFONE (CENTRAL / EXECUTORES)
         // ============================================================
 
         val cBgCardImg = Color.parseColor("#151B26")
@@ -4341,26 +4342,37 @@ adicionarSecao(
 
         val netPrefs = getSharedPreferences("nguiraze_net_dados", MODE_PRIVATE)
         var netAtiva = netPrefs.getBoolean("internet_sync_ativo", true)
-        var papelAtual = netPrefs.getString("papel_aparelho", "A1") ?: "A1"
+        var isExecutorAtual = AgentClusterManager.isExecutor(this)
+        val meuDeviceId = AgentClusterManager.obterDeviceId(this)
         val urlFirebaseAtual = InternetSyncManager.obterBaseUrl(this)
         val totalNetEnviados = prefsSmsSync.getInt("net_total_enviados", 0)
 
-        val cardInternet = LinearLayout(this).apply {
+        fun obterResumoCabecalhoCluster(): String {
+            if (!netAtiva) return "Desligado"
+            return if (isExecutorAtual) {
+                "Ativo • Executor (${AgentClusterManager.obterMeuAgenteId(this)})"
+            } else {
+                val agentes = AgentClusterManager.listarAgentes(this)
+                val onlineCount = agentes.count { it.isOnline() }
+                "Central • $onlineCount/${agentes.size} agente(s) online"
+            }
+        }
+
+        val cardConexoes = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundRect(cBgCardImg, cBorderImg, 16)
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
 
-        var netExpandida = false
+        var conexoesExpandido = false
 
-        val headerNet = LinearLayout(this).apply {
+        val headerConexoes = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // Badge quadrado com ícone à esquerda (igual aos cartões da imagem)
         val badgeIconeNet = TextView(this).apply {
-            text = "🌐"
+            text = "📡"
             textSize = 18f
             gravity = Gravity.CENTER
             background = roundRect(
@@ -4369,26 +4381,22 @@ adicionarSecao(
                 12
             )
         }
-        headerNet.addView(badgeIconeNet, LinearLayout.LayoutParams(dp(42), dp(42)))
+        headerConexoes.addView(badgeIconeNet, LinearLayout.LayoutParams(dp(42), dp(42)))
 
         val colTituloNet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), 0, dp(8), 0)
         }
 
-        val tituloNet = txt("Sincronização por internet", 15.5f, white, true)
-        val subtituloNet = txt(
-            if (netAtiva) "Ativo • ${if (papelAtual == "A2") "Cell B (Agente 2)" else "Cell A (Central)"}" else "Desligado",
-            12.5f,
-            cSubImg
-        )
+        val tituloNet = txt("Painel de conexões (Multi-Telefone)", 15.5f, white, true)
+        val subtituloNet = txt(obterResumoCabecalhoCluster(), 12.5f, cSubImg)
         colTituloNet.addView(tituloNet)
         colTituloNet.addView(subtituloNet)
-        headerNet.addView(colTituloNet, LinearLayout.LayoutParams(0, -2, 1f))
+        headerConexoes.addView(colTituloNet, LinearLayout.LayoutParams(0, -2, 1f))
 
         val setaNet = txt("v", 16f, cSubImg, true)
-        headerNet.addView(setaNet)
-        cardInternet.addView(headerNet)
+        headerConexoes.addView(setaNet)
+        cardConexoes.addView(headerConexoes)
 
         // Conteúdo interno expansível
         val corpoNet = LinearLayout(this).apply {
@@ -4397,8 +4405,23 @@ adicionarSecao(
             visibility = View.GONE
         }
 
+        // Identidade única deste aparelho
+        val boxIdentidade = cardBox(Color.parseColor("#0B0E14"), cBorderImg).apply {
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            addView(txt("IDENTIFICAÇÃO DESTE TELEFONE", 11f, cyan, true))
+            addView(
+                txt("Device ID: $meuDeviceId", 12.5f, white, true).apply {
+                    setPadding(0, dp(4), 0, 0)
+                }
+            )
+        }
+        corpoNet.addView(
+            boxIdentidade,
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+        )
+
         val switchInternet = Switch(this).apply {
-            text = "Ativar canal Internet (em paralelo com SMS)"
+            text = "Ativar canal Internet (Firebase Realtime)"
             isChecked = netAtiva
             setTextColor(white)
             textSize = 13.5f
@@ -4406,8 +4429,7 @@ adicionarSecao(
             setOnCheckedChangeListener { _, marcado ->
                 netAtiva = marcado
                 netPrefs.edit().putBoolean("internet_sync_ativo", marcado).apply()
-                subtituloNet.text =
-                    if (marcado) "Ativo • ${if (papelAtual == "A2") "Cell B (Agente 2)" else "Cell A (Central)"}" else "Desligado"
+                subtituloNet.text = obterResumoCabecalhoCluster()
                 badgeIconeNet.background = roundRect(
                     if (marcado) cBadgeGreenBg else cBadgeBlueBg,
                     if (marcado) cBadgeGreenBg else cBadgeBlueBg,
@@ -4417,8 +4439,9 @@ adicionarSecao(
         }
         corpoNet.addView(switchInternet)
 
+        // Escolha do papel: CENTRAL vs EXECUTOR
         corpoNet.addView(
-            txt("Função deste telemóvel", 12f, cSubImg, true).apply {
+            txt("Função deste telemóvel na rede", 12f, cSubImg, true).apply {
                 setPadding(0, 0, 0, dp(6))
             }
         )
@@ -4427,35 +4450,314 @@ adicionarSecao(
             orientation = RadioGroup.HORIZONTAL
         }
 
-        val radioCellA = RadioButton(this).apply {
+        val radioCentral = RadioButton(this).apply {
             id = View.generateViewId()
-            text = "Cell A (Central)"
+            text = "Cell Mãe (Central)"
             textSize = 13f
             setTextColor(white)
         }
 
-        val radioCellB = RadioButton(this).apply {
+        val radioExecutor = RadioButton(this).apply {
             id = View.generateViewId()
-            text = "Cell B (Agente 2)"
+            text = "Executor (Agente)"
             textSize = 13f
             setTextColor(white)
         }
 
-        grupoPapel.addView(radioCellA)
-        grupoPapel.addView(radioCellB)
-        grupoPapel.check(if (papelAtual == "A2") radioCellB.id else radioCellA.id)
-
-        grupoPapel.setOnCheckedChangeListener { _, checkedId ->
-            papelAtual = if (checkedId == radioCellB.id) "A2" else "A1"
-            netPrefs.edit().putString("papel_aparelho", papelAtual).apply()
-            subtituloNet.text =
-                if (netAtiva) "Ativo • ${if (papelAtual == "A2") "Cell B (Agente 2)" else "Cell A (Central)"}" else "Desligado"
-        }
+        grupoPapel.addView(radioCentral)
+        grupoPapel.addView(radioExecutor)
+        grupoPapel.check(if (isExecutorAtual) radioExecutor.id else radioCentral.id)
         corpoNet.addView(grupoPapel)
 
+        // Container específico quando o aparelho é EXECUTOR
+        val boxConfigExecutor = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (isExecutorAtual) View.VISIBLE else View.GONE
+            setPadding(0, dp(10), 0, dp(6))
+        }
+
+        boxConfigExecutor.addView(
+            txt("Identificação deste Agente Executor (ex: AGENTE_1, AGENTE_2, AGENTE_3)", 12f, yellow, true).apply {
+                setPadding(0, 0, 0, dp(6))
+            }
+        )
+
+        val linhaAgenteExecutor = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val campoMeuAgente = EditText(this).apply {
+            setText(AgentClusterManager.obterMeuAgenteId(this@MainActivity))
+            hint = "AGENTE_1"
+            setTextColor(white)
+            setHintTextColor(cSubImg)
+            textSize = 13.5f
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundRect(Color.parseColor("#0B0E14"), cBorderImg, 10)
+        }
+        linhaAgenteExecutor.addView(campoMeuAgente, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val btnSalvarMeuAgente = Button(this).apply {
+            text = "Definir"
+            textSize = 12.5f
+            setTextColor(cardDark)
+            setBackgroundColor(green)
+            setOnClickListener {
+                val idNorm = AgentClusterManager.normalizarAgenteId(campoMeuAgente.text.toString())
+                AgentClusterManager.definirMeuAgenteId(this@MainActivity, idNorm)
+                campoMeuAgente.setText(idNorm)
+                subtituloNet.text = obterResumoCabecalhoCluster()
+                Toast.makeText(
+                    this@MainActivity,
+                    "Este telemóvel agora opera como $idNorm.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        linhaAgenteExecutor.addView(
+            btnSalvarMeuAgente,
+            LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) }
+        )
+        boxConfigExecutor.addView(linhaAgenteExecutor)
+        corpoNet.addView(boxConfigExecutor)
+
+        // Container específico quando o aparelho é CENTRAL (CELL MÃE)
+        val boxPainelCentral = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (!isExecutorAtual) View.VISIBLE else View.GONE
+            setPadding(0, dp(12), 0, dp(6))
+        }
+
+        val agentesCadastrados = AgentClusterManager.listarAgentes(this)
+        val indiceVez = AgentClusterManager.obterIndiceSequenciaAtual(this)
+
+        val retidosBruto = netPrefs.getString("central_pedidos_pendentes", "") ?: ""
+        val qtdRetidos = try {
+            if (retidosBruto.isBlank()) 0 else org.json.JSONArray(retidosBruto).length()
+        } catch (_: Exception) {
+            0
+        }
+
+        val resumoFilaCentral = cardBox(Color.parseColor("#0B0E14"), cBorderImg).apply {
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            val agenteDaVezNome = agentesCadastrados.getOrNull(indiceVez)?.agenteId ?: "Fim da sequência"
+            addView(txt("SEQUÊNCIA AUTOMÁTICA: $agenteDaVezNome", 12f, yellow, true))
+            addView(
+                txt(
+                    "Pedidos aguardando agente online: $qtdRetidos  •  Enviados Net: $totalNetEnviados",
+                    12f,
+                    if (qtdRetidos > 0) yellow else lightBlue
+                ).apply { setPadding(0, dp(4), 0, 0) }
+            )
+        }
+        boxPainelCentral.addView(
+            resumoFilaCentral,
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+        )
+
+        // Lista de Agentes na Central
+        agentesCadastrados.forEachIndexed { idx, ag ->
+            val online = ag.isOnline()
+            val naVez = idx == indiceVez
+
+            val itemAgente = cardBox(Color.parseColor("#0B0E14"), if (naVez) yellow else cBorderImg).apply {
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+
+                val linhaTop = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                linhaTop.addView(
+                    txt(
+                        "${ag.agenteId} — ${ag.nome}${if (naVez) "  ★ NA VEZ" else ""}",
+                        13f,
+                        white,
+                        true
+                    ),
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+                linhaTop.addView(
+                    txt(
+                        if (online) "● ONLINE" else "● OFFLINE",
+                        11.5f,
+                        if (online) green else red,
+                        true
+                    )
+                )
+                addView(linhaTop)
+
+                val infoLimite = "Concluídos: ${ag.concluidosHoje}/${ag.limiteDiario} (Em curso: ${ag.emExecucao}) • SIM1: ${ag.sim1Usados} | SIM2: ${ag.sim2Usados}"
+                addView(txt(infoLimite, 11.5f, lightBlue).apply { setPadding(0, dp(4), 0, 0) })
+
+                val infoTel = "SMS Reserva: ${ag.numeroSms.ifBlank { "Não definido" }} • Device: ${ag.deviceIdVinculado.ifBlank { "Aguardando" }}"
+                addView(txt(infoTel, 11f, cSubImg).apply { setPadding(0, dp(2), 0, dp(8)) })
+
+                val linhaAcoes = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+
+                val btnEscolherVez = TextView(this@MainActivity).apply {
+                    text = if (naVez) "✓ Na vez" else "Colocar na vez"
+                    textSize = 11.5f
+                    setTextColor(if (naVez) Color.BLACK else white)
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), dp(6), dp(10), dp(6))
+                    background = roundRect(
+                        if (naVez) yellow else cardNavy,
+                        if (naVez) yellow else borderBlue,
+                        8
+                    )
+                    setOnClickListener {
+                        AgentClusterManager.definirIndiceSequenciaManual(this@MainActivity, idx)
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Sequência posicionada manualmente em ${ag.agenteId}.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        navegarPara("Config")
+                    }
+                }
+                linhaAcoes.addView(btnEscolherVez)
+
+                if (agentesCadastrados.size > 1) {
+                    val btnRemoverAg = TextView(this@MainActivity).apply {
+                        text = "Remover"
+                        textSize = 11.5f
+                        setTextColor(red)
+                        gravity = Gravity.CENTER
+                        setPadding(dp(10), dp(6), dp(10), dp(6))
+                        background = roundRect(cardNavy, red, 8)
+                        setOnClickListener {
+                            AgentClusterManager.removerAgente(this@MainActivity, ag.agenteId)
+                            navegarPara("Config")
+                        }
+                    }
+                    linhaAcoes.addView(
+                        btnRemoverAg,
+                        LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) }
+                    )
+                }
+
+                addView(linhaAcoes)
+            }
+
+            boxPainelCentral.addView(
+                itemAgente,
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            )
+        }
+
+        // Formulário para cadastrar ou atualizar agente
+        val boxNovoAgente = cardBox(cardNavy, borderBlue).apply {
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            addView(txt("CADASTRAR / ATUALIZAR AGENTE", 12f, cyan, true))
+
+            val proximoNum = agentesCadastrados.size + 1
+            val campoIdNovo = EditText(this@MainActivity).apply {
+                setText("AGENTE_$proximoNum")
+                hint = "ID (ex: AGENTE_2)"
+                setTextColor(white)
+                setHintTextColor(cSubImg)
+                textSize = 13f
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = roundRect(Color.parseColor("#0B0E14"), cBorderImg, 8)
+            }
+            addView(campoIdNovo, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+            val campoNomeNovo = EditText(this@MainActivity).apply {
+                setText("Agente $proximoNum")
+                hint = "Nome (ex: Agente 2 - Telefone C)"
+                setTextColor(white)
+                setHintTextColor(cSubImg)
+                textSize = 13f
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = roundRect(Color.parseColor("#0B0E14"), cBorderImg, 8)
+            }
+            addView(campoNomeNovo, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+
+            val linhaSmsLimite = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+
+            val campoSmsNovo = EditText(this@MainActivity).apply {
+                hint = "Número SMS (84xxxxxxx)"
+                inputType = InputType.TYPE_CLASS_PHONE
+                setTextColor(white)
+                setHintTextColor(cSubImg)
+                textSize = 13f
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = roundRect(Color.parseColor("#0B0E14"), cBorderImg, 8)
+            }
+            linhaSmsLimite.addView(campoSmsNovo, LinearLayout.LayoutParams(0, -2, 1.4f))
+
+            val campoLimiteNovo = EditText(this@MainActivity).apply {
+                setText("20")
+                hint = "Limite"
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setTextColor(white)
+                setHintTextColor(cSubImg)
+                textSize = 13f
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = roundRect(Color.parseColor("#0B0E14"), cBorderImg, 8)
+            }
+            linhaSmsLimite.addView(
+                campoLimiteNovo,
+                LinearLayout.LayoutParams(0, -2, 0.7f).apply { leftMargin = dp(6) }
+            )
+            addView(linhaSmsLimite, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+
+            val btnSalvarAgente = TextView(this@MainActivity).apply {
+                text = "+ GUARDAR AGENTE"
+                textSize = 13f
+                setTextColor(Color.BLACK)
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(12), 0, dp(12))
+                background = roundRect(green, green, 10)
+                setOnClickListener {
+                    val idAg = campoIdNovo.text.toString()
+                    val nomeAg = campoNomeNovo.text.toString().trim()
+                    val smsAg = campoSmsNovo.text.toString().trim()
+                    val limAg = campoLimiteNovo.text.toString().toIntOrNull() ?: 20
+
+                    AgentClusterManager.salvarOuAtualizarAgente(
+                        context = this@MainActivity,
+                        agenteId = idAg,
+                        nome = nomeAg,
+                        numeroSms = smsAg,
+                        limiteDiario = limAg,
+                        ativo = true
+                    )
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Agente ${AgentClusterManager.normalizarAgenteId(idAg)} guardado!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    navegarPara("Config")
+                }
+            }
+            addView(btnSalvarAgente, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        }
+        boxPainelCentral.addView(boxNovoAgente)
+        corpoNet.addView(boxPainelCentral)
+
+        grupoPapel.setOnCheckedChangeListener { _, checkedId ->
+            isExecutorAtual = checkedId == radioExecutor.id
+            AgentClusterManager.definirPapelDispositivo(
+                this@MainActivity,
+                if (isExecutorAtual) AgentClusterManager.PAPEL_EXECUTOR else AgentClusterManager.PAPEL_CENTRAL
+            )
+            boxConfigExecutor.visibility = if (isExecutorAtual) View.VISIBLE else View.GONE
+            boxPainelCentral.visibility = if (!isExecutorAtual) View.VISIBLE else View.GONE
+            subtituloNet.text = obterResumoCabecalhoCluster()
+        }
+
+        // URL do Firebase Realtime Database
         corpoNet.addView(
             txt("URL do Firebase Realtime Database", 12f, cSubImg, true).apply {
-                setPadding(0, dp(10), 0, dp(6))
+                setPadding(0, dp(12), 0, dp(6))
             }
         )
 
@@ -4471,15 +4773,8 @@ adicionarSecao(
         }
         corpoNet.addView(campoUrlFirebase, LinearLayout.LayoutParams(-1, -2))
 
-        corpoNet.addView(
-            txt("Pedidos enviados por Internet: $totalNetEnviados", 12f, cSubImg).apply {
-                setPadding(0, dp(8), 0, dp(14))
-            }
-        )
-
-        // Botões vermelhos grandes e arredondados (igual aos da imagem)
         val btnGuardarNet = TextView(this).apply {
-            text = "GUARDAR CONFIGURAÇÃO"
+            text = "GUARDAR & SINCRONIZAR AGORA"
             textSize = 13.5f
             setTextColor(white)
             setTypeface(null, Typeface.BOLD)
@@ -4491,14 +4786,25 @@ adicionarSecao(
                     this@MainActivity,
                     campoUrlFirebase.text.toString()
                 )
+                if (AgentClusterManager.isCentral(this@MainActivity)) {
+                    InternetSyncManager.sincronizarCentralInternet(this@MainActivity) {
+                        runOnUiThread {
+                            SmsOperadoraReceiver.processarPedidosRetidosCentral(this@MainActivity)
+                            navegarPara("Config")
+                        }
+                    }
+                }
                 Toast.makeText(
                     this@MainActivity,
-                    "Configuração da Internet guardada!",
+                    "Configuração guardada e sincronizada!",
                     Toast.LENGTH_SHORT
                 ).show()
             }
         }
-        corpoNet.addView(btnGuardarNet, LinearLayout.LayoutParams(-1, -2))
+        corpoNet.addView(
+            btnGuardarNet,
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
+        )
 
         val btnTestarNet = TextView(this).apply {
             text = "TESTAR LIGAÇÃO FIREBASE"
@@ -4523,18 +4829,20 @@ adicionarSecao(
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
         )
 
-        cardInternet.addView(corpoNet)
+        cardConexoes.addView(corpoNet)
 
-        headerNet.setOnClickListener {
-            netExpandida = !netExpandida
-            corpoNet.visibility = if (netExpandida) View.VISIBLE else View.GONE
-            setaNet.text = if (netExpandida) "^" else "v"
+        headerConexoes.setOnClickListener {
+            conexoesExpandido = !conexoesExpandido
+            corpoNet.visibility = if (conexoesExpandido) View.VISIBLE else View.GONE
+            setaNet.text = if (conexoesExpandido) "^" else "v"
         }
 
         content.addView(
-            cardInternet,
+            cardConexoes,
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
         )
+
+
 
         // ============================================================
         // SMS ENVIADOS A CLIENTES E-MOLA
