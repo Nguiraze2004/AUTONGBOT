@@ -4395,7 +4395,7 @@ adicionarSecao(
         colTituloNet.addView(subtituloNet)
         headerConexoes.addView(colTituloNet, LinearLayout.LayoutParams(0, -2, 1f))
 
-        val setaNet = txt("v", 16f, cSubImg, true)
+        val setaNet = txt(if (conexoesExpandido) "^" else "v", 16f, cSubImg, true)
         headerConexoes.addView(setaNet)
         cardConexoes.addView(headerConexoes)
 
@@ -4403,8 +4403,9 @@ adicionarSecao(
         val corpoNet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(16), 0, dp(4))
-            visibility = View.GONE
+            visibility = if (conexoesExpandido) View.VISIBLE else View.GONE
         }
+
 
         // Identidade única deste aparelho
         val boxIdentidade = cardBox(Color.parseColor("#0B0E14"), cBorderImg).apply {
