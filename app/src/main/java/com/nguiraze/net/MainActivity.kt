@@ -4364,7 +4364,8 @@ adicionarSecao(
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
 
-        var conexoesExpandido = false
+        var conexoesExpandido = netPrefs.getBoolean("painel_conexoes_aberto", false)
+
 
         val headerConexoes = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
