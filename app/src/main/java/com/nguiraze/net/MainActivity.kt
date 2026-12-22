@@ -558,18 +558,31 @@ private fun carregarHistoricoTransferencias() {
         }
     }
 }
-
     
-private fun guardarHistoricoTransferencias() {
-    val dados = concluidos.joinToString("\n") { item ->
-        "${item.numeroCliente}|${item.megas}|${item.valorMT}|" +
-        "${item.hora}|${item.simInfo}|${item.status}|" +
-        "${item.data}|${item.pedidoId}|${item.agenteId}|${item.deviceId}"
-    }
 
-    preferencias.edit()
-        .putString("historico_transferencias", dados)
-        .commit()
+private fun guardarHistoricoTransferencias() {
+
+    concluidos.forEach { item ->
+
+        // Só atualizar registos que tenham um ID único.
+        if (item.pedidoId.isBlank()) {
+            return@forEach
+        }
+
+        HistoricoManager.guardar(
+            context = this,
+            numero = item.numeroCliente,
+            megas = item.megas,
+            valor = item.valorMT,
+            hora = item.hora,
+            simInfo = item.simInfo,
+            status = item.status,
+            pedidoId = item.pedidoId,
+            agenteId = item.agenteId,
+            deviceId = item.deviceId,
+            data = item.data
+        )
+    }
 }
 
 
