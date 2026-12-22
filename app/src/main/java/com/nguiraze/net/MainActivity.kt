@@ -62,6 +62,7 @@ data class PedidoFila(
     val origemRemota: String? = null
 )
 
+
 data class TransacaoConcluida(
     val numeroCliente: String,
     val megas: Int,
@@ -70,9 +71,10 @@ data class TransacaoConcluida(
     val simInfo: String,
     val status: String,
     val data: String = "",
-    val agenteId: String = ""
+    val agenteId: String = "",
+    val pedidoId: String = "",
+    val deviceId: String = ""
 )
-
 
 data class AgenteExecutor(
     val id: Int,
