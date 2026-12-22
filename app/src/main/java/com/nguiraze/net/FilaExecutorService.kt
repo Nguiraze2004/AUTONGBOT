@@ -74,48 +74,81 @@ class FilaExecutorService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var receptorRegistado = false
     private var aFinalizarPedido = false
+    private var ultimoHeartbeatMs = 0L
 
     // ============================================================
-    // LOOP DE ESCUTA POR INTERNET (CANAL 2 PARA CELL B / AGENTE 2)
+    // LOOP DE SINCRONIZAÇÃO POR INTERNET (CENTRAL & EXECUTORES)
     // ============================================================
 
     private val loopSyncInternet = object : Runnable {
         override fun run() {
-            val papel = preferencias.getString("papel_aparelho", "A1") ?: "A1"
+            if (InternetSyncManager.internetAtiva(this@FilaExecutorService)) {
+                if (AgentClusterManager.isExecutor(this@FilaExecutorService)) {
+                    verificarNovoDia()
 
-            if (papel == "A2" && InternetSyncManager.internetAtiva(this@FilaExecutorService)) {
-                InternetSyncManager.verificarPedidosInternetCellB(this@FilaExecutorService) { id, numeroCliente, megas, sim ->
-                    val filaBruta = preferencias.getString("fila_pedidos", "") ?: ""
-                    val fila = try {
-                        if (filaBruta.isBlank()) JSONArray() else JSONArray(filaBruta)
-                    } catch (_: Exception) {
-                        JSONArray()
-                    }
-
-                    val jaExiste = (0 until fila.length()).any { i ->
-                        fila.optJSONObject(i)?.optString("id") == id
-                    }
-
-                    if (!jaExiste) {
-                        val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-                        val item = JSONObject().apply {
-                            put("id", id)
-                            put("numero", numeroCliente)
-                            put("megas", megas)
-                            put("hora", hora)
-                            put("origemRemota", "INTERNET")
+                    // 1. Publica heartbeat a cada ~12 segundos para a Central saber que este agente está ONLINE
+                    val agora = System.currentTimeMillis()
+                    if (agora - ultimoHeartbeatMs >= 12_000L) {
+                        ultimoHeartbeatMs = agora
+                        val s1 = preferencias.getInt("sim1_usados", 0)
+                        val s2 = preferencias.getInt("sim2_usados", 0)
+                        val filaBruta = preferencias.getString("fila_pedidos", "") ?: ""
+                        val tamFila = try {
+                            if (filaBruta.isBlank()) 0 else JSONArray(filaBruta).length()
+                        } catch (_: Exception) {
+                            0
                         }
-                        fila.put(item)
+                        val emCurso = !preferencias.getString("pedido_em_curso", "").isNullOrBlank()
+                        InternetSyncManager.publicarHeartbeatExecutor(
+                            context = this@FilaExecutorService,
+                            sim1Usados = s1,
+                            sim2Usados = s2,
+                            filaTamanho = tamFila,
+                            emExecucao = emCurso
+                        )
                     }
 
-                    preferencias.edit()
-                        .putString("fila_pedidos", fila.toString())
-                        .putInt("sim_selecionado", sim.coerceIn(1, 2))
-                        .commit()
+                    // 2. Escuta apenas pedidos destinados a ESTE Agente (com reserva atómica)
+                    InternetSyncManager.verificarPedidosInternetCellB(this@FilaExecutorService) { id, numeroCliente, megas, _ ->
+                        val filaBruta = preferencias.getString("fila_pedidos", "") ?: ""
+                        val fila = try {
+                            if (filaBruta.isBlank()) JSONArray() else JSONArray(filaBruta)
+                        } catch (_: Exception) {
+                            JSONArray()
+                        }
 
-                    handler.post {
-                        notificarEstadoAtualizado()
-                        processarProximaFila()
+                        val jaExiste = (0 until fila.length()).any { i ->
+                            fila.optJSONObject(i)?.optString("id") == id
+                        }
+
+                        if (!jaExiste) {
+                            val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                            val item = JSONObject().apply {
+                                put("id", id)
+                                put("numero", numeroCliente)
+                                put("megas", megas)
+                                put("hora", hora)
+                                put("origemRemota", "INTERNET")
+                            }
+                            fila.put(item)
+                        }
+
+                        // Não sobrescreve sim_selecionado: o executor escolhe localmente (manual ou automático)
+                        preferencias.edit()
+                            .putString("fila_pedidos", fila.toString())
+                            .commit()
+
+                        handler.post {
+                            notificarEstadoAtualizado()
+                            processarProximaFila()
+                        }
+                    }
+                } else {
+                    // MODO CENTRAL (CELL MÃE): sincroniza presença dos agentes e resultados concluídos
+                    InternetSyncManager.sincronizarCentralInternet(this@FilaExecutorService) {
+                        handler.post {
+                            notificarEstadoAtualizado()
+                        }
                     }
                 }
             }
@@ -388,9 +421,11 @@ class FilaExecutorService : Service() {
                 debugPrefs.getString("ultimo_id_ussd", "") ?: ""
 
             val sim = ussdPedidoPrefs.getInt("sim", 1).coerceIn(1, 2)
+            val meuAgente = AgentClusterManager.obterMeuAgenteId(this)
+            val meuDevice = AgentClusterManager.obterDeviceId(this)
 
-            val horaAtual = SimpleDateFormat(
-                "HH:mm",
+            val dataHoraAtual = SimpleDateFormat(
+                "dd/MM HH:mm",
                 Locale.getDefault()
             ).format(Date())
 
@@ -461,12 +496,13 @@ class FilaExecutorService : Service() {
 
             var deveEnviarStatus = false
             var codigoStatus = ""
+            var valorFinal = 0
 
             if (sucesso) {
                 val numeroFinal = numeroConfirmadoLimpo.ifBlank { numero }
                 val megasFinal = if (megasConfirmados > 0) megasConfirmados else megas
 
-                val valor = when {
+                valorFinal = when {
                     megasFinal <= 0 -> 0
                     megasFinal == 100 -> 10
                     else -> ((megasFinal / 100.0) * 10.0)
@@ -474,12 +510,15 @@ class FilaExecutorService : Service() {
                 }
 
                 guardarLinhaHistorico(
-                    numeroFinal,
-                    megasFinal,
-                    valor,
-                    hora.ifBlank { horaAtual },
-                    "SIM $sim",
-                    "Entregue"
+                    numero = numeroFinal,
+                    megas = megasFinal,
+                    valor = valorFinal,
+                    hora = hora.ifBlank { dataHoraAtual },
+                    simInfo = "$meuAgente • SIM $sim",
+                    status = "Entregue",
+                    pedidoId = id,
+                    agenteId = meuAgente,
+                    deviceId = meuDevice
                 )
 
                 verificarNovoDia()
@@ -494,7 +533,8 @@ class FilaExecutorService : Service() {
                 val novoContador =
                     preferencias.getInt(chaveContador, 0) + 1
 
-                val proximoSim = if (novoContador >= limite) {
+                val modoManual = preferencias.getBoolean("modo_sim_manual", false)
+                val proximoSim = if (!modoManual && novoContador >= limite) {
                     if (sim == 1) 2 else 1
                 } else {
                     sim
@@ -514,7 +554,7 @@ class FilaExecutorService : Service() {
                 val statusFinal =
                     if (estado == "INCERTO") "Incerto" else "Falhou"
 
-                val valor = when {
+                valorFinal = when {
                     megas <= 0 -> 0
                     megas == 100 -> 10
                     else -> ((megas / 100.0) * 10.0)
@@ -522,12 +562,15 @@ class FilaExecutorService : Service() {
                 }
 
                 guardarLinhaHistorico(
-                    numero,
-                    megas,
-                    valor,
-                    hora.ifBlank { horaAtual },
-                    "SIM $sim",
-                    statusFinal
+                    numero = numero,
+                    megas = megas,
+                    valor = valorFinal,
+                    hora = hora.ifBlank { dataHoraAtual },
+                    simInfo = "$meuAgente • SIM $sim",
+                    status = statusFinal,
+                    pedidoId = id,
+                    agenteId = meuAgente,
+                    deviceId = meuDevice
                 )
 
                 preferencias.edit()
@@ -550,7 +593,7 @@ class FilaExecutorService : Service() {
                 )
             }
 
-            // CANAL 1: RETORNO DE STATUS POR SMS (se veio de origem SMS)
+            // CANAL 1: RETORNO DE STATUS POR SMS (canal reserva / origem SMS)
             if (
                 deveEnviarStatus &&
                 origemRemota.isNotBlank() &&
@@ -561,19 +604,34 @@ class FilaExecutorService : Service() {
                 ).getBoolean("enviar_dados_auto", true)
             ) {
                 enviarSmsSyncServico(
-                    "NGSYNC|STATUS|$id|$numero|$megas|$codigoStatus",
+                    "NGSYNC|STATUS|$id|$numero|$megas|$codigoStatus|$meuAgente|$sim",
                     origemRemota
                 )
             }
 
-            // CANAL 2: RETORNO DE STATUS POR INTERNET (Firebase)
+            // CANAL 2: RETORNO DE STATUS DETALHADO POR INTERNET (Firebase)
             if (deveEnviarStatus && InternetSyncManager.internetAtiva(this)) {
-                InternetSyncManager.publicarStatusExecucaoInternet(
+                InternetSyncManager.publicarStatusExecucaoDetalhado(
                     context = this,
                     id = id,
                     numero = numero,
                     megas = megas,
-                    codigoStatus = codigoStatus
+                    codigoStatus = codigoStatus,
+                    simUsado = sim,
+                    valorMt = valorFinal
+                )
+            }
+
+            // Atualiza heartbeat imediato após terminar o pedido
+            if (deveEnviarStatus && AgentClusterManager.isExecutor(this)) {
+                val s1 = preferencias.getInt("sim1_usados", 0)
+                val s2 = preferencias.getInt("sim2_usados", 0)
+                InternetSyncManager.publicarHeartbeatExecutor(
+                    context = this,
+                    sim1Usados = s1,
+                    sim2Usados = s2,
+                    filaTamanho = 0,
+                    emExecucao = false
                 )
             }
 
@@ -856,7 +914,7 @@ class FilaExecutorService : Service() {
     }
 
     // ============================================================
-    // HISTÓRICO
+    // HISTÓRICO (COMPATÍVEL + CAMPOS MULTI-TELEFONE)
     // ============================================================
 
     private fun guardarLinhaHistorico(
@@ -865,9 +923,12 @@ class FilaExecutorService : Service() {
         valor: Int,
         hora: String,
         simInfo: String,
-        status: String
+        status: String,
+        pedidoId: String = "",
+        agenteId: String = "",
+        deviceId: String = ""
     ) {
-        val linha = "$numero|$megas|$valor|$hora|$simInfo|$status"
+        val linha = "$numero|$megas|$valor|$hora|$simInfo|$status|$pedidoId|$agenteId|$deviceId"
 
         val antigo = preferencias.getString(
             "historico_transferencias",
@@ -941,7 +1002,7 @@ class FilaExecutorService : Service() {
     }
 
     // ============================================================
-    // ESCOLHA DO SIM
+    // ESCOLHA DO SIM (REGRA ESTRITA MANUAL vs AUTOMÁTICO)
     // ============================================================
 
     private fun resolverSimParaExecutar(
@@ -963,9 +1024,11 @@ class FilaExecutorService : Service() {
                 preferencias.edit()
                     .putInt("sim_selecionado", escolhido)
                     .commit()
-
                 return escolhido
             }
+            // Regra Secção 5: No modo manual, se o SIM escolhido atingir o limite diário,
+            // NÃO muda automaticamente para o outro SIM.
+            return null
         }
 
         val simAutomatico = when {
@@ -1031,7 +1094,7 @@ class FilaExecutorService : Service() {
         val sim = resolverSimParaExecutar(sim1, sim2, limite)
 
         if (sim == null) {
-            Log.i(TAG, "Limite diário dos dois SIMs atingido.")
+            Log.i(TAG, "Limite diário atingido para o SIM disponível.")
             return
         }
 
