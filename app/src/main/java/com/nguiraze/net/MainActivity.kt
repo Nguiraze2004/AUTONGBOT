@@ -723,7 +723,7 @@ private fun guardarHistoricoTransferencias() {
             "Fila" -> telaFilaExecutores()
             "Concluídos" -> telaConcluidos()
             "SIMs" -> telaSims()
-            "Conexões" -> telaConexoes()
+            "Conexão" -> telaConexoes()
             "Config" -> telaConfig()
             "Tabela" -> telaTabela()
             "Pagamentos" -> telaPagamentos()
