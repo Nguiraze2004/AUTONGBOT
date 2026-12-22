@@ -539,19 +539,17 @@ private fun obterOperadoraSim(slotSim: Int): String {
     }
 }
 
-
-
     
 private fun guardarHistoricoTransferencias() {
     val dados = concluidos.joinToString("\n") { item ->
         "${item.numeroCliente}|${item.megas}|${item.valorMT}|" +
         "${item.hora}|${item.simInfo}|${item.status}|" +
-        "${item.data}|${item.agenteId}"
+        "${item.data}|${item.pedidoId}|${item.agenteId}|${item.deviceId}"
     }
 
     preferencias.edit()
         .putString("historico_transferencias", dados)
-        .apply()
+        .commit()
 }
 
 
