@@ -1291,6 +1291,14 @@ private fun guardarHistoricoTransferencias() {
     }
 
     // ============================================================
+    // PÁGINA CONEXÕES — PAINEL DE REDE
+    // ============================================================
+    private fun telaConexoes() {
+        content.removeAllViews()
+        content.addView(txt("Painel de Conexões (Em construção)", 16f, cTxt, true))
+    }
+
+    // ============================================================
     // PÁGINA META — NGUIRAZE NET
     // ============================================================
 
