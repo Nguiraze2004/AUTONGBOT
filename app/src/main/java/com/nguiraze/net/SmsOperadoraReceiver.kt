@@ -29,10 +29,192 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         private const val PREFS = "nguiraze_net_dados"
         private const val HISTORICO = "pag_historico"
         private const val TABELA = "tabela_pacotes"
+
+        /**
+         * Processa pedidos que ficaram retidos na Central quando todos os agentes estavam offline.
+         */
+        fun processarPedidosRetidosCentral(context: Context) {
+            if (!AgentClusterManager.isCentral(context)) return
+
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val bruta = prefs.getString("central_pedidos_pendentes", "") ?: ""
+            if (bruta.isBlank()) return
+
+            val lista = try {
+                JSONArray(bruta)
+            } catch (_: Exception) {
+                return
+            }
+            if (lista.length() == 0) return
+
+            val restantes = JSONArray()
+            var houveDespacho = false
+
+            for (i in 0 until lista.length()) {
+                val item = lista.optJSONObject(i) ?: continue
+                val ref = item.optString("referencia")
+                val num = item.optString("numero")
+                val mb = item.optInt("megas", 0)
+                if (ref.isBlank() || num.length != 9 || mb <= 0) continue
+
+                val enviado = despacharPedidoCentral(context, ref, num, mb, guardarSeOffline = false)
+                if (enviado) {
+                    houveDespacho = true
+                } else {
+                    restantes.put(item)
+                }
+            }
+
+            if (houveDespacho) {
+                prefs.edit()
+                    .putString("central_pedidos_pendentes", restantes.toString())
+                    .commit()
+            }
+        }
+
+        /**
+         * Seleciona o próximo agente na sequência da Central e envia pelo Firebase + canal reserva SMS.
+         */
+        fun despacharPedidoCentral(
+            context: Context,
+            referencia: String,
+            numeroCliente: String,
+            megas: Int,
+            guardarSeOffline: Boolean = true
+        ): Boolean {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val syncPrefs = context.getSharedPreferences("nguiraze_sms_sync", Context.MODE_PRIVATE)
+
+            val smsAtivo = prefs.getBoolean("pag_auto_enviar_b", false) ||
+                syncPrefs.getBoolean("enviar_dados_auto", false)
+            val netAtiva = InternetSyncManager.internetAtiva(context)
+
+            if (!smsAtivo && !netAtiva) {
+                Log.i(TAG, "Envio automático (SMS e Internet) desativado.")
+                return false
+            }
+
+            if (megas <= 0 || numeroCliente.length != 9) {
+                Log.e(TAG, "Número ou pacote inválido.")
+                return false
+            }
+
+            val id = referencia.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80)
+            if (id.isBlank()) {
+                Log.e(TAG, "Referência inválida para criar ID.")
+                return false
+            }
+
+            // Seleciona o agente segundo a sequência unidirecional e estado online/offline
+            val agenteEscolhido = AgentClusterManager.selecionarAgenteParaPedido(
+                context = context,
+                permitirFallbackSmsOffline = smsAtivo && !netAtiva
+            )
+
+            if (agenteEscolhido == null) {
+                Log.w(TAG, "Nenhum agente disponível/online no momento para $id. Pedido retido na Central.")
+                if (guardarSeOffline) {
+                    reterPedidoNaCentral(prefs, referencia, numeroCliente, megas)
+                }
+                return false
+            }
+
+            val sim = prefs.getInt("sim_selecionado", 1).coerceIn(1, 2)
+            var enviadoInternet = false
+            var enviadoSms = false
+
+            // 1. CANAL PRINCIPAL: INTERNET (Firebase) com agenteId e reserva atómica
+            if (netAtiva) {
+                InternetSyncManager.enviarPedidoParaAgenteInternet(
+                    context = context,
+                    id = id,
+                    numeroCliente = numeroCliente,
+                    megas = megas,
+                    simSugerido = sim,
+                    agenteDestino = agenteEscolhido.agenteId
+                )
+                enviadoInternet = true
+            }
+
+            // 2. CANAL DE RESERVA: SMS direcionado ao telefone do agente escolhido (com o MESMO ID)
+            if (smsAtivo) {
+                val destinoBruto = agenteEscolhido.numeroSms.ifBlank {
+                    syncPrefs.getString("numero_outro_telemovel", "") ?: ""
+                }
+                val digitos = destinoBruto.filter { it.isDigit() }
+                val destino = if (digitos.length == 12 && digitos.startsWith("258")) {
+                    digitos.removePrefix("258")
+                } else {
+                    digitos
+                }
+
+                if (
+                    destino.length == 9 &&
+                    context.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agenteId}"
+                    try {
+                        val smsManager = context.getSystemService(SmsManager::class.java)
+                        smsManager.sendTextMessage(destino, null, comando, null, null)
+
+                        syncPrefs.edit()
+                            .putInt("sms_total_enviados", syncPrefs.getInt("sms_total_enviados", 0) + 1)
+                            .putLong("ultima_sync", System.currentTimeMillis())
+                            .putBoolean("erro_sync", false)
+                            .apply()
+
+                        Log.i(TAG, "Pedido $id enviado por SMS reserva para ${agenteEscolhido.agenteId} ($destino)")
+                        enviadoSms = true
+                    } catch (e: Exception) {
+                        syncPrefs.edit().putBoolean("erro_sync", true).apply()
+                        Log.e(TAG, "Erro ao enviar SMS reserva para ${agenteEscolhido.agenteId}", e)
+                    }
+                }
+            }
+
+            if (enviadoInternet || enviadoSms) {
+                AgentClusterManager.registarPedidoDespachado(context, agenteEscolhido.agenteId)
+                return true
+            }
+
+            if (guardarSeOffline) {
+                reterPedidoNaCentral(prefs, referencia, numeroCliente, megas)
+            }
+            return false
+        }
+
+        private fun reterPedidoNaCentral(
+            prefs: android.content.SharedPreferences,
+            referencia: String,
+            numeroCliente: String,
+            megas: Int
+        ) {
+            val bruta = prefs.getString("central_pedidos_pendentes", "") ?: ""
+            val arr = try {
+                if (bruta.isBlank()) JSONArray() else JSONArray(bruta)
+            } catch (_: Exception) {
+                JSONArray()
+            }
+
+            val jaRetido = (0 until arr.length()).any {
+                arr.optJSONObject(it)?.optString("referencia") == referencia
+            }
+            if (!jaRetido) {
+                arr.put(
+                    JSONObject().apply {
+                        put("referencia", referencia)
+                        put("numero", numeroCliente)
+                        put("megas", megas)
+                        put("criadoEm", System.currentTimeMillis())
+                    }
+                )
+                prefs.edit().putString("central_pedidos_pendentes", arr.toString()).commit()
+            }
+        }
     }
 
     // ============================================================
-    // NORMALIZAR NÚMERO.
+    // NORMALIZAR NÚMERO
     // ============================================================
 
     private fun normalizarNumeroSync(numero: String): String {
@@ -46,6 +228,17 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
 
             else -> ""
         }
+    }
+
+    private fun isRemetenteAutorizadoSync(context: Context, remetenteLimpo: String): Boolean {
+        if (remetenteLimpo.length != 9) return false
+
+        val syncPrefs = context.getSharedPreferences("nguiraze_sms_sync", Context.MODE_PRIVATE)
+        val parceiroLegado = normalizarNumeroSync(syncPrefs.getString("numero_outro_telemovel", "") ?: "")
+        if (parceiroLegado.isNotBlank() && remetenteLimpo == parceiroLegado) return true
+
+        val agentes = AgentClusterManager.listarAgentes(context)
+        return agentes.any { normalizarNumeroSync(it.numeroSms) == remetenteLimpo }
     }
 
     // ============================================================
@@ -143,13 +336,9 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             return
         }
 
-        val parceiro = normalizarNumeroSync(
-            syncPrefs.getString("numero_outro_telemovel", "") ?: ""
-        )
-
         val remetente = normalizarNumeroSync(numeroRemetente)
 
-        if (parceiro.isBlank() || remetente != parceiro) {
+        if (!isRemetenteAutorizadoSync(context, remetente)) {
             Log.w(TAG, "SMS de sincronização de número não autorizado")
             return
         }
@@ -358,7 +547,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
     }
 
     // ============================================================
-    // ENFILEIRAR E ACORDAR SERVIÇO NO CELL B
+    // ENFILEIRAR E ACORDAR SERVIÇO NO EXECUTOR
     // ============================================================
 
     private fun enfileirarEAcordarServico(
@@ -366,7 +555,6 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         id: String,
         numeroCliente: String,
         megas: Int,
-        sim: Int?,
         origemRemota: String
     ) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -394,11 +582,10 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             fila.put(item)
         }
 
-        val editor = prefs.edit().putString("fila_pedidos", fila.toString())
-        if (sim != null) {
-            editor.putInt("sim_selecionado", sim.coerceIn(1, 2))
-        }
-        editor.commit()
+        // Escolha de SIM permanece local no executor (manual ou automático)
+        prefs.edit()
+            .putString("fila_pedidos", fila.toString())
+            .commit()
 
         val servico = Intent(context, FilaExecutorService::class.java).apply {
             action = FilaExecutorService.ACTION_PROCESSAR_FILA
@@ -413,133 +600,6 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         } catch (e: Exception) {
             Log.e(TAG, "Falha ao iniciar FilaExecutorService ao receber NGSYNC|SEND", e)
         }
-    }
-
-    // ============================================================
-    // ENVIAR PEDIDO PARA CELL B (2 CANAIS: INTERNET + SMS)
-    // ============================================================
-
-    private fun enviarPedidoParaCellB(
-        context: Context,
-        referencia: String,
-        numeroCliente: String,
-        megas: Int
-    ): Boolean {
-        val prefs = context.getSharedPreferences(
-            PREFS,
-            Context.MODE_PRIVATE
-        )
-
-        val syncPrefs = context.getSharedPreferences(
-            "nguiraze_sms_sync",
-            Context.MODE_PRIVATE
-        )
-
-        val smsAtivo =
-            prefs.getBoolean("pag_auto_enviar_b", false) ||
-                syncPrefs.getBoolean("enviar_dados_auto", false)
-
-        val netAtiva = InternetSyncManager.internetAtiva(context)
-
-        if (!smsAtivo && !netAtiva) {
-            Log.i(TAG, "Envio automático (SMS e Internet) para Cell B desativado.")
-            return false
-        }
-
-        if (megas <= 0 || numeroCliente.length != 9) {
-            Log.e(TAG, "Número ou pacote inválido.")
-            return false
-        }
-
-        val id = referencia.replace(
-            Regex("[^A-Za-z0-9_-]"),
-            "_"
-        ).take(80)
-
-        if (id.isBlank()) {
-            Log.e(TAG, "Referência inválida para criar ID.")
-            return false
-        }
-
-        val sim = prefs.getInt(
-            "sim_selecionado",
-            1
-        ).coerceIn(1, 2)
-
-        var enviadoInternet = false
-        var enviadoSms = false
-
-        // 1. CANAL INTERNET (Firebase REST)
-        if (netAtiva) {
-            InternetSyncManager.enviarPedidoParaCellBInternet(
-                context = context,
-                id = id,
-                numeroCliente = numeroCliente,
-                megas = megas,
-                sim = sim
-            )
-            enviadoInternet = true
-        }
-
-        // 2. CANAL SMS (mantido intacto em paralelo)
-        if (smsAtivo) {
-            val destinoBruto = syncPrefs.getString(
-                "numero_outro_telemovel",
-                ""
-            ) ?: ""
-
-            val digitos = destinoBruto.filter { it.isDigit() }
-
-            val destino = if (
-                digitos.length == 12 && digitos.startsWith("258")
-            ) {
-                digitos.removePrefix("258")
-            } else {
-                digitos
-            }
-
-            if (
-                destino.length == 9 &&
-                context.checkSelfPermission(Manifest.permission.SEND_SMS) ==
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim"
-
-                try {
-                    val smsManager = context.getSystemService(
-                        SmsManager::class.java
-                    )
-
-                    smsManager.sendTextMessage(
-                        destino,
-                        null,
-                        comando,
-                        null,
-                        null
-                    )
-
-                    syncPrefs.edit()
-                        .putInt(
-                            "sms_total_enviados",
-                            syncPrefs.getInt("sms_total_enviados", 0) + 1
-                        )
-                        .putLong("ultima_sync", System.currentTimeMillis())
-                        .putBoolean("erro_sync", false)
-                        .apply()
-
-                    Log.i(TAG, "Pedido enviado por SMS para Cell B: $comando")
-                    enviadoSms = true
-                } catch (e: Exception) {
-                    syncPrefs.edit()
-                        .putBoolean("erro_sync", true)
-                        .apply()
-
-                    Log.e(TAG, "Erro ao enviar pedido por SMS para Cell B.", e)
-                }
-            }
-        }
-
-        return enviadoInternet || enviadoSms
     }
 
     // ============================================================
@@ -742,7 +802,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         if (textoCompleto.isBlank()) return
 
         // ========================================================
-        // RECEBER COMANDOS ENTRE CELULARES
+        // RECEBER COMANDOS ENTRE CELULARES (NGSYNC)
         // ========================================================
 
         if (textoCompleto.startsWith("NGSYNC|")) {
@@ -754,21 +814,13 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 Context.MODE_PRIVATE
             )
 
-            val parceiro = normalizarNumeroSync(
-                syncPrefs.getString(
-                    "numero_outro_telemovel",
-                    ""
-                ) ?: ""
-            )
-
             val remetenteLimpo = normalizarNumeroSync(remetente)
 
             if (
                 !syncPrefs.getBoolean("receber_dados_auto", true) ||
-                parceiro.isBlank() ||
-                remetenteLimpo != parceiro
+                !isRemetenteAutorizadoSync(context, remetenteLimpo)
             ) {
-                Log.w(TAG, "Comando NGSYNC de número não autorizado")
+                Log.w(TAG, "Comando NGSYNC de número não autorizado: $remetenteLimpo")
                 return
             }
 
@@ -796,14 +848,23 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 Log.i(TAG, "Comando NGSYNC duplicado ignorado: $chaveSync")
                 return
             }
-            if (vistos.size > 300) vistos.clear()
+            if (vistos.size > 400) vistos.clear()
             vistos.add(chaveSync)
             prefs.edit().putStringSet("sync_ids_vistos", vistos).commit()
 
             if (acao == "SEND") {
+                // Se vier o agente de destino na 7ª coluna, valida se pertence a este executor
+                val agenteDestino = partes.getOrNull(6)?.trim() ?: ""
+                if (agenteDestino.isNotBlank()) {
+                    val meuAgente = AgentClusterManager.obterMeuAgenteId(context)
+                    if (AgentClusterManager.normalizarAgenteId(agenteDestino) != meuAgente) {
+                        Log.i(TAG, "SMS NGSYNC|SEND ignorado: destinado a $agenteDestino (sou $meuAgente)")
+                        return
+                    }
+                }
+
                 val numeroCliente = normalizarNumeroSync(partes[3])
                 val megas = partes[4].trim().toIntOrNull() ?: 0
-                val sim = partes[5].trim().toIntOrNull()?.coerceIn(1, 2)
 
                 if (numeroCliente.length == 9 && megas > 0) {
                     enfileirarEAcordarServico(
@@ -811,7 +872,6 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                         id = id,
                         numeroCliente = numeroCliente,
                         megas = megas,
-                        sim = sim,
                         origemRemota = remetenteLimpo
                     )
 
@@ -823,6 +883,47 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                     context.sendBroadcast(avisoUi)
                 }
                 return
+            }
+
+            if (acao == "STATUS") {
+                val numero = normalizarNumeroSync(partes[3])
+                val megas = partes[4].trim().toIntOrNull() ?: 0
+                val codigoStatus = partes[5].trim().uppercase(Locale.ROOT)
+                val agenteOrigem = AgentClusterManager.normalizarAgenteId(
+                    partes.getOrNull(6)?.trim().orEmpty().ifBlank { "AGENTE_1" }
+                )
+                val simUsado = partes.getOrNull(7)?.trim()?.toIntOrNull()?.coerceIn(1, 2) ?: 1
+
+                val vistStatus = (prefs.getStringSet("central_status_vistos", emptySet()) ?: emptySet()).toMutableSet()
+                val chaveUnica = "CENTRAL_ST:$id:$codigoStatus"
+
+                if (chaveUnica !in vistStatus && codigoStatus in listOf("CONCLUIDO", "FALHOU", "INCERTO")) {
+                    val sucesso = codigoStatus == "CONCLUIDO"
+                    AgentClusterManager.registarResultadoExecucao(context, agenteOrigem, sucesso)
+
+                    val statusLegivel = when (codigoStatus) {
+                        "CONCLUIDO" -> "Entregue"
+                        "INCERTO" -> "Incerto"
+                        else -> "Falhou"
+                    }
+                    val valorEst = when {
+                        megas <= 0 -> 0
+                        megas == 100 -> 10
+                        else -> ((megas / 100.0) * 10.0).toInt().coerceAtLeast(10)
+                    }
+                    val dataHora = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date())
+                    val linhaHist = "$numero|$megas|$valorEst|$dataHora|$agenteOrigem • SIM $simUsado|$statusLegivel|$id|$agenteOrigem|SMS"
+                    val histAtual = prefs.getString("historico_transferencias", "") ?: ""
+                    val novoHist = if (histAtual.isBlank()) linhaHist else "$linhaHist\n$histAtual"
+
+                    if (vistStatus.size > 500) vistStatus.clear()
+                    vistStatus.add(chaveUnica)
+
+                    prefs.edit()
+                        .putString("historico_transferencias", novoHist)
+                        .putStringSet("central_status_vistos", vistStatus)
+                        .commit()
+                }
             }
 
             val pendentes = prefs.getString(
@@ -914,41 +1015,38 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 val megasPendentes = dados.getOrNull(2)?.toIntOrNull() ?: 0
 
                 if (megasPendentes > 0) {
-                    val enviado = enviarPedidoParaCellB(
+                    val enviado = despacharPedidoCentral(
                         context = context,
                         referencia = referenciaPendente,
                         numeroCliente = numeroRespondido,
                         megas = megasPendentes
                     )
 
-                    if (enviado) {
-                        val hora = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date())
-                        val linhaResposta = "$hora|$remetenteResposta|Cliente respondeu com $numeroRespondido"
-                        val historicoSms = prefs.getString("historico_sms_clientes", "") ?: ""
-                        val novoHistorico = if (historicoSms.isBlank()) linhaResposta else "$linhaResposta\n$historicoSms"
+                    val hora = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date())
+                    val linhaResposta = "$hora|$remetenteResposta|Cliente respondeu com $numeroRespondido"
+                    val historicoSms = prefs.getString("historico_sms_clientes", "") ?: ""
+                    val novoHistorico = if (historicoSms.isBlank()) linhaResposta else "$linhaResposta\n$historicoSms"
 
-                        prefs.edit()
-                            .remove(pendencia.key)
-                            .putString("ultimo_sms_cliente_status", "ENVIADO: Cliente respondeu com $numeroRespondido")
-                            .putString("historico_sms_clientes", novoHistorico)
-                            .commit()
+                    prefs.edit()
+                        .remove(pendencia.key)
+                        .putString(
+                            "ultimo_sms_cliente_status",
+                            if (enviado) "ENVIADO: Cliente respondeu com $numeroRespondido"
+                            else "RETIDO NA CENTRAL: Cliente respondeu com $numeroRespondido"
+                        )
+                        .putString("historico_sms_clientes", novoHistorico)
+                        .commit()
 
-                        notificarRespostaCliente(
-                            context = context,
-                            numeroPagador = remetenteResposta,
-                            numeroVodacom = numeroRespondido
-                        )
+                    notificarRespostaCliente(
+                        context = context,
+                        numeroPagador = remetenteResposta,
+                        numeroVodacom = numeroRespondido
+                    )
 
-                        Log.i(
-                            TAG,
-                            "Resposta E-Mola associada: $referenciaPendente | Cliente respondeu com $numeroRespondido"
-                        )
-                    } else {
-                        Log.e(
-                            TAG,
-                            "Falha ao encaminhar resposta E-Mola."
-                        )
-                    }
+                    Log.i(
+                        TAG,
+                        "Resposta E-Mola associada: $referenciaPendente | Cliente respondeu com $numeroRespondido"
+                    )
                 }
 
                 return
@@ -1220,7 +1318,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         )
 
         // ========================================================
-        // ENVIAR PEDIDO AUTOMATICAMENTE PARA CELL B
+        // DESPACHAR PEDIDO PELA SEQUÊNCIA DA CENTRAL
         // ========================================================
 
         if (
@@ -1231,7 +1329,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                     numeroDestino.startsWith("85")
                 )
         ) {
-            val enviado = enviarPedidoParaCellB(
+            val enviado = despacharPedidoCentral(
                 context = context,
                 referencia = referencia,
                 numeroCliente = numeroDestino,
@@ -1241,12 +1339,12 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             if (enviado) {
                 Log.i(
                     TAG,
-                    "Pedido encaminhado para Cell B: $numeroDestino - $pacoteEncontrado MB"
+                    "Pedido encaminhado pela Central: $numeroDestino - $pacoteEncontrado MB"
                 )
             } else {
-                Log.e(
+                Log.w(
                     TAG,
-                    "Pagamento guardado, mas o envio para Cell B falhou."
+                    "Pagamento guardado e retido na Central até haver agente disponível."
                 )
             }
         } else {
