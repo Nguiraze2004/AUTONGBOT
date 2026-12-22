@@ -1,1 +1,96 @@
-.
+
+package com.nguiraze.net
+
+import android.content.Context
+
+object HistoricoManager {
+
+    private const val PREFS = "nguiraze_net_dados"
+    private const val CHAVE_HISTORICO = "historico_transferencias"
+
+    @Synchronized
+    fun guardar(
+        context: Context,
+        numero: String,
+        megas: Int,
+        valor: Int,
+        hora: String,
+        simInfo: String,
+        status: String,
+        pedidoId: String = "",
+        agenteId: String = "",
+        deviceId: String = "",
+        data: String = ""
+    ) {
+        val prefs = context.getSharedPreferences(
+            PREFS,
+            Context.MODE_PRIVATE
+        )
+
+        val antigo = prefs.getString(CHAVE_HISTORICO, "") ?: ""
+
+        val linhas = antigo.lines()
+            .filter { it.isNotBlank() }
+            .toMutableList()
+
+        val novaLinha = listOf(
+            numero,
+            megas.toString(),
+            valor.toString(),
+            hora,
+            simInfo,
+            status,
+            data,
+            pedidoId,
+            agenteId,
+            deviceId
+        ).joinToString("|")
+
+        if (pedidoId.isBlank()) {
+            linhas.add(0, novaLinha)
+        } else {
+            val indice = linhas.indexOfFirst { linha ->
+                linha.split("|").let { partes ->
+                    partes.size >= 9 && (
+                        partes.size >= 10 && partes[7] == pedidoId ||
+                        partes.size == 9 && partes[6] == pedidoId
+                    )
+                }
+            }
+
+            if (indice >= 0) {
+                val partes = linhas[indice].split("|").toMutableList()
+
+                while (partes.size < 10) partes.add("")
+
+                partes[0] = numero
+                partes[1] = megas.toString()
+                partes[2] = valor.toString()
+                partes[3] = hora
+                partes[4] = simInfo
+
+                val estadoAnterior = partes[5]
+                val estadoNovo = status
+
+                partes[5] = when {
+                    estadoAnterior.equals("Entregue", true) -> estadoAnterior
+                    estadoNovo.equals("Entregue", true) -> estadoNovo
+                    else -> estadoNovo
+                }
+
+                if (data.isNotBlank()) partes[6] = data
+                partes[7] = pedidoId
+                if (agenteId.isNotBlank()) partes[8] = agenteId
+                if (deviceId.isNotBlank()) partes[9] = deviceId
+
+                linhas[indice] = partes.joinToString("|")
+            } else {
+                linhas.add(0, novaLinha)
+            }
+        }
+
+        prefs.edit()
+            .putString(CHAVE_HISTORICO, linhas.joinToString("\n"))
+            .commit()
+    }
+}
