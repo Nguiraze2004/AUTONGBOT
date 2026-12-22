@@ -1,4 +1,3 @@
-
 package com.nguiraze.net
 
 import android.content.Context
@@ -27,10 +26,26 @@ object HistoricoManager {
             Context.MODE_PRIVATE
         )
 
+        val meuDeviceId = AgentClusterManager.obterDeviceId(context)
+        val meuAgenteId = AgentClusterManager.obterMeuAgenteId(context)
+        val ehCentral = AgentClusterManager.isCentral(context)
+
+        // Se este telemóvel for um EXECUTOR, não grava registos pertencentes a outros agentes
+        if (!ehCentral && agenteId.isNotBlank()) {
+            val agNorm = AgentClusterManager.normalizarAgenteId(agenteId)
+            if (agNorm != meuAgenteId) return
+        }
+        if (!ehCentral && deviceId.isNotBlank() && deviceId != meuDeviceId) {
+            return
+        }
+
         val linhas = (prefs.getString(CHAVE_HISTORICO, "") ?: "")
             .lines()
             .filter { it.isNotBlank() }
             .toMutableList()
+
+        val agFinal = if (agenteId.isBlank() && !ehCentral) meuAgenteId else agenteId
+        val devFinal = deviceId.ifBlank { meuDeviceId }
 
         val novaLinha = listOf(
             numero,
@@ -41,8 +56,8 @@ object HistoricoManager {
             status,
             data,
             pedidoId,
-            agenteId,
-            deviceId
+            agFinal,
+            devFinal
         ).joinToString("|")
 
         if (pedidoId.isBlank()) {
@@ -60,31 +75,26 @@ object HistoricoManager {
             if (indice >= 0) {
                 val p = linhas[indice].split("|").toMutableList()
 
-                // Converter formato antigo de 9 campos para 10.
                 if (p.size == 9) {
                     p.add(6, "")
                 }
-
                 while (p.size < 10) p.add("")
 
                 p[0] = numero
-                p[1] = megas.toString()
-                p[2] = valor.toString()
+                if (megas > 0) p[1] = megas.toString()
+                if (valor > 0) p[2] = valor.toString()
                 p[3] = hora
                 p[4] = simInfo
 
-                // Não permitir que uma atualização antiga
-                // substitua uma confirmação de entrega.
-                if (!p[5].equals("Entregue", true)) {
+                // Nunca rebaixa um registo já confirmado como "Entregue"
+                if (!p[5].equals("Entregue", ignoreCase = true)) {
                     p[5] = status
                 }
 
                 if (data.isNotBlank()) p[6] = data
-
                 p[7] = pedidoId
-
-                if (agenteId.isNotBlank()) p[8] = agenteId
-                if (deviceId.isNotBlank()) p[9] = deviceId
+                if (agFinal.isNotBlank()) p[8] = agFinal
+                if (devFinal.isNotBlank()) p[9] = devFinal
 
                 linhas[indice] = p.joinToString("|")
             } else {
@@ -95,5 +105,16 @@ object HistoricoManager {
         prefs.edit()
             .putString(CHAVE_HISTORICO, linhas.joinToString("\n"))
             .commit()
+    }
+
+    @Synchronized
+    fun limparTudo(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit()
+            .remove(CHAVE_HISTORICO)
+            .commit()
+
+        // Marca o corte de tempo e apaga o nó remoto para os dados antigos nunca voltarem
+        InternetSyncManager.registarLimpezaHistorico(context)
     }
 }
