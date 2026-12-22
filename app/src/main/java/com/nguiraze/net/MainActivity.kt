@@ -6143,10 +6143,12 @@ seta.text = "⌄"
     private fun renderizarBarraInferior() {
     navBar.removeAllViews()
 
-    val abas = listOf(
+        val abas = listOf(
         "Início" to "⌂",
+        "Conexão" to "⇄",
         "Config" to "⚙"
     )
+
 
     abas.forEach { (nome, icone) ->
         val selecionada = nome == abaAtual
