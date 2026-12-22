@@ -496,8 +496,7 @@ private fun obterOperadoraSim(slotSim: Int): String {
     }
 
     
-
-    private fun carregarHistoricoTransferencias() {
+private fun carregarHistoricoTransferencias() {
     val dados = preferencias.getString(
         "historico_transferencias",
         ""
@@ -519,6 +518,8 @@ private fun obterOperadoraSim(slotSim: Int): String {
                 else -> "REMOTO"
             }
 
+            val formatoNovo = partes.size >= 9
+
             concluidos.add(
                 TransacaoConcluida(
                     numeroCliente = partes[0],
@@ -527,11 +528,30 @@ private fun obterOperadoraSim(slotSim: Int): String {
                     hora = partes[3],
                     simInfo = simInfo,
                     status = partes[5],
-                    data = "",
+
+                    data = when {
+                        partes.size == 8 -> partes[6]
+                        partes.size >= 10 -> partes[6]
+                        else -> ""
+                    },
+
+                    pedidoId = when {
+                        formatoNovo && partes.size == 9 -> partes[6]
+                        partes.size >= 10 -> partes[7]
+                        else -> ""
+                    },
+
                     agenteId = when {
-                        partes.size >= 8 && partes[7].isNotBlank() ->
-                            partes[7]
+                        formatoNovo && partes.size == 9 -> partes[7]
+                        partes.size >= 10 -> partes[8]
+                        partes.size == 8 -> partes[7]
                         else -> agenteAntigo
+                    },
+
+                    deviceId = when {
+                        formatoNovo && partes.size == 9 -> partes[8]
+                        partes.size >= 10 -> partes[9]
+                        else -> ""
                     }
                 )
             )
