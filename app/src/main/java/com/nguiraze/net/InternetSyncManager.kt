@@ -317,6 +317,7 @@ object InternetSyncManager {
         }.start()
     }
 
+    
     // ============================================================
     // 5. SINCRONIZAÇÃO DA CENTRAL (TELEMETRIA + RESULTADOS)
     // ============================================================
@@ -334,19 +335,28 @@ object InternetSyncManager {
             try {
                 var houveMudanca = false
 
-                // A. Ler presença (heartbeat) de todos os agentes
-                val (codeAgents, bodyAgents) = executarHttp("GET", "$baseUrl/ngsync_agents.json", null)
-                if (codeAgents in 200..299 && bodyAgents.isNotBlank() && bodyAgents != "null") {
+                // A. LER PRESENÇA DOS AGENTES
+                val (codeAgents, bodyAgents) =
+                    executarHttp("GET", "$baseUrl/ngsync_agents.json", null)
+
+                if (
+                    codeAgents in 200..299 &&
+                    bodyAgents.isNotBlank() &&
+                    bodyAgents != "null"
+                ) {
                     val rootAgents = JSONObject(bodyAgents)
                     val keys = rootAgents.keys()
+
                     while (keys.hasNext()) {
                         val k = keys.next()
                         val obj = rootAgents.optJSONObject(k) ?: continue
+
                         val agenteId = obj.optString("agenteId", k)
                         val deviceId = obj.optString("deviceId", "")
                         val lastSeen = obj.optLong("lastSeen", 0L)
                         val s1 = obj.optInt("sim1Usados", 0)
                         val s2 = obj.optInt("sim2Usados", 0)
+
                         AgentClusterManager.atualizarTelemetriaAgente(
                             context = context,
                             agenteId = agenteId,
@@ -355,37 +365,78 @@ object InternetSyncManager {
                             sim1Usados = s1,
                             sim2Usados = s2
                         )
+
                         houveMudanca = true
                     }
                 }
 
-                // B. Ler resultados publicados pelos executores em ngsync_status
-                val (codeStatus, bodyStatus) = executarHttp("GET", "$baseUrl/ngsync_status.json", null)
-                if (codeStatus in 200..299 && bodyStatus.isNotBlank() && bodyStatus != "null") {
+                // B. LER RESULTADOS DOS EXECUTORES
+                val (codeStatus, bodyStatus) =
+                    executarHttp("GET", "$baseUrl/ngsync_status.json", null)
+
+                if (
+                    codeStatus in 200..299 &&
+                    bodyStatus.isNotBlank() &&
+                    bodyStatus != "null"
+                ) {
                     val rootStatus = JSONObject(bodyStatus)
-                    val vistStatus = (prefs.getStringSet("central_status_vistos", emptySet()) ?: emptySet()).toMutableSet()
+
+                    val vistStatus = (
+                        prefs.getStringSet(
+                            "central_status_vistos",
+                            emptySet()
+                        ) ?: emptySet()
+                    ).toMutableSet()
+
                     val keys = rootStatus.keys()
 
                     while (keys.hasNext()) {
                         val k = keys.next()
                         val st = rootStatus.optJSONObject(k) ?: continue
+
                         val id = st.optString("id", k).trim()
-                        val codigo = st.optString("status", "").uppercase(Locale.ROOT)
-                        if (id.isBlank() || codigo !in listOf("CONCLUIDO", "FALHOU", "INCERTO")) continue
+                        val codigo = st.optString("status", "")
+                            .uppercase(Locale.ROOT)
+
+                        if (
+                            id.isBlank() ||
+                            codigo !in listOf(
+                                "CONCLUIDO",
+                                "FALHOU",
+                                "INCERTO"
+                            )
+                        ) continue
 
                         val chaveUnica = "CENTRAL_ST:$id:$codigo"
+
                         if (chaveUnica in vistStatus) continue
 
                         val numero = st.optString("numero", "")
                         val megas = st.optInt("megas", 0)
-                        val valor = st.optInt("valor", calcularValorEstimado(megas))
-                        val agenteId = AgentClusterManager.normalizarAgenteId(st.optString("agenteId", "AGENTE_1"))
+                        val valor = st.optInt(
+                            "valor",
+                            calcularValorEstimado(megas)
+                        )
+
+                        val agenteId =
+                            AgentClusterManager.normalizarAgenteId(
+                                st.optString("agenteId", "AGENTE_1")
+                            )
+
                         val deviceId = st.optString("deviceId", "")
                         val sim = st.optInt("sim", 1).coerceIn(1, 2)
-                        val ts = st.optLong("timestamp", System.currentTimeMillis())
+                        val ts = st.optLong(
+                            "timestamp",
+                            System.currentTimeMillis()
+                        )
 
                         val sucesso = codigo == "CONCLUIDO"
-                        AgentClusterManager.registarResultadoExecucao(context, agenteId, sucesso)
+
+                        AgentClusterManager.registarResultadoExecucao(
+                            context,
+                            agenteId,
+                            sucesso
+                        )
 
                         val statusLegivel = when (codigo) {
                             "CONCLUIDO" -> "Entregue"
@@ -393,63 +444,64 @@ object InternetSyncManager {
                             else -> "Falhou"
                         }
 
-                        val dataHora = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(ts))
-                        // Formato estendido compatível com histórico existente + campos multi-telefone
-                        val linhaHist = "$numero|$megas|$valor|$dataHora|$agenteId • SIM $sim|$statusLegivel|$id|$agenteId|$deviceId"
-                        val histAtual = prefs.getString("historico_transferencias", "") ?: ""
-                        val novoHist = if (histAtual.isBlank()) linhaHist else "$linhaHist\n$histAtual"
+                        val dataHora = SimpleDateFormat(
+                            "dd/MM HH:mm",
+                            Locale.getDefault()
+                        ).format(Date(ts))
 
-                        if (vistStatus.size > 500) vistStatus.clear()
+                        // C. GRAVAR PELO GESTOR CENTRALIZADO
+                        // Mesmo pedidoId atualiza o registo existente.
+                        HistoricoManager.guardar(
+                            context = context,
+                            numero = numero,
+                            megas = megas,
+                            valor = valor,
+                            hora = dataHora,
+                            simInfo = "$agenteId • SIM $sim",
+                            status = statusLegivel,
+                            pedidoId = id,
+                            agenteId = agenteId,
+                            deviceId = deviceId
+                        )
+
+                        // D. REGISTAR ESTADO SINCRONIZADO
+                        if (vistStatus.size > 500) {
+                            vistStatus.clear()
+                        }
+
                         vistStatus.add(chaveUnica)
 
                         prefs.edit()
-                            .putString("historico_transferencias", novoHist)
-                            .putStringSet("central_status_vistos", vistStatus)
+                            .putStringSet(
+                                "central_status_vistos",
+                                vistStatus
+                            )
                             .commit()
 
                         houveMudanca = true
+
+                        Log.i(
+                            TAG,
+                            "Histórico sincronizado: pedido=$id, " +
+                                "agente=$agenteId, estado=$statusLegivel"
+                        )
                     }
                 }
 
                 if (houveMudanca) {
                     aoAtualizar?.invoke()
                 }
+
             } catch (e: Exception) {
-                Log.e(TAG, "Erro na sincronização da Central: ${e.message}")
+                Log.e(
+                    TAG,
+                    "Erro na sincronização da Central: ${e.message}",
+                    e
+                )
             }
         }.start()
     }
 
-    private fun calcularValorEstimado(megas: Int): Int {
-        return when {
-            megas <= 0 -> 0
-            megas == 100 -> 10
-            else -> ((megas / 100.0) * 10.0).toInt().coerceAtLeast(10)
-        }
-    }
-
-    fun testarConexao(
-        urlTeste: String,
-        onResultado: (ok: Boolean, msg: String) -> Unit
-    ) {
-        val base = urlTeste.trim().trimEnd('/').ifBlank { URL_PADRAO_FIREBASE }
-        Thread {
-            try {
-                val payload = JSONObject().apply {
-                    put("app", "NGUIRAZE_NET")
-                    put("ts", System.currentTimeMillis())
-                }
-                val (code, _) = executarHttp("PUT", "$base/ping.json", payload.toString())
-                if (code in 200..299) {
-                    onResultado(true, "Firebase conectado com sucesso (HTTP $code)")
-                } else {
-                    onResultado(false, "Firebase respondeu HTTP $code")
-                }
-            } catch (e: Exception) {
-                onResultado(false, "Falha de rede: ${e.message}")
-            }
-        }.start()
-    }
 
     private fun executarHttp(
         metodo: String,
