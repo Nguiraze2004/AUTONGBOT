@@ -677,52 +677,64 @@ fun testarConexao(
             }
         }.start()
     }
+ 
 
     // ============================================================
-    // 5. SINCRONIZAÇÃO DA CENTRAL
+    // 5. LIMPEZA REAL E SINCRONIZAÇÃO DA CENTRAL
     // ============================================================
+
+    fun registarLimpezaHistorico(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val agora = System.currentTimeMillis()
+        prefs.edit()
+            .putLong("historico_limpo_em_ms", agora)
+            .remove("central_status_vistos")
+            .apply()
+
+        if (!internetAtiva(context)) return
+        val baseUrl = obterBaseUrl(context)
+
+        Thread {
+            try {
+                // Apaga também os estados antigos no Firebase para não acumularem
+                executarHttp("DELETE", "$baseUrl/ngsync_status.json", null)
+                Log.i(TAG, "Histórico remoto limpo em $agora")
+            } catch (e: Exception) {
+                Log.e(TAG, "Erro ao limpar ngsync_status no Firebase: ${e.message}")
+            }
+        }.start()
+    }
 
     fun sincronizarCentralInternet(
         context: Context,
         aoAtualizar: (() -> Unit)? = null
     ) {
-
-        if (!internetAtiva(context)) return
+        // 1. Garante que APENAS a Cell Mãe (Central) descarrega dados globais
+        if (!internetAtiva(context) || !AgentClusterManager.isCentral(context)) return
 
         val baseUrl = obterBaseUrl(context)
-
-        val prefs = context.getSharedPreferences(
-            PREFS,
-            Context.MODE_PRIVATE
-        )
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val corteLimpezaMs = prefs.getLong("historico_limpo_em_ms", 0L)
 
         Thread {
             try {
                 var houveMudanca = false
 
                 // A. TELEMETRIA DOS AGENTES
-
                 val (codeAgents, bodyAgents) =
-                    executarHttp(
-                        "GET",
-                        "$baseUrl/ngsync_agents.json",
-                        null
-                    )
+                    executarHttp("GET", "$baseUrl/ngsync_agents.json", null)
 
                 if (
                     codeAgents in 200..299 &&
                     bodyAgents.isNotBlank() &&
                     bodyAgents != "null"
                 ) {
-
                     val rootAgents = JSONObject(bodyAgents)
                     val keys = rootAgents.keys()
 
                     while (keys.hasNext()) {
                         val k = keys.next()
-
-                        val obj = rootAgents.optJSONObject(k)
-                            ?: continue
+                        val obj = rootAgents.optJSONObject(k) ?: continue
 
                         AgentClusterManager.atualizarTelemetriaAgente(
                             context = context,
@@ -732,70 +744,56 @@ fun testarConexao(
                             sim1Usados = obj.optInt("sim1Usados", 0),
                             sim2Usados = obj.optInt("sim2Usados", 0)
                         )
-
                         houveMudanca = true
                     }
                 }
 
                 // B. RESULTADOS DOS EXECUTORES
-
                 val (codeStatus, bodyStatus) =
-                    executarHttp(
-                        "GET",
-                        "$baseUrl/ngsync_status.json",
-                        null
-                    )
+                    executarHttp("GET", "$baseUrl/ngsync_status.json", null)
 
                 if (
                     codeStatus in 200..299 &&
                     bodyStatus.isNotBlank() &&
                     bodyStatus != "null"
                 ) {
-
                     val rootStatus = JSONObject(bodyStatus)
-
                     val vistStatus = (
-                        prefs.getStringSet(
-                            "central_status_vistos",
-                            emptySet()
-                        ) ?: emptySet()
+                        prefs.getStringSet("central_status_vistos", emptySet())
+                            ?: emptySet()
                     ).toMutableSet()
 
                     val keys = rootStatus.keys()
 
                     while (keys.hasNext()) {
                         val k = keys.next()
-
-                        val st = rootStatus.optJSONObject(k)
-                            ?: continue
+                        val st = rootStatus.optJSONObject(k) ?: continue
 
                         val id = st.optString("id", k).trim()
-
                         val codigo = st.optString("status", "")
                             .uppercase(Locale.ROOT)
 
                         if (
                             id.isBlank() ||
-                            codigo !in listOf(
-                                "CONCLUIDO",
-                                "FALHOU",
-                                "INCERTO"
-                            )
+                            codigo !in listOf("CONCLUIDO", "FALHOU", "INCERTO")
                         ) {
                             continue
                         }
 
-                        val chaveUnica =
-                            "CENTRAL_ST:$id:$codigo"
+                        val ts = st.optLong("timestamp", 0L)
 
+                        // 2. Ignora qualquer registo anterior à última vez que clicaste em "Eliminar histórico"
+                        if (ts > 0L && ts <= corteLimpezaMs) {
+                            continue
+                        }
+
+                        val chaveUnica = "CENTRAL_ST:$id:$codigo"
                         if (chaveUnica in vistStatus) {
                             continue
                         }
 
                         val numero = st.optString("numero", "")
-
                         val megas = st.optInt("megas", 0)
-
                         val valor = st.optInt(
                             "valor",
                             calcularValorEstimado(context, megas)
@@ -803,24 +801,12 @@ fun testarConexao(
 
                         val agenteId =
                             AgentClusterManager.normalizarAgenteId(
-                                st.optString(
-                                    "agenteId",
-                                    "AGENTE_1"
-                                )
+                                st.optString("agenteId", "AGENTE_1")
                             )
 
-                        val deviceId =
-                            st.optString("deviceId", "")
-
-                        val sim = st.optInt(
-                            "sim",
-                            1
-                        ).coerceIn(1, 2)
-
-                        val ts = st.optLong(
-                            "timestamp",
-                            System.currentTimeMillis()
-                        )
+                        val deviceId = st.optString("deviceId", "")
+                        val sim = st.optInt("sim", 1).coerceIn(1, 2)
+                        val tsFinal = if (ts > 0L) ts else System.currentTimeMillis()
 
                         val sucesso = codigo == "CONCLUIDO"
 
@@ -833,7 +819,7 @@ fun testarConexao(
                         val dataHora = SimpleDateFormat(
                             "dd/MM HH:mm",
                             Locale.getDefault()
-                        ).format(Date(ts))
+                        ).format(Date(tsFinal))
 
                         HistoricoManager.guardar(
                             context = context,
@@ -848,14 +834,9 @@ fun testarConexao(
                             deviceId = deviceId
                         )
 
-                        // Regista o estado sincronizado.
                         vistStatus.add(chaveUnica)
-
                         prefs.edit()
-                            .putStringSet(
-                                "central_status_vistos",
-                                vistStatus
-                            )
+                            .putStringSet("central_status_vistos", vistStatus)
                             .commit()
 
                         AgentClusterManager.registarResultadoExecucao(
@@ -865,12 +846,6 @@ fun testarConexao(
                         )
 
                         houveMudanca = true
-
-                        Log.i(
-                            TAG,
-                            "Histórico sincronizado: pedido=$id, " +
-                                "agente=$agenteId, estado=$statusLegivel"
-                        )
                     }
                 }
 
@@ -879,14 +854,10 @@ fun testarConexao(
                 }
 
             } catch (e: Exception) {
-                Log.e(
-                    TAG,
-                    "Erro na sincronização da Central: ${e.message}",
-                    e
-                )
+                Log.e(TAG, "Erro na sincronização da Central: ${e.message}", e)
             }
         }.start()
-    }
+    }                       
 
     // ============================================================
     // 6. COMUNICAÇÃO HTTP
