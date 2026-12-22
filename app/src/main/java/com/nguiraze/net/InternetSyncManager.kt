@@ -66,6 +66,73 @@ object InternetSyncManager {
         return prefs.getBoolean("internet_sync_ativo", true)
     }
 
+    
+// ============================================================
+// TESTAR LIGAÇÃO AO FIREBASE
+// ============================================================
+
+fun testarConexao(
+    urlDigitada: String,
+    callback: (Boolean, String) -> Unit
+) {
+    Thread {
+        var sucesso = false
+        var mensagem = ""
+
+        try {
+            val urlLimpa = urlDigitada
+                .trim()
+                .trimEnd('/')
+
+            if (
+                !urlLimpa.startsWith("https://") &&
+                !urlLimpa.startsWith("http://")
+            ) {
+                throw IllegalArgumentException(
+                    "URL inválida. Introduza uma URL HTTP ou HTTPS."
+                )
+            }
+
+            val endpoint = "$urlLimpa/.json"
+
+            val (codigo, resposta) = executarHttp(
+                "GET",
+                endpoint,
+                null
+            )
+
+            if (codigo in 200..299) {
+                sucesso = true
+
+                mensagem = if (resposta.isNotBlank()) {
+                    "Ligação Firebase estabelecida com sucesso! HTTP $codigo"
+                } else {
+                    "Servidor alcançado, mas não devolveu dados."
+                }
+            } else {
+                mensagem = when (codigo) {
+                    401, 403 ->
+                        "Servidor alcançado, mas sem autorização. Verifique as regras Firebase."
+
+                    404 ->
+                        "Servidor alcançado, mas o endereço não foi encontrado."
+
+                    else ->
+                        "Falha na ligação. Código HTTP: $codigo"
+                }
+            }
+
+        } catch (e: Exception) {
+            mensagem = "Erro de ligação: ${e.message ?: "Erro desconhecido"}"
+            Log.e(TAG, "Teste Firebase falhou", e)
+        }
+
+        callback(sucesso, mensagem)
+
+    }.start()
+}
+
+
     // ============================================================
     // CÁLCULO DO VALOR ESTIMADO
     // ============================================================
