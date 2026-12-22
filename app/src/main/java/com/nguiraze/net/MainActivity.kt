@@ -360,7 +360,7 @@ private fun obterOperadoraSim(slotSim: Int): String {
         getSharedPreferences("ussd_pedido_ativo", Context.MODE_PRIVATE)
     }
 
-    private val eventosReceiver = object : BroadcastReceiver() {
+        private val eventosReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 "com.nguiraze.net.NOVO_PEDIDO_SMS" -> {
@@ -375,11 +375,12 @@ private fun obterOperadoraSim(slotSim: Int): String {
                 }
             }
 
-            if (::content.isInitialized) {
+            if (::content.isInitialized && abaAtual != "Config") {
                 navegarPara(abaAtual)
             }
         }
     }
+
 
     // ============================================================
     // 3. INICIALIZAÇÃO
