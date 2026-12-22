@@ -494,7 +494,8 @@ private fun obterOperadoraSim(slotSim: Int): String {
     }
 
     
-private fun carregarHistoricoTransferencias() {
+
+    private fun carregarHistoricoTransferencias() {
     val dados = preferencias.getString(
         "historico_transferencias",
         ""
@@ -507,7 +508,7 @@ private fun carregarHistoricoTransferencias() {
     dados.lines().forEach { linha ->
         val partes = linha.split("|")
 
-        if (partes.size == 6 || partes.size == 8) {
+        if (partes.size >= 6) {
             val simInfo = partes[4]
 
             val agenteAntigo = when {
@@ -524,17 +525,18 @@ private fun carregarHistoricoTransferencias() {
                     hora = partes[3],
                     simInfo = simInfo,
                     status = partes[5],
-                    data = if (partes.size >= 8) partes[6] else "",
-                    agenteId = if (partes.size >= 8) {
-                        partes[7]
-                    } else {
-                        agenteAntigo
+                    data = "",
+                    agenteId = when {
+                        partes.size >= 8 && partes[7].isNotBlank() ->
+                            partes[7]
+                        else -> agenteAntigo
                     }
                 )
             )
         }
     }
 }
+
 
 
     
