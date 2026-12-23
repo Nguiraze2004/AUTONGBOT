@@ -560,30 +560,35 @@ private fun carregarHistoricoTransferencias() {
 }
     
 
-private fun guardarHistoricoTransferencias() {
-
-    concluidos.forEach { item ->
-
-        // Só atualizar registos que tenham um ID único.
-        if (item.pedidoId.isBlank()) {
-            return@forEach
+    private fun guardarHistoricoTransferencias() {
+        // Se a lista em memória ficou vazia, limpa de verdade no disco e no Firebase
+        if (concluidos.isEmpty()) {
+            HistoricoManager.limparTudo(this)
+            return
         }
 
-        HistoricoManager.guardar(
-            context = this,
-            numero = item.numeroCliente,
-            megas = item.megas,
-            valor = item.valorMT,
-            hora = item.hora,
-            simInfo = item.simInfo,
-            status = item.status,
-            pedidoId = item.pedidoId,
-            agenteId = item.agenteId,
-            deviceId = item.deviceId,
-            data = item.data
-        )
+        concluidos.forEach { item ->
+            HistoricoManager.guardar(
+                context = this,
+                numero = item.numeroCliente,
+                megas = item.megas,
+                valor = item.valorMT,
+                hora = item.hora,
+                simInfo = item.simInfo,
+                status = item.status,
+                pedidoId = item.pedidoId,
+                agenteId = item.agenteId,
+                deviceId = item.deviceId,
+                data = item.data
+            )
+        }
     }
-}
+
+    private fun eliminarTodoHistoricoTransferencias() {
+        concluidos.clear()
+        HistoricoManager.limparTudo(this)
+    }
+
 
 
     override fun onResume() {
