@@ -157,8 +157,13 @@ private fun obterOperadoraSim(slotSim: Int): String {
 
     private lateinit var content: LinearLayout
     private lateinit var navBar: LinearLayout
-
     private var abaAtual = "Início"
+    private var tabelaCategoriaAtual = "Diário"
+    private var tabelaCustosAbertos = false
+
+    
+
+
 
     // -------------------- DADOS DA APLICAÇÃO --------------------
 
