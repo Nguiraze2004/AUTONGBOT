@@ -6118,7 +6118,9 @@ private fun testarVoz() {
             background = roundRect(cardDark, borderBlue, 12)
             setOnClickListener {
                 // Troca por navegarPara("Início") se preferires ir direto ao dashboard
-                onBackPressedDispatcher.onBackPressed()
+            @Suppress("DEPRECATION")
+onBackPressed()
+
             }
         }
         header.addView(btnVoltar, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(10) })
