@@ -791,36 +791,35 @@ class FilaExecutorService : Service() {
     // ESCOLHA DO SIM (REGRA ESTRITA MANUAL vs AUTOMÁTICO)
     // ============================================================
 
-    private fun resolverSimParaExecutar(
-    sim1: Int,
-    sim2: Int,
-    limite: Int
-): Int? {
-    val modoManual = preferencias.getBoolean("modo_sim_manual", false)
-    val escolhido = preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
+        private fun resolverSimParaExecutar(
+        sim1: Int,
+        sim2: Int,
+        limite: Int
+    ): Int? {
+        val modoManual = preferencias.getBoolean("modo_sim_manual", false)
+        val escolhido = preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
 
-    if (modoManual) {
-        val usadosEscolhido = if (escolhido == 1) sim1 else sim2
-        if (usadosEscolhido >= limite) return null
+        if (modoManual) {
+            val usadosEscolhido = if (escolhido == 1) sim1 else sim2
+            if (usadosEscolhido < limite) {
+                preferencias.edit().putInt("sim_selecionado", escolhido).commit()
+                return escolhido
+            }
+            preferencias.edit().putBoolean("modo_sim_manual", false).commit()
+        }
 
-        preferencias.edit().putInt("sim_selecionado", escolhido).commit()
-        return escolhido
+        val simAutomatico = when {
+            sim1 < limite -> 1
+            sim2 < limite -> 2
+            else -> null
+        }
+
+        if (simAutomatico != null) {
+            preferencias.edit().putInt("sim_selecionado", simAutomatico).commit()
+        }
+
+        return simAutomatico
     }
-
-    // Modo Automático: alterna escolhendo sempre o SIM com menos usos (desde que abaixo do limite)
-    val simAutomatico = when {
-        sim1 >= limite && sim2 >= limite -> null // Ambos esgotaram o limite
-        sim1 <= sim2 && sim1 < limite -> 1       // SIM 1 tem menos (ou igual) usos e está livre
-        sim2 < limite -> 2                       // SIM 2 tem menos usos e está livre
-        else -> 1                                // Fallback caso o SIM 2 tenha esgotado e o 1 ainda tenha vaga
-    }
-
-    if (simAutomatico != null) {
-        preferencias.edit().putInt("sim_selecionado", simAutomatico).commit()
-    }
-
-    return simAutomatico
-}
 
 
     // ============================================================
