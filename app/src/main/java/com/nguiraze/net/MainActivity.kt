@@ -6015,7 +6015,7 @@ private fun testarVoz() {
     // TABELA DE PREÇOS
     // ============================================================
 
-    fun telaTabela() {
+        fun telaTabela() {
         val prefs = preferencias
         val pacotes = mutableListOf<Pair<Int, Int>>()
         val dadosGuardados = prefs.getString("tabela_pacotes", "") ?: ""
@@ -6055,7 +6055,7 @@ private fun testarVoz() {
         content.addView(txt("Pacotes e custos de venda", 12f, lightBlue))
 
         val cartao = cardBox(cardDark, borderBlue)
-        var expandida = false 
+        var expandida = false
 
         val titulo = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -6078,17 +6078,17 @@ private fun testarVoz() {
         tituloTexto.addView(estado)
         titulo.addView(tituloTexto, LinearLayout.LayoutParams(0, -2, 1f))
 
-        val seta = txt("⌃", 22f, lightBlue, true)
+        val seta = txt("⌄", 22f, lightBlue, true)
         titulo.addView(seta)
         cartao.addView(titulo)
 
         val area = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(15), 0, 0)
+            visibility = View.GONE
         }
         cartao.addView(area)
-        area.visibility = View.GONE
-seta.text = "⌄"
+
         var abrirEditor: ((Int?) -> Unit)? = null
 
         fun atualizarLista() {
@@ -6147,71 +6147,42 @@ seta.text = "⌄"
                         setHintTextColor(lightBlue)
                         minLines = 5
                         gravity = Gravity.TOP
+                        setPadding(dp(12), dp(12), dp(12), dp(12))
+                        background = roundRect(bgTop, borderBlue, 12)
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
                     }
 
-                    
-val tituloDialogo = TextView(this@MainActivity).apply {
-    text = "Importar pacotes"
-    textSize = 20f
-    setTextColor(white)
-    setTypeface(null, Typeface.BOLD)
-    setPadding(0, 0, 0, dp(6))
-}
-
-val mensagemDialogo = TextView(this@MainActivity).apply {
-    text = "Um pacote por linha: preço=MB"
-    textSize = 14f
-    setTextColor(lightBlue)
-    setPadding(0, 0, 0, dp(14))
-}
-
-entrada.setTextColor(white)
-entrada.setHintTextColor(lightBlue)
-entrada.setPadding(dp(12), dp(12), dp(12), dp(12))
-entrada.background = roundRect(bgTop, borderBlue, 12)
-
-val conteudoDialogo = LinearLayout(this@MainActivity).apply {
-    orientation = LinearLayout.VERTICAL
-    setPadding(dp(20), dp(12), dp(20), dp(8))
-    addView(tituloDialogo)
-    addView(mensagemDialogo)
-    addView(entrada)
-}
-
-android.app.AlertDialog.Builder(
-    this@MainActivity,
-    android.R.style.Theme_DeviceDefault_Dialog_Alert
-)
-    .setTitle("Importar pacotes")
-    .setMessage("Um pacote por linha: preço=MB")
-    .setView(entrada)
-    .setNegativeButton("Cancelar", null)
-    .setPositiveButton("Importar") { _, _ ->
-        var quantidade = 0
-        entrada.text.toString().lines().forEach { texto ->
-            val partes = texto.trim().split("=")
-            if (partes.size == 2) {
-                val preco = partes[0].trim().toIntOrNull()
-                val mb = partes[1].trim().toIntOrNull()
-                if (preco != null && mb != null && preco > 0 && mb > 0) {
-                    pacotes.removeAll { it.first == preco }
-                    pacotes.add(preco to mb)
-                    quantidade++
-                }
-            }
-        }
-        guardarPacotes()
-        atualizarLista()
-        Toast.makeText(
-            this@MainActivity,
-            "$quantidade pacotes importados",
-            Toast.LENGTH_SHORT
-        ).show()
-    }
-    .show()
-
-
+                    android.app.AlertDialog.Builder(
+                        this@MainActivity,
+                        android.R.style.Theme_DeviceDefault_Dialog_Alert
+                    )
+                        .setTitle("Importar pacotes")
+                        .setMessage("Um pacote por linha: preço=MB")
+                        .setView(entrada)
+                        .setNegativeButton("Cancelar", null)
+                        .setPositiveButton("Importar") { _, _ ->
+                            var quantidade = 0
+                            entrada.text.toString().lines().forEach { texto ->
+                                val partes = texto.trim().split("=")
+                                if (partes.size == 2) {
+                                    val preco = partes[0].trim().toIntOrNull()
+                                    val mb = partes[1].trim().toIntOrNull()
+                                    if (preco != null && mb != null && preco > 0 && mb > 0) {
+                                        pacotes.removeAll { it.first == preco }
+                                        pacotes.add(preco to mb)
+                                        quantidade++
+                                    }
+                                }
+                            }
+                            guardarPacotes()
+                            atualizarLista()
+                            Toast.makeText(
+                                this@MainActivity,
+                                "$quantidade pacotes importados",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        .show()
                 }
             }
             area.addView(importar)
@@ -6283,9 +6254,12 @@ android.app.AlertDialog.Builder(
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(20), dp(8), dp(20), dp(8))
                 addView(precoCampo)
-                addView(mbCampo)
+                addView(mbCampo, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             }
-            android.app.AlertDialog.Builder(this)
+            android.app.AlertDialog.Builder(
+                this,
+                android.R.style.Theme_DeviceDefault_Dialog_Alert
+            )
                 .setTitle(if (indice == null) "Adicionar pacote" else "Editar pacote")
                 .setView(formulario)
                 .setNegativeButton("Cancelar", null)
@@ -6316,6 +6290,7 @@ android.app.AlertDialog.Builder(
         atualizarLista()
         content.addView(cartao)
     }
+
 
     // ============================================================
     // TELA DE PAGAMENTOS
