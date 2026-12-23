@@ -1782,6 +1782,11 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 cardAguardando,
                 LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) }
             )
+                content.addView(
+                gridRow2,
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
+            )
+
 
             // ------------------------------------------------------------
             // 5. SECÇÃO AGENTES (CARROSSEL HORIZONTAL)
