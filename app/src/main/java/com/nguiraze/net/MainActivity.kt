@@ -6124,19 +6124,21 @@ val conteudoDialogo = LinearLayout(this@MainActivity).apply {
     addView(entrada)
 }
 
-val dialogo = android.app.AlertDialog.Builder(this@MainActivity)
-    .setView(conteudoDialogo)
-    .setNegativeButton("CANCELAR", null)
-    .setPositiveButton("IMPORTAR") { _, _ ->
+android.app.AlertDialog.Builder(
+    this@MainActivity,
+    android.R.style.Theme_DeviceDefault_Dialog_Alert
+)
+    .setTitle("Importar pacotes")
+    .setMessage("Um pacote por linha: preço=MB")
+    .setView(entrada)
+    .setNegativeButton("Cancelar", null)
+    .setPositiveButton("Importar") { _, _ ->
         var quantidade = 0
-
         entrada.text.toString().lines().forEach { texto ->
             val partes = texto.trim().split("=")
-
             if (partes.size == 2) {
                 val preco = partes[0].trim().toIntOrNull()
                 val mb = partes[1].trim().toIntOrNull()
-
                 if (preco != null && mb != null && preco > 0 && mb > 0) {
                     pacotes.removeAll { it.first == preco }
                     pacotes.add(preco to mb)
@@ -6144,28 +6146,16 @@ val dialogo = android.app.AlertDialog.Builder(this@MainActivity)
                 }
             }
         }
-
         guardarPacotes()
         atualizarLista()
-
         Toast.makeText(
             this@MainActivity,
             "$quantidade pacotes importados",
             Toast.LENGTH_SHORT
         ).show()
     }
-    .create()
+    .show()
 
-dialogo.setOnShowListener {
-    dialogo.window?.setBackgroundDrawable(
-        roundRect(cardDark, borderBlue, 18)
-    )
-
-    dialogo.getButton(-1)?.setTextColor(green)
-    dialogo.getButton(-2)?.setTextColor(lightBlue)
-}
-
-dialogo.show()
 
                 }
             }
