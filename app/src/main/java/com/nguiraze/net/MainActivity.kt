@@ -50,6 +50,8 @@ import android.widget.SeekBar
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.telephony.SubscriptionInfo
+import android.app.AlertDialog
+
 // ============================================================
 // 1. MODELOS
 // ============================================================
