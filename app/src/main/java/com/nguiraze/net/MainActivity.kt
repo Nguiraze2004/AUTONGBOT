@@ -51,6 +51,9 @@ import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.telephony.SubscriptionInfo
 import android.app.AlertDialog
+import android.widget.ArrayAdapter
+import android.widget.Spinner
+
 
 // ============================================================
 // 1. MODELOS
