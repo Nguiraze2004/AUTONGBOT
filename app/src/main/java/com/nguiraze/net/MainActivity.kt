@@ -6016,26 +6016,74 @@ private fun testarVoz() {
     // ============================================================
 
         fun telaTabela() {
+        data class PacoteTabela(val preco: Int, val mb: Int, val cat: String)
+
         val prefs = preferencias
-        val pacotes = mutableListOf<Pair<Int, Int>>()
+        val categorias = listOf("Diário", "Semanal", "Mensal", "Diamante")
+        val coresCat = mapOf(
+            "Diário" to green,
+            "Semanal" to cyan,
+            "Mensal" to Color.parseColor("#8B5CF6"),
+            "Diamante" to yellow
+        )
+
+        val pacotes = mutableListOf<PacoteTabela>()
         val dadosGuardados = prefs.getString("tabela_pacotes", "") ?: ""
 
         if (dadosGuardados.isNotBlank()) {
             dadosGuardados.split(";").forEach { item ->
                 val partes = item.split(":")
-                if (partes.size == 2) {
+                if (partes.size >= 2) {
                     val preco = partes[0].toIntOrNull()
                     val mb = partes[1].toIntOrNull()
-                    if (preco != null && mb != null) {
-                        pacotes.add(preco to mb)
+                    val cat = if (partes.size >= 3 && partes[2] in categorias) partes[2] else "Diário"
+                    if (preco != null && mb != null && preco > 0 && mb > 0) {
+                        pacotes.add(PacoteTabela(preco, mb, cat))
                     }
                 }
             }
         }
 
         fun guardarPacotes() {
-            val dados = pacotes.joinToString(";") { "${it.first}:${it.second}" }
+            val dados = pacotes.joinToString(";") { "${it.preco}:${it.mb}:${it.cat}" }
             prefs.edit().putString("tabela_pacotes", dados).apply()
+        }
+
+        fun formatarVolume(mb: Int): String {
+            return if (mb >= 1000) {
+                if (mb % 1000 == 0) "${mb / 1000} GB"
+                else String.format("%.1f GB", mb / 1000.0)
+            } else {
+                "$mb MB"
+            }
+        }
+
+        fun lerCustosFixos(): Map<Int, Double> {
+            val mapa = mutableMapOf<Int, Double>()
+            val texto = prefs.getString("tabela_custos", "") ?: ""
+            texto.lines().forEach { linha ->
+                val p = linha.split("=")
+                if (p.size == 2) {
+                    val preco = p[0].trim().toIntOrNull()
+                    val custo = p[1].trim().replace(",", ".").toDoubleOrNull()
+                    if (preco != null && custo != null) mapa[preco] = custo
+                }
+            }
+            return mapa
+        }
+
+        fun calcularLucro(p: PacoteTabela): Double {
+            val fixos = lerCustosFixos()
+            val custoGb = (prefs.getString("tabela_custo_gb", "") ?: "")
+                .replace(",", ".")
+                .toDoubleOrNull() ?: 0.0
+            val custo = fixos[p.preco] ?: ((p.mb / 1000.0) * custoGb)
+            return kotlin.math.round((p.preco - custo) * 10.0) / 10.0
+        }
+
+        fun formatarLucro(valor: Double): String {
+            val txtVal = if (valor % 1.0 == 0.0) valor.toInt().toString() else String.format("%.1f", valor)
+            return if (valor >= 0) "+$txtVal MT" else "$txtVal MT"
         }
 
         fun campo(hintTexto: String, valor: String = ""): EditText {
@@ -6051,225 +6099,346 @@ private fun testarVoz() {
             }
         }
 
-        content.addView(txt("Tabela de preços", 20f, white, true))
-        content.addView(txt("Pacotes e custos de venda", 12f, lightBlue))
-
-        val cartao = cardBox(cardDark, borderBlue)
-        var expandida = false
-
-        val titulo = LinearLayout(this).apply {
+        // Cabeçalho com botão recuar + ações
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(12))
         }
 
-        titulo.addView(txt("☷", 23f, green, true))
+        val btnVoltar = TextView(this).apply {
+            text = "←"
+            textSize = 18f
+            setTextColor(white)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = roundRect(cardDark, borderBlue, 12)
+            setOnClickListener {
+                // Troca por navegarPara("Início") se preferires ir direto ao dashboard
+                onBackPressedDispatcher.onBackPressed()
+            }
+        }
+        header.addView(btnVoltar, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(10) })
 
-        val tituloTexto = LinearLayout(this).apply {
+        val headerTitulos = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, 0, 0)
         }
-        tituloTexto.addView(txt("Tabela de preços", 17f, white, true))
-
-        val estado = txt(
-            if (pacotes.isEmpty()) "● Sem pacotes" else "● ${pacotes.size} pacotes",
-            13f,
-            yellow
-        )
-        tituloTexto.addView(estado)
-        titulo.addView(tituloTexto, LinearLayout.LayoutParams(0, -2, 1f))
-
-        val seta = txt("⌄", 22f, lightBlue, true)
-        titulo.addView(seta)
-        cartao.addView(titulo)
-
-        val area = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(15), 0, 0)
-            visibility = View.GONE
-        }
-        cartao.addView(area)
+        headerTitulos.addView(txt("Tabela de Preços", 18f, white, true))
+        val subContagem = txt("NGUIRAZE NET • ${pacotes.size} pacotes", 11.5f, lightBlue)
+        headerTitulos.addView(subContagem)
+        header.addView(headerTitulos, LinearLayout.LayoutParams(0, -2, 1f))
 
         var abrirEditor: ((Int?) -> Unit)? = null
+        var abrirImportacao: (() -> Unit)? = null
 
-        fun atualizarLista() {
-            area.removeAllViews()
-            estado.text = if (pacotes.isEmpty()) "● Sem pacotes" else "● ${pacotes.size} pacotes"
+        val btnImportar = TextView(this).apply {
+            text = "Importar"
+            textSize = 11.5f
+            setTextColor(white)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundRect(cardDark, borderBlue, 10)
+            setOnClickListener { abrirImportacao?.invoke() }
+        }
+        header.addView(btnImportar, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
 
-            if (pacotes.isEmpty()) {
-                area.addView(
-                    txt("Nenhum pacote. Importa uma tabela ou adiciona um pacote.", 13f, lightBlue)
-                )
-            }
+        val btnNovo = TextView(this).apply {
+            text = "+ Novo"
+            textSize = 11.5f
+            setTextColor(Color.BLACK)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+            background = roundRect(green, green, 10)
+            setOnClickListener { abrirEditor?.invoke(null) }
+        }
+        header.addView(btnNovo)
+        content.addView(header)
 
-            pacotes.forEachIndexed { indice, pacote ->
-                val linha = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(10), dp(10), dp(10), dp(10))
-                    background = roundRect(cardNavy, borderBlue, 10)
-                }
+        // Barra das 4 categorias (sem "Todos")
+        val rowCats = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        content.addView(rowCats)
 
-                val informacao = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(txt("${pacote.first} MT", 16f, white, true))
-                    addView(txt("${pacote.second} MB", 13f, green))
-                }
-                linha.addView(informacao, LinearLayout.LayoutParams(0, -2, 1f))
+        // Linha resumo da categoria
+        val rowResumo = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, dp(2), dp(8))
+        }
+        val txtCatLabel = txt("", 12f, lightBlue)
+        val txtLucroMed = txt("", 12f, green, true)
+        rowResumo.addView(txtCatLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        rowResumo.addView(txtLucroMed)
+        content.addView(rowResumo)
 
-                linha.addView(
-                    smallActionBtn("Editar", cyan) { abrirEditor?.invoke(indice) }
-                )
-                linha.addView(
-                    smallActionBtn(" X ", red) {
-                        pacotes.removeAt(indice)
-                        guardarPacotes()
-                        atualizarLista()
-                    }
-                )
+        // Banner Desfazer
+        var ultimoApagado: Pair<Int, PacoteTabela>? = null
+        val bannerDesfazer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(9), dp(10), dp(9))
+            background = roundRect(cardNavy, cyan, 10)
+            visibility = View.GONE
+        }
+        val txtDesfazer = txt("Pacote removido", 12f, white)
+        bannerDesfazer.addView(txtDesfazer, LinearLayout.LayoutParams(0, -2, 1f))
+        val btnDesfazer = TextView(this).apply {
+            text = "Desfazer"
+            textSize = 11.5f
+            setTextColor(Color.BLACK)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = roundRect(cyan, cyan, 8)
+        }
+        bannerDesfazer.addView(btnDesfazer)
+        content.addView(bannerDesfazer, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
 
-                val params = LinearLayout.LayoutParams(-1, -2)
-                params.bottomMargin = dp(7)
-                area.addView(linha, params)
-            }
+        // Container dos bilhetes
+        val listaContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        content.addView(listaContainer)
 
-            val importar = TextView(this).apply {
-                text = "Importar tabela"
-                textSize = 16f
-                setTextColor(Color.BLACK)
-                setTypeface(null, Typeface.BOLD)
-                gravity = Gravity.CENTER
-                setPadding(0, dp(17), 0, dp(17))
-                background = roundRect(green, green, 18)
-                setOnClickListener {
-                    val entrada = EditText(this@MainActivity).apply {
-                        hint = "Exemplo:\n10=450\n15=650\n20=900"
-                        setTextColor(white)
-                        setHintTextColor(lightBlue)
-                        minLines = 5
-                        gravity = Gravity.TOP
-                        setPadding(dp(12), dp(12), dp(12), dp(12))
-                        background = roundRect(bgTop, borderBlue, 12)
-                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                    }
+        fun atualizarTudo() {
+            subContagem.text = "NGUIRAZE NET • ${pacotes.size} pacotes"
 
-                    android.app.AlertDialog.Builder(
-                        this@MainActivity,
-                        android.R.style.Theme_DeviceDefault_Dialog_Alert
+            // Renderiza pills das categorias
+            rowCats.removeAllViews()
+            categorias.forEachIndexed { i, cat ->
+                val ativa = cat == tabelaCategoriaAtual
+                val pill = TextView(this).apply {
+                    text = cat
+                    textSize = 12f
+                    setTextColor(if (ativa) Color.BLACK else lightBlue)
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    background = roundRect(
+                        if (ativa) white else cardDark,
+                        if (ativa) white else borderBlue,
+                        18
                     )
-                        .setTitle("Importar pacotes")
-                        .setMessage("Um pacote por linha: preço=MB")
-                        .setView(entrada)
-                        .setNegativeButton("Cancelar", null)
-                        .setPositiveButton("Importar") { _, _ ->
-                            var quantidade = 0
-                            entrada.text.toString().lines().forEach { texto ->
-                                val partes = texto.trim().split("=")
-                                if (partes.size == 2) {
-                                    val preco = partes[0].trim().toIntOrNull()
-                                    val mb = partes[1].trim().toIntOrNull()
-                                    if (preco != null && mb != null && preco > 0 && mb > 0) {
-                                        pacotes.removeAll { it.first == preco }
-                                        pacotes.add(preco to mb)
-                                        quantidade++
-                                    }
-                                }
-                            }
-                            guardarPacotes()
-                            atualizarLista()
-                            Toast.makeText(
-                                this@MainActivity,
-                                "$quantidade pacotes importados",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                    setOnClickListener {
+                        tabelaCategoriaAtual = cat
+                        atualizarTudo()
+                    }
+                }
+                rowCats.addView(
+                    pill,
+                    LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        if (i < categorias.lastIndex) rightMargin = dp(6)
+                    }
+                )
+            }
+
+            val filtrados = pacotes.mapIndexed { idx, p -> idx to p }
+                .filter { it.second.cat == tabelaCategoriaAtual }
+            val corAcento = coresCat[tabelaCategoriaAtual] ?: green
+
+            txtCatLabel.text = "Pacotes • $tabelaCategoriaAtual (${filtrados.size})"
+            val lucroMedio = if (filtrados.isNotEmpty()) {
+                filtrados.map { calcularLucro(it.second) }.average()
+            } else 0.0
+            txtLucroMed.text = "Lucro méd.: ${formatarLucro(lucroMedio)}"
+            txtLucroMed.setTextColor(if (lucroMedio >= 0) green else red)
+
+            listaContainer.removeAllViews()
+            if (filtrados.isEmpty()) {
+                listaContainer.addView(
+                    txt("Nenhum pacote em $tabelaCategoriaAtual. Toca em + Novo ou Importar.", 12.5f, lightBlue).apply {
+                        gravity = Gravity.CENTER
+                        setPadding(dp(10), dp(24), dp(10), dp(24))
+                    }
+                )
+            } else {
+                filtrados.forEach { (indiceReal, pacote) ->
+                    val lucro = calcularLucro(pacote)
+
+                    val ticket = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = roundRect(cardDark, borderBlue, 14)
+                        setOnClickListener { abrirEditor?.invoke(indiceReal) }
+                    }
+
+                    // Barra lateral colorida
+                    val barra = View(this).apply {
+                        setBackgroundColor(corAcento)
+                    }
+                    ticket.addView(barra, LinearLayout.LayoutParams(dp(5), -1))
+
+                    val corpo = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(12), dp(12), dp(10), dp(12))
+                    }
+
+                    val colEsq = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                    }
+                    colEsq.addView(
+                        TextView(this).apply {
+                            text = formatarVolume(pacote.mb)
+                            textSize = 19f
+                            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                            setTextColor(white)
                         }
-                        .show()
+                    )
+
+                    val meta = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, dp(3), 0, 0)
+                    }
+                    meta.addView(txt("${pacote.cat}  •  ", 11f, lightBlue))
+                    meta.addView(
+                        txt(formatarLucro(lucro), 11f, if (lucro >= 0) green else red, true)
+                    )
+                    colEsq.addView(meta)
+                    corpo.addView(colEsq, LinearLayout.LayoutParams(0, -2, 1f))
+
+                    // Selo do preço
+                    val pillPreco = TextView(this).apply {
+                        text = "${pacote.preco} MT"
+                        textSize = 13.5f
+                        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                        setTextColor(cyan)
+                        setPadding(dp(10), dp(6), dp(10), dp(6))
+                        background = roundRect(bgTop, borderBlue, 10)
+                    }
+                    corpo.addView(pillPreco, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+
+                    // Botão lixo
+                    val btnLixo = TextView(this).apply {
+                        text = "🗑"
+                        textSize = 15f
+                        gravity = Gravity.CENTER
+                        background = roundRect(Color.parseColor("#1F1215"), red, 9)
+                        setOnClickListener {
+                            ultimoApagado = indiceReal to pacote
+                            pacotes.removeAt(indiceReal)
+                            guardarPacotes()
+                            txtDesfazer.text = "Pacote ${pacote.preco} MT removido"
+                            bannerDesfazer.visibility = View.VISIBLE
+                            atualizarTudo()
+                        }
+                    }
+                    corpo.addView(btnLixo, LinearLayout.LayoutParams(dp(34), dp(34)))
+
+                    ticket.addView(corpo, LinearLayout.LayoutParams(0, -2, 1f))
+                    listaContainer.addView(
+                        ticket,
+                        LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+                    )
                 }
             }
-            area.addView(importar)
+        }
 
-            val adicionar = TextView(this).apply {
-                text = "+  Adicionar pacote manualmente"
-                textSize = 15f
-                setTextColor(green)
-                setTypeface(null, Typeface.BOLD)
-                gravity = Gravity.CENTER
-                setPadding(0, dp(17), 0, dp(17))
-                background = roundRect(bgTop, green, 18)
-                setOnClickListener { abrirEditor?.invoke(null) }
+        btnDesfazer.setOnClickListener {
+            ultimoApagado?.let { (idx, item) ->
+                val pos = idx.coerceIn(0, pacotes.size)
+                pacotes.add(pos, item)
+                guardarPacotes()
+                ultimoApagado = null
+                bannerDesfazer.visibility = View.GONE
+                atualizarTudo()
             }
-            area.addView(adicionar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        }
 
-            area.addView(
-                txt("Custo por pacote (um por linha: preço=custo, ex.: 10=7)", 12f, lightBlue).apply {
-                    setPadding(0, dp(15), 0, dp(6))
-                }
-            )
-
-            val custos = EditText(this).apply {
-                hint = "Ex: 10=7\n177=140"
+        abrirImportacao = {
+            val entrada = EditText(this@MainActivity).apply {
+                hint = "Exemplo:\n10=450\n15=650\n20=900"
                 setTextColor(white)
                 setHintTextColor(lightBlue)
-                setText(prefs.getString("tabela_custos", "") ?: "")
-                minLines = 4
+                minLines = 5
                 gravity = Gravity.TOP
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = roundRect(bgTop, borderBlue, 12)
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-
-                addTextChangedListener(object : TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                        prefs.edit().putString("tabela_custos", s.toString()).apply()
-                    }
-                    override fun afterTextChanged(s: Editable?) {}
-                })
             }
-            area.addView(custos)
 
-            area.addView(
-                txt("Custo por GB para os pacotes que não estão acima (MT)", 12f, lightBlue).apply {
-                    setPadding(0, dp(15), 0, dp(6))
-                }
+            android.app.AlertDialog.Builder(
+                this@MainActivity,
+                android.R.style.Theme_DeviceDefault_Dialog_Alert
             )
-
-            val custoGb = campo("Ex: 12", prefs.getString("tabela_custo_gb", "") ?: "")
-            custoGb.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    prefs.edit().putString("tabela_custo_gb", s.toString()).apply()
+                .setTitle("Importar em $tabelaCategoriaAtual")
+                .setMessage("Um pacote por linha: preço=MB")
+                .setView(entrada)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Importar") { _, _ ->
+                    var quantidade = 0
+                    entrada.text.toString().lines().forEach { texto ->
+                        val partes = texto.trim().split("=")
+                        if (partes.size == 2) {
+                            val preco = partes[0].trim().toIntOrNull()
+                            val mb = partes[1].trim().toIntOrNull()
+                            if (preco != null && mb != null && preco > 0 && mb > 0) {
+                                pacotes.removeAll { it.preco == preco && it.cat == tabelaCategoriaAtual }
+                                pacotes.add(PacoteTabela(preco, mb, tabelaCategoriaAtual))
+                                quantidade++
+                            }
+                        }
+                    }
+                    guardarPacotes()
+                    atualizarTudo()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "$quantidade pacotes importados",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
-                override fun afterTextChanged(s: Editable?) {}
-            })
-            area.addView(custoGb)
+                .show()
         }
 
         abrirEditor = { indice ->
             val precoCampo = campo("Preço em MT")
             val mbCampo = campo("Quantidade em MB")
+            var catSelecionada = tabelaCategoriaAtual
+
             if (indice != null) {
-                precoCampo.setText(pacotes[indice].first.toString())
-                mbCampo.setText(pacotes[indice].second.toString())
+                val p = pacotes[indice]
+                precoCampo.setText(p.preco.toString())
+                mbCampo.setText(p.mb.toString())
+                catSelecionada = p.cat
             }
+
+            val spinnerCat = Spinner(this).apply {
+                adapter = ArrayAdapter(
+                    this@MainActivity,
+                    android.R.layout.simple_spinner_dropdown_item,
+                    categorias
+                )
+                setSelection(categorias.indexOf(catSelecionada).coerceAtLeast(0))
+            }
+
             val formulario = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(20), dp(8), dp(20), dp(8))
+                setPadding(dp(20), dp(10), dp(20), dp(6))
                 addView(precoCampo)
                 addView(mbCampo, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                addView(txt("Categoria", 12f, lightBlue).apply { setPadding(0, dp(10), 0, dp(4)) })
+                addView(spinnerCat)
             }
+
             android.app.AlertDialog.Builder(
                 this,
                 android.R.style.Theme_DeviceDefault_Dialog_Alert
             )
-                .setTitle(if (indice == null) "Adicionar pacote" else "Editar pacote")
+                .setTitle(if (indice == null) "Novo pacote" else "Editar pacote")
                 .setView(formulario)
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Guardar") { _, _ ->
                     val preco = precoCampo.text.toString().toIntOrNull()
                     val mb = mbCampo.text.toString().toIntOrNull()
+                    val catFinal = categorias[spinnerCat.selectedItemPosition]
                     if (preco != null && mb != null && preco > 0 && mb > 0) {
-                        if (indice == null) pacotes.add(preco to mb) else pacotes[indice] = preco to mb
+                        val novo = PacoteTabela(preco, mb, catFinal)
+                        if (indice == null) pacotes.add(novo) else pacotes[indice] = novo
+                        tabelaCategoriaAtual = catFinal
                         guardarPacotes()
-                        atualizarLista()
+                        atualizarTudo()
                     } else {
                         Toast.makeText(
                             this@MainActivity,
@@ -6281,15 +6450,82 @@ private fun testarVoz() {
                 .show()
         }
 
-        titulo.setOnClickListener {
-            expandida = !expandida
-            area.visibility = if (expandida) View.VISIBLE else View.GONE
-            seta.text = if (expandida) "⌃" else "⌄"
+        // Secção recolhível de Custos (mantém estado mesmo com auto-refresh)
+        val cartaoCustos = cardBox(cardDark, borderBlue)
+        val headCustos = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val custosTxt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        custosTxt.addView(txt("Configuração de Custos", 14.5f, white, true))
+        val subCustos = txt(
+            "Custo/GB: ${prefs.getString("tabela_custo_gb", "12") ?: "12"} MT • Recálculo automático",
+            11.5f,
+            lightBlue
+        )
+        custosTxt.addView(subCustos)
+        headCustos.addView(custosTxt, LinearLayout.LayoutParams(0, -2, 1f))
+        val setaCustos = txt(if (tabelaCustosAbertos) "⌃" else "⌄", 20f, lightBlue, true)
+        headCustos.addView(setaCustos)
+        cartaoCustos.addView(headCustos)
+
+        val bodyCustos = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, 0)
+            visibility = if (tabelaCustosAbertos) View.VISIBLE else View.GONE
         }
 
-        atualizarLista()
-        content.addView(cartao)
+        bodyCustos.addView(txt("Custo por pacote (preço=custo, ex.: 10=7)", 12f, lightBlue).apply {
+            setPadding(0, 0, 0, dp(6))
+        })
+        val custos = EditText(this).apply {
+            hint = "Ex: 10=7\n177=140"
+            setTextColor(white)
+            setHintTextColor(lightBlue)
+            setText(prefs.getString("tabela_custos", "") ?: "")
+            minLines = 3
+            gravity = Gravity.TOP
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundRect(bgTop, borderBlue, 12)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    prefs.edit().putString("tabela_custos", s.toString()).apply()
+                    atualizarTudo()
+                }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+        }
+        bodyCustos.addView(custos)
+
+        bodyCustos.addView(txt("Custo por GB padrão (MT)", 12f, lightBlue).apply {
+            setPadding(0, dp(12), 0, dp(6))
+        })
+        val custoGb = campo("Ex: 12", prefs.getString("tabela_custo_gb", "") ?: "")
+        custoGb.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                prefs.edit().putString("tabela_custo_gb", s.toString()).apply()
+                subCustos.text = "Custo/GB: ${s.toString().ifBlank { "0" }} MT • Recálculo automático"
+                atualizarTudo()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        bodyCustos.addView(custoGb)
+        cartaoCustos.addView(bodyCustos)
+
+        headCustos.setOnClickListener {
+            tabelaCustosAbertos = !tabelaCustosAbertos
+            bodyCustos.visibility = if (tabelaCustosAbertos) View.VISIBLE else View.GONE
+            setaCustos.text = if (tabelaCustosAbertos) "⌃" else "⌄"
+        }
+
+        atualizarTudo()
+        content.addView(cartaoCustos, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
     }
+
+
 
 
     // ============================================================
