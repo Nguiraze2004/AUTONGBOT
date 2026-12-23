@@ -1735,7 +1735,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             }
             gridRow2.addView(
                 criarKpiCard(
-                    "Na Vez",
+                    "Na vez",
                     agenteDaVezNome,
                     "⚡",
                     cIndigoBadge,
@@ -1743,19 +1743,42 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 ),
                 LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) }
             )
+
+                        val cardAguardando = criarKpiCard(
+                "Aguardando",
+                "$qtdRetidos",
+                "◷",
+                cOrangeBadge,
+                if (qtdRetidos > 0) yellow else white
+            ).apply {
+                setOnClickListener {
+                    if (qtdRetidos == 0) {
+                        Toast.makeText(this@MainActivity, "Nenhum pedido retido na Central.", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Pedidos Aguardando ($qtdRetidos)")
+                        .setMessage("Queres tentar despachar novamente para o agente online ou limpar os pedidos retidos?")
+                        .setPositiveButton("Despachar agora") { _, _ ->
+                            SmsOperadoraReceiver.processarPedidosRetidosCentral(this@MainActivity)
+                            navegarPara("Conexao")
+                        }
+                        .setNegativeButton("Limpar retidos") { _, _ ->
+                            getSharedPreferences("nguiraze_net_dados", Context.MODE_PRIVATE)
+                                .edit()
+                                .remove("central_pedidos_pendentes")
+                                .commit()
+                            Toast.makeText(this@MainActivity, "Pedidos retidos limpos.", Toast.LENGTH_SHORT).show()
+                            navegarPara("Conexao")
+                        }
+                        .setNeutralButton("Cancelar", null)
+                        .show()
+                }
+            }
+
             gridRow2.addView(
-                criarKpiCard(
-                    "Aguardando",
-                    "$qtdRetidos",
-                    "◷",
-                    cOrangeBadge,
-                    if (qtdRetidos > 0) yellow else white
-                ),
+                cardAguardando,
                 LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) }
-            )
-            content.addView(
-                gridRow2,
-                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) }
             )
 
             // ------------------------------------------------------------
