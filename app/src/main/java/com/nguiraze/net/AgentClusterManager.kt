@@ -24,7 +24,7 @@ object AgentClusterManager {
     const val PAPEL_EXECUTOR = "EXECUTOR"
 
     // Se o executor não enviar heartbeat há mais de 45s, é considerado OFFLINE
-    const val HEARTBEAT_TIMEOUT_MS = 45_000L
+    const val HEARTBEAT_TIMEOUT_MS = 120_000L
 
     data class AgenteInfo(
         val agenteId: String,          // Ex: "AGENTE_1", "AGENTE_2"
