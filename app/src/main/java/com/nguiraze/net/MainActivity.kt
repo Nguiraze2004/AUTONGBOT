@@ -3010,11 +3010,11 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
 
                 val cardAgente = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
                     background = roundRect(
                         cardDark,
                         if (onlineAgente) Color.rgb(48, 150, 105) else borderBlue,
-                        18
+                        16
                     )
                 }
 
@@ -3023,7 +3023,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                     gravity = Gravity.CENTER_VERTICAL
                 }
 
-                val badgeSigla = txt(agente.sigla, 15f, white, true).apply {
+                val badgeSigla = txt(agente.sigla, 13f, white, true).apply {
                     gravity = Gravity.CENTER
                     background = oval(
                         if (onlineAgente) Color.rgb(14, 72, 52)
@@ -3034,18 +3034,18 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
 
                 val colTit = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(9), 0, 0, 0)
+                    setPadding(dp(7), 0, 0, 0)
 
-                    addView(txt(agente.nome, 13f, white, true).apply {
+                    addView(txt(agente.nome, 12f, white, true).apply {
                         maxLines = 1
                     })
 
-                    addView(txt("#${agente.id}", 11f, lightBlue))
+                    addView(txt("#${agente.id}", 10f, lightBlue))
                 }
 
                 topo.addView(
                     badgeSigla,
-                    LinearLayout.LayoutParams(dp(44), dp(44))
+                    LinearLayout.LayoutParams(dp(34), dp(34))
                 )
 
                 topo.addView(
@@ -3061,19 +3061,20 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                     fundoEstado,
                     Color.TRANSPARENT
                 ).apply {
-                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                    setPadding(dp(7), dp(2), dp(7), dp(2))
                 }
 
                 cardAgente.addView(
                     pillEstado,
                     LinearLayout.LayoutParams(-2, -2).apply {
-                        topMargin = dp(10)
+                        topMargin = dp(6)
                     }
                 )
 
                 val separador = View(this).apply {
                     setBackgroundColor(borderBlue)
                 }
+
 
                 cardAgente.addView(
                     separador,
