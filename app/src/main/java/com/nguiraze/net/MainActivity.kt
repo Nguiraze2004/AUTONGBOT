@@ -1884,14 +1884,62 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 }
                 cardAg.addView(topAg)
 
-                // Linha SIMs + Device ID
-                val devInfo = if (ag.deviceIdVinculado.isBlank()) "Aguardando aparelho" else ag.deviceIdVinculado.take(14)
+               // Caixa SIMs (SIM1/SIM2 à esquerda + Total/20 à direita)
+                val totalSims = ag.sim1Usados + ag.sim2Usados
+                val limiteSims = 20
+                val corTotalSims = if (totalSims >= 15) {
+                    Color.parseColor("#F59E0B") // Laranja/Amarelo quando perto do limite
+                } else {
+                    Color.parseColor("#38BDF8") // Azul/Ciano quando baixo
+                }
+
+                val caixaSims = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    background = roundRect(
+                        Color.parseColor("#0B0F17"),
+                        Color.parseColor("#1E293B"),
+                        10
+                    )
+                }
+
+                val colSimsEsq = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                }
+                colSimsEsq.addView(
+                    TextView(this).apply {
+                        text = "SIM1: ${ag.sim1Usados}"
+                        textSize = 11f
+                        typeface = Typeface.MONOSPACE
+                        setTextColor(Color.parseColor("#CBD5E1"))
+                    }
+                )
+                colSimsEsq.addView(
+                    TextView(this).apply {
+                        text = "SIM2: ${ag.sim2Usados}"
+                        textSize = 11f
+                        typeface = Typeface.MONOSPACE
+                        setTextColor(Color.parseColor("#CBD5E1"))
+                        setPadding(0, dp(2), 0, 0)
+                    }
+                )
+                caixaSims.addView(colSimsEsq, LinearLayout.LayoutParams(0, -2, 1f))
+
+                val txtTotalSims = TextView(this).apply {
+                    text = "$totalSims/$limiteSims"
+                    textSize = 17f
+                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                    setTextColor(corTotalSims)
+                }
+                caixaSims.addView(txtTotalSims, LinearLayout.LayoutParams(-2, -2))
+
                 cardAg.addView(
-                    txt(
-                        "SIM1: ${ag.sim1Usados} | SIM2: ${ag.sim2Usados} • $devInfo",
-                        10.5f,
-                        lightBlue
-                    ).apply { setPadding(0, dp(8), 0, dp(10)) }
+                    caixaSims,
+                    LinearLayout.LayoutParams(-1, -2).apply {
+                        topMargin = dp(8)
+                        bottomMargin = dp(10)
+                    }
                 )
 
                 // Rodapé: ● Online / ● Offline + Pill Na vez
@@ -1945,6 +1993,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 scrollAgentes,
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
             )
+
 
             // ------------------------------------------------------------
             // 6. FORMULÁRIO EXPANSÍVEL: CADASTRAR / ATUALIZAR AGENTE
