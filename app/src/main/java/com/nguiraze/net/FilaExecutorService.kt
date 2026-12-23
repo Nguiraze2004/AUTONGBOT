@@ -1023,7 +1023,7 @@ class FilaExecutorService : Service() {
                     ?.firstOrNull { it.simSlotIndex == indiceSlot }
                 ?: return null
 
-            val contas = telecomManager.callCapablePhoneAccounts
+                        val contas = telecomManager.callCapablePhoneAccounts
             var contaEncontrada = contas.firstOrNull { handle ->
                 try {
                     val telefone = telephonyManager?.createForPhoneAccountHandle(handle) ?: return@firstOrNull false
@@ -1038,9 +1038,11 @@ class FilaExecutorService : Service() {
                     val conta = try { telecomManager.getPhoneAccount(handle) } catch (_: Exception) { null }
                     val idConta = handle.id ?: ""
                     val icc = subscription.iccId ?: ""
-                    idConta.contains(icc.takeLast(4)) ||
-                        idConta.contains(subscription.subscriptionId.toString()) ||
-                        conta?.subscriptionAddress?.encodedSchemeSpecificPart == icc
+                    val subId = subscription.subscriptionId.toString()
+
+                    (icc.length >= 4 && idConta.contains(icc.takeLast(4))) ||
+                        idConta.contains(subId) ||
+                        (icc.isNotBlank() && conta?.subscriptionAddress?.encodedSchemeSpecificPart == icc)
                 }
             }
 
@@ -1054,6 +1056,7 @@ class FilaExecutorService : Service() {
             null
         }
     }
+
 
     private fun iniciarUssd(
         codigoUssd: String,
