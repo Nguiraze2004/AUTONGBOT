@@ -6381,7 +6381,8 @@ onBackPressed()
                     var quantidade = 0
                     entrada.text.toString().lines().forEach { texto ->
                         val partes = texto.trim().split("=")
-                        if (partes.size == 2) {
+                        if (partes.size >= 2) {
+
                             val preco = partes[0].trim().toIntOrNull()
                             val mb = partes[1].trim().toIntOrNull()
                             if (preco != null && mb != null && preco > 0 && mb > 0) {
