@@ -3094,7 +3094,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 }
 
                 rodapeVendas.addView(
-                    txt("vendas", 11f, lightBlue),
+                    txt("vendas", 10f, lightBlue),
                     LinearLayout.LayoutParams(0, -2, 1f)
                 )
 
