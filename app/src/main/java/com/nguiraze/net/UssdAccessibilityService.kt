@@ -1081,7 +1081,7 @@ return
                 envioEmAndamento = false
             }
 
-        }, atrasoEnviar())
+        }, atrasoEnviarPorEtapa(passoDoEnvio))
     }
 
 // ============================================================
