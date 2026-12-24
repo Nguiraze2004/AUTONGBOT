@@ -55,10 +55,6 @@ class UssdAccessibilityService : AccessibilityService() {
     // CONFIGURAÇÃO DE VELOCIDADE USSD
     // ============================================================
 
-    private fun intervaloLeitura(): Long {
-    return 20L
-    }
-
     private fun atrasoEnviar(): Long {
     return when (
         velocidadePrefs.getString("modo_velocidade_ussd", "automatico")
@@ -68,13 +64,29 @@ class UssdAccessibilityService : AccessibilityService() {
         "ultra" -> 100L
         else -> 750L
     }
-    }
-    
+}
 
-    private fun maxTentativas(): Int {
-        return (TEMPO_LIMITE_LEITURA_MS / intervaloLeitura())
-            .toInt().coerceAtLeast(1)
+private fun atrasoEnviarPorEtapa(passo: Int): Long {
+    return when (
+        velocidadePrefs.getString("modo_velocidade_ussd", "automatico")
+    ) {
+        "seguro" -> 900L
+        "rapido" -> 0L
+        "ultra" -> 100L
+        else -> when (passo) {
+            1 -> 900L
+            2 -> 650L
+            3 -> 450L
+            4 -> 350L
+            else -> 500L
+        }
     }
+}
+
+private fun maxTentativas(): Int {
+    return (TEMPO_LIMITE_LEITURA_MS / intervaloLeitura())
+        .toInt().coerceAtLeast(1)
+}
 
     // ============================================================
     // OUTROS RECURSOS
