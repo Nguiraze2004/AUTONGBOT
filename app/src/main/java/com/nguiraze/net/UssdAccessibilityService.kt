@@ -56,14 +56,7 @@ class UssdAccessibilityService : AccessibilityService() {
     // ============================================================
 
     private fun intervaloLeitura(): Long {
-        return when (
-            velocidadePrefs.getString("modo_velocidade_ussd", "automatico")
-        ) {
-            "seguro" -> 900L
-            "rapido" -> 400L
-            "ultra" -> 250L
-            else -> 650L
-        }
+    return 20L
     }
 
     private fun atrasoEnviar(): Long {
