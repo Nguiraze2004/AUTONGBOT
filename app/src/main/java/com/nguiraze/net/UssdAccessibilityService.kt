@@ -1152,7 +1152,7 @@ return
         } finally {
             consultaSimEnvioEmAndamento = false
         }
-    }, atrasoEnviar())
+    }, atrasoEnviarPorEtapa(consultaSimPasso))
 }
 
     // ============================================================
