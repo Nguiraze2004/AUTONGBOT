@@ -643,6 +643,10 @@ return
             "servico temporariamente indisponivel",
             "limite diario atingido",
             "limite excedido"
+            "atingiste o limite diario de 10 transferencias de megas",
+            "atingiste o limite diario",
+            "tenta novamente amanha",
+            "limite diario de 10 transferencias"
         )
 
         val mensagemFalha =
