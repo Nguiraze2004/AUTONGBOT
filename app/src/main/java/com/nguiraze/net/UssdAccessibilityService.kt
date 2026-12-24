@@ -20,7 +20,7 @@ class UssdAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "NGUIRAZE_USSD"
-        private const val TEMPO_LIMITE_LEITURA_MS = 32500L
+        private const val TEMPO_LIMITE_LEITURA_MS = 10000L
 
         const val EXTRA_PEDIDO_ID = "extra_pedido_id"
         const val EXTRA_ESTADO_USSD = "extra_estado_ussd"
