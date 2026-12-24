@@ -1107,17 +1107,22 @@ class FilaExecutorService : Service() {
     // NOVO DIA
     // ============================================================
 
-    private fun verificarNovoDia() {
-        val hoje = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        val dataGuardada = preferencias.getString("data_contadores", "") ?: ""
-        if (dataGuardada != hoje) {
-            preferencias.edit()
-                .putInt("sim1_usados", 0)
-                .putInt("sim2_usados", 0)
-                .putString("data_contadores", hoje)
-                .commit()
-        }
+   private fun verificarNovoDia() {
+    val hoje = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+    val dataGuardada = preferencias.getString("data_contadores", "") ?: ""
+
+    if (dataGuardada != hoje) {
+        preferencias.edit()
+            .putInt("sim1_usados", 0)
+            .putInt("sim2_usados", 0)
+            .putBoolean("sim1_limite_operadora", false)
+            .putBoolean("sim2_limite_operadora", false)
+            .putString("data_contadores", hoje)
+            .commit()
+
+        Log.i(TAG, "Novo dia: contadores reiniciados e limites dos SIMs libertados.")
     }
+}
 
     // ============================================================
     // RECEIVER
