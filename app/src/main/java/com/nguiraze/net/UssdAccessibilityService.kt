@@ -837,17 +837,40 @@ encerrarExecucao(
             .coerceIn(1, 2)
 
         val chave = if (sim == 1) {
-            "sim1_numero"
-        } else {
-            "sim2_numero"
-        }
+    "sim1_numero"
+} else {
+    "sim2_numero"
+}
 
-        getSharedPreferences(
-            "nguiraze_net_dados",
-            MODE_PRIVATE
-        ).edit()
-            .putString(chave, numero)
-            .commit()
+val prefsDados = getSharedPreferences(
+    "nguiraze_net_dados",
+    MODE_PRIVATE
+)
+
+val numeroAnterior = prefsDados.getString(chave, "") ?: ""
+
+if (numeroAnterior.isNotBlank() && numeroAnterior != numero) {
+
+    val editor = prefsDados.edit()
+
+    if (sim == 1) {
+        editor
+            .putBoolean("sim1_limite_operadora", false)
+            .putInt("sim1_usados", 0)
+    } else {
+        editor
+            .putBoolean("sim2_limite_operadora", false)
+            .putInt("sim2_usados", 0)
+    }
+
+    editor.commit()
+
+    Log.i(TAG, "Novo cartão detetado no SIM $sim. Limite reiniciado.")
+}
+
+prefsDados.edit()
+    .putString(chave, numero)
+    .commit()
 
         consultaSimPrefs.edit()
             .putString("numero", numero)
