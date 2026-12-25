@@ -426,6 +426,7 @@ finalizarPedidoEContinuar(idRecebido)
             val idConfirmado = debugPrefs.getString("ultimo_id_ussd", "") ?: ""
 
             val sim = ussdPedidoPrefs.getInt("sim", 1).coerceIn(1, 2)
+            val saldoAntes = ussdPedidoPrefs.getInt("saldo_antes", -1)
             val meuAgente = AgentClusterManager.obterMeuAgenteId(this)
             val meuDevice = AgentClusterManager.obterDeviceId(this)
 
