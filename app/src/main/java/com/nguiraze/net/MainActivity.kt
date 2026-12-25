@@ -7213,13 +7213,27 @@ private fun testarVoz() {
             }
 
             addView(icon, LinearLayout.LayoutParams(dp(36), dp(36)))
+val meio = LinearLayout(this@MainActivity).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(dp(10), 0, 0, 0)
 
-            val meio = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), 0, 0, 0)
-                addView(txt(item.numeroCliente, 15f, white, true))
-                addView(txt("Megas · ${item.hora} · ${item.simInfo}", 11f, lightBlue))
-            }
+    addView(txt(item.numeroCliente, 15f, white, true))
+
+    addView(
+        txt("Megas · ${item.hora} · ${item.simInfo}", 11f, lightBlue)
+    )
+
+    addView(
+        txt(
+            if (item.saldoAntes >= 0)
+                "Saldo antes: ${item.saldoAntes} MB"
+            else
+                "Saldo antes: Não disponível",
+            11f,
+            lightBlue
+        )
+    )
+}
 
             addView(meio, LinearLayout.LayoutParams(0, -2, 1f))
 
