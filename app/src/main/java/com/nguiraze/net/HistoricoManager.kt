@@ -97,6 +97,7 @@ object HistoricoManager {
                 p[7] = pedidoId
                 if (agFinal.isNotBlank()) p[8] = agFinal
                 if (devFinal.isNotBlank()) p[9] = devFinal
+                if (saldoAntes >= 0) p[10] = saldoAntes.toString()
 
                 linhas[indice] = p.joinToString("|")
             } else {
