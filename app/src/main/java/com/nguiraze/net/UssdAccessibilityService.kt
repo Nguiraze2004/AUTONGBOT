@@ -1239,10 +1239,11 @@ return
     // ============================================================
 
     private fun encerrarExecucao(
-        motivo: String,
-        idPedido: String,
-        estadoFinal: String
-    ) {
+    motivo: String,
+    idPedido: String,
+    estadoFinal: String,
+    limiteDiario: Boolean = false
+) {
         cancelarTimers()
 
         envioEmAndamento = false
