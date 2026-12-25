@@ -596,7 +596,8 @@ private fun obterOperadoraSim(slotSim: Int): String {
                 pedidoId = item.pedidoId,
                 agenteId = item.agenteId,
                 deviceId = item.deviceId,
-                data = item.data
+                data = item.data,
+                saldoAntes = item.saldoAntes
             )
         }
     }
