@@ -78,7 +78,8 @@ data class TransacaoConcluida(
     val agenteId: String = "",
     val pedidoId: String = "",
     val deviceId: String = "",
-    val saldoAntes: Int = -1
+    val saldoAntes: Int = -1,
+    val respostaOperadora: String = ""
 )
 
 data class AgenteExecutor(
