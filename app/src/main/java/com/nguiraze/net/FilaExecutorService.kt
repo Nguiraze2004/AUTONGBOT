@@ -965,6 +965,7 @@ finalizarPedidoEContinuar(idRecebido)
             .putString("numero", numero)
             .putInt("megas", megas)
             .putInt("sim", sim)
+            .putInt("saldo_antes", saldoAntes)
             .putLong("timestamp", System.currentTimeMillis())
             .commit()
 
