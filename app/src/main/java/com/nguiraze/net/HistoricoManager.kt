@@ -19,7 +19,7 @@ object HistoricoManager {
         pedidoId: String = "",
         agenteId: String = "",
         deviceId: String = "",
-        data: String = ""
+        data: String = "",
         saldoAntes: Int = -1,
     ) {
         val prefs = context.getSharedPreferences(
