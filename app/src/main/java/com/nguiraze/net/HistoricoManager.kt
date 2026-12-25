@@ -20,6 +20,7 @@ object HistoricoManager {
         agenteId: String = "",
         deviceId: String = "",
         data: String = ""
+        saldoAntes: Int = -1
     ) {
         val prefs = context.getSharedPreferences(
             PREFS,
@@ -48,17 +49,18 @@ object HistoricoManager {
         val devFinal = deviceId.ifBlank { meuDeviceId }
 
         val novaLinha = listOf(
-            numero,
-            megas.toString(),
-            valor.toString(),
-            hora,
-            simInfo,
-            status,
-            data,
-            pedidoId,
-            agFinal,
-            devFinal
-        ).joinToString("|")
+    numero,
+    megas.toString(),
+    valor.toString(),
+    hora,
+    simInfo,
+    status,
+    data,
+    pedidoId,
+    agFinal,
+    devFinal,
+    saldoAntes.toString()
+).joinToString("|")
 
         if (pedidoId.isBlank()) {
             linhas.add(0, novaLinha)
