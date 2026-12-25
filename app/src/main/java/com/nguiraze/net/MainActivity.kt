@@ -999,7 +999,8 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                     agenteId = anterior?.agenteId
                         ?.takeIf { it.isNotBlank() } ?: "REMOTO",
                     pedidoId = id,
-                    deviceId = anterior?.deviceId ?: ""
+                    deviceId = anterior?.deviceId ?: "",
+                    saldoAntes = anterior?.saldoAntes ?: -1
                 )
             )
 
