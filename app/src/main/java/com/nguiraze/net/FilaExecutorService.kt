@@ -533,7 +533,7 @@ finalizarPedidoEContinuar(idRecebido)
                     status = statusFinal,
                     pedidoId = id,
                     agenteId = meuAgente,
-                    deviceId = meuDevice
+                    deviceId = meuDevice,
                     saldoAntes = saldoAntes
                 ) 
 
