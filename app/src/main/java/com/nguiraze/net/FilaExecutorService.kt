@@ -491,6 +491,7 @@ finalizarPedidoEContinuar(idRecebido)
                     pedidoId = id,
                     agenteId = meuAgente,
                     deviceId = meuDevice
+                    saldoAntes = saldoAntes
                 )
 
                 verificarNovoDia()
@@ -533,7 +534,8 @@ finalizarPedidoEContinuar(idRecebido)
                     pedidoId = id,
                     agenteId = meuAgente,
                     deviceId = meuDevice
-                )
+                    saldoAntes = saldoAntes
+                ) 
 
                 deveEnviarStatus = true
                 codigoStatus = if (statusFinal == "Incerto") "INCERTO" else "FALHOU"
