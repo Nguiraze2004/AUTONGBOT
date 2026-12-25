@@ -570,10 +570,10 @@ private fun carregarHistoricoTransferencias() {
             partes.size >= 11 -> partes[10].toIntOrNull() ?: -1
             else -> -1
         }
-    )
-)
-                    }
-                )
+    
+                   }
+        
+               )
             )
         }
     }
