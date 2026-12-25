@@ -759,7 +759,8 @@ finalizarPedidoEContinuar(idRecebido)
         status: String,
         pedidoId: String = "",
         agenteId: String = "",
-        deviceId: String = ""
+        deviceId: String = "",
+        saldoAntes: Int = -1
     ) {
         HistoricoManager.guardar(
             context = this,
