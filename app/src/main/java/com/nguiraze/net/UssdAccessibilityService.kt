@@ -761,6 +761,23 @@ encerrarExecucao(
         val megas =
             pedidoPrefs.getInt("megas", 0)
 
+    // Capturar o saldo apresentado pela operadora no passo 3
+      val saldoCapturado = Regex(
+    """saldo\s+de\s+dados\s*:\s*(\d+)\s*mb""",
+    RegexOption.IGNORE_CASE
+    ).find(normalizada)
+    ?.groupValues
+    ?.get(1)
+    ?.toIntOrNull()
+
+if (saldoCapturado != null) {
+    pedidoPrefs.edit()
+        .putInt("saldo_antes", saldoCapturado)
+        .apply()
+
+    Log.i(TAG, "Saldo antes capturado: $saldoCapturado MB")
+}
+
         val resposta = resolverPassoAtual(
             normalizada,
             numero,
