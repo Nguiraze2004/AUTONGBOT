@@ -508,7 +508,7 @@ private fun obterOperadoraSim(slotSim: Int): String {
     }
 
     
-private fun carregarHistoricoTransferencias() {
+     private fun carregarHistoricoTransferencias() {
     val dados = preferencias.getString(
         "historico_transferencias",
         ""
@@ -532,48 +532,45 @@ private fun carregarHistoricoTransferencias() {
 
             val formatoNovo = partes.size >= 9
 
-        concluidos.add(
-        TransacaoConcluida(
-        numeroCliente = partes[0],
-        megas = partes[1].toIntOrNull() ?: 0,
-        valorMT = partes[2].toIntOrNull() ?: 0,
-        hora = partes[3],
-        simInfo = simInfo,
-        status = partes[5],
+            concluidos.add(
+                TransacaoConcluida(
+                    numeroCliente = partes[0],
+                    megas = partes[1].toIntOrNull() ?: 0,
+                    valorMT = partes[2].toIntOrNull() ?: 0,
+                    hora = partes[3],
+                    simInfo = simInfo,
+                    status = partes[5],
 
-        data = when {
-            partes.size == 8 -> partes[6]
-            partes.size >= 10 -> partes[6]
-            else -> ""
-        },
+                    data = when {
+                        partes.size == 8 -> partes[6]
+                        partes.size >= 10 -> partes[6]
+                        else -> ""
+                    },
 
-        pedidoId = when {
-            formatoNovo && partes.size == 9 -> partes[6]
-            partes.size >= 10 -> partes[7]
-            else -> ""
-        },
+                    pedidoId = when {
+                        formatoNovo && partes.size == 9 -> partes[6]
+                        partes.size >= 10 -> partes[7]
+                        else -> ""
+                    },
 
-        agenteId = when {
-            formatoNovo && partes.size == 9 -> partes[7]
-            partes.size >= 10 -> partes[8]
-            partes.size == 8 -> partes[7]
-            else -> agenteAntigo
-        },
+                    agenteId = when {
+                        formatoNovo && partes.size == 9 -> partes[7]
+                        partes.size >= 10 -> partes[8]
+                        partes.size == 8 -> partes[7]
+                        else -> agenteAntigo
+                    },
 
-        deviceId = when {
-            formatoNovo && partes.size == 9 -> partes[8]
-            partes.size >= 10 -> partes[9]
-            else -> ""
-        },
+                    deviceId = when {
+                        formatoNovo && partes.size == 9 -> partes[8]
+                        partes.size >= 10 -> partes[9]
+                        else -> ""
+                    },
 
-        saldoAntes = when {
-            partes.size >= 11 -> partes[10].toIntOrNull() ?: -1
-            else -> -1
-        }
-    
-                   }
-        
-               )
+                    saldoAntes = when {
+                        partes.size >= 11 -> partes[10].toIntOrNull() ?: -1
+                        else -> -1
+                    }
+                )
             )
         }
     }
