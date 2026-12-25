@@ -729,11 +729,18 @@ return
                     )
                     .commit()
 
-                encerrarExecucao(
-                    if (mensagemFalha) "FALHOU" else "RESULTADO_INCERTO",
-                    idAtual,
-                    estadoFinal
-                )
+    val limiteDiarioOperadora =
+    normalizada.contains("atingiste o limite diario") &&
+    normalizada.contains("transferencias de megas") &&
+    normalizada.contains("tenta novamente amanha")
+
+encerrarExecucao(
+    if (mensagemFalha) "FALHOU" else "RESULTADO_INCERTO",
+    idAtual,
+    estadoFinal,
+    limiteDiarioOperadora
+)
+                
             }
 
             return
