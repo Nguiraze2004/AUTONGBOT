@@ -67,7 +67,6 @@ data class PedidoFila(
     val origemRemota: String? = null
 )
 
-
 data class TransacaoConcluida(
     val numeroCliente: String,
     val megas: Int,
