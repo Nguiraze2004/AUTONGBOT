@@ -80,7 +80,7 @@ object HistoricoManager {
                 if (p.size == 9) {
                     p.add(6, "")
                 }
-                while (p.size < 10) p.add("")
+                while (p.size < 11) p.add("")
 
                 p[0] = numero
                 if (megas > 0) p[1] = megas.toString()
