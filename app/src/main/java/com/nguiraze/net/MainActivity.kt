@@ -561,14 +561,16 @@ private fun carregarHistoricoTransferencias() {
                     },
 
                     deviceId = when {
-                        formatoNovo && partes.size == 9 -> partes[8]
-                        partes.size >= 10 -> partes[9]
-                        else -> ""
-                    },  
-                        saldoAntes = when {
-                   partes.size >= 11 -> partes[10].toIntOrNull() ?: -1
-                        else -> -1
-                        }
+    formatoNovo && partes.size == 9 -> partes[8]
+    partes.size >= 10 -> partes[9]
+    else -> ""
+},
+
+saldoAntes = when {
+    partes.size >= 11 -> partes[10].toIntOrNull() ?: -1
+    else -> -1
+}
+)
                     }
                 )
             )
