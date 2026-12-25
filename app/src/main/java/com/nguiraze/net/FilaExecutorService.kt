@@ -959,10 +959,7 @@ finalizarPedidoEContinuar(idRecebido)
             .putInt("sim_selecionado", sim)
             .commit()
 
-            val saldoAntes = getSharedPreferences(
-    "nguiraze_sim_consultas",
-    Context.MODE_PRIVATE
-).getInt("mb_sim_$sim", -1)
+            val saldoAntes = -1
 
         ussdPedidoPrefs.edit()
             .putBoolean("ativo", true)
