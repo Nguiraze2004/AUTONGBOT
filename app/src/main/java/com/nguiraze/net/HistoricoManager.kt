@@ -20,7 +20,7 @@ object HistoricoManager {
         agenteId: String = "",
         deviceId: String = "",
         data: String = ""
-        saldoAntes: Int = -1
+        saldoAntes: Int = -1,
     ) {
         val prefs = context.getSharedPreferences(
             PREFS,
