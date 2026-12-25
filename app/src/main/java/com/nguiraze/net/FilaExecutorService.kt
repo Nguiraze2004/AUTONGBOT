@@ -212,8 +212,41 @@ class FilaExecutorService : Service() {
                 ACTION_USSD_TERMINADO -> {
                     val idRecebido = intent.getStringExtra(EXTRA_PEDIDO_ID) ?: ""
                     Log.i(TAG, "USSD terminado (id=$idRecebido).")
-                    cancelarWatchdog()
-                    finalizarPedidoEContinuar(idRecebido)
+                    
+cancelarWatchdog()
+
+val limiteDiario = intent.getBooleanExtra(
+    "EXTRA_LIMITE_DIARIO_SIM",
+    false
+)
+
+if (limiteDiario) {
+    val brutoAtual = preferencias.getString("pedido_em_curso", "") ?: ""
+    val idAtual = try {
+        JSONObject(brutoAtual).optString("id")
+    } catch (e: Exception) {
+        ""
+    }
+
+    if (idRecebido.isNotBlank() && idRecebido == idAtual) {
+        val simAtingido = ussdPedidoPrefs.getInt("sim", 1).coerceIn(1, 2)
+
+        val chaveBloqueio = if (simAtingido == 1) {
+            "sim1_limite_operadora"
+        } else {
+            "sim2_limite_operadora"
+        }
+
+        preferencias.edit()
+            .putBoolean(chaveBloqueio, true)
+            .commit()
+
+        Log.w(TAG, "SIM $simAtingido bloqueado por limite diário da operadora.")
+    }
+}
+
+finalizarPedidoEContinuar(idRecebido)
+
                 }
             }
         }
