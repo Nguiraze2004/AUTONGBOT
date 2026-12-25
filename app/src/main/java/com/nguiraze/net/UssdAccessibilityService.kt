@@ -1261,6 +1261,7 @@ return
                 .setPackage(applicationContext.packageName)
                 .putExtra(EXTRA_PEDIDO_ID, idPedido)
                 .putExtra(EXTRA_ESTADO_USSD, estadoFinal)
+                .putExtra("EXTRA_LIMITE_DIARIO_SIM", limiteDiario)
         )
 
         Log.d(
