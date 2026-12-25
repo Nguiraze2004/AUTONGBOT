@@ -790,37 +790,44 @@ class FilaExecutorService : Service() {
     // ============================================================
     // ESCOLHA DO SIM (REGRA ESTRITA MANUAL vs AUTOMÁTICO)
     // ============================================================
+        
+   private fun resolverSimParaExecutar(
+    sim1: Int,
+    sim2: Int,
+    limite: Int
+  ): Int? {
+    verificarNovoDia()
 
-        private fun resolverSimParaExecutar(
-        sim1: Int,
-        sim2: Int,
-        limite: Int
-    ): Int? {
-        val modoManual = preferencias.getBoolean("modo_sim_manual", false)
-        val escolhido = preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
+    val modoManual = preferencias.getBoolean("modo_sim_manual", false)
+    val escolhido = preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
 
-        if (modoManual) {
-            val usadosEscolhido = if (escolhido == 1) sim1 else sim2
-            if (usadosEscolhido < limite) {
-                preferencias.edit().putInt("sim_selecionado", escolhido).commit()
-                return escolhido
-            }
-            preferencias.edit().putBoolean("modo_sim_manual", false).commit()
+    val sim1Bloqueado = preferencias.getBoolean("sim1_limite_operadora", false)
+    val sim2Bloqueado = preferencias.getBoolean("sim2_limite_operadora", false)
+
+    if (modoManual) {
+        val usadosEscolhido = if (escolhido == 1) sim1 else sim2
+        val bloqueado = if (escolhido == 1) sim1Bloqueado else sim2Bloqueado
+
+        if (usadosEscolhido < limite && !bloqueado) {
+            preferencias.edit().putInt("sim_selecionado", escolhido).commit()
+            return escolhido
         }
 
-        val simAutomatico = when {
-            sim1 < limite -> 1
-            sim2 < limite -> 2
-            else -> null
-        }
-
-        if (simAutomatico != null) {
-            preferencias.edit().putInt("sim_selecionado", simAutomatico).commit()
-        }
-
-        return simAutomatico
+        preferencias.edit().putBoolean("modo_sim_manual", false).commit()
     }
 
+    val simAutomatico = when {
+        sim1 < limite && !sim1Bloqueado -> 1
+        sim2 < limite && !sim2Bloqueado -> 2
+        else -> null
+    }
+
+    if (simAutomatico != null) {
+        preferencias.edit().putInt("sim_selecionado", simAutomatico).commit()
+    }
+
+    return simAutomatico
+}
 
     // ============================================================
     // PROCESSAR FILA
