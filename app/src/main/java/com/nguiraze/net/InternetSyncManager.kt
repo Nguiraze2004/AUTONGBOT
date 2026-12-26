@@ -624,11 +624,17 @@ fun testarConexao(
             confirmado.optString("executorDeviceId") == deviceId &&
                 confirmado.optString("status") == "RESERVADO"
 
-        } catch (e: Exception) {
+                } catch (e: Exception) {
             Log.e(TAG, "Erro na reserva: ${e.message}", e)
             false
+        } finally {
+            val duracao = System.currentTimeMillis() - inicioReserva
+
+            Log.i(
+                TAG,
+                "NGSYNC RESERVA | Pedido: $key | Tempo total: ${duracao}ms"
+            )
         }
-    }
 
     // ============================================================
     // 4. HEARTBEAT DO EXECUTOR
