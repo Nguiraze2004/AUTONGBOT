@@ -982,7 +982,7 @@ finalizarPedidoEContinuar(idRecebido)
             .commit()
 
         notificarEstadoAtualizado()
-        anunciarInicioVoz(id, numero, megas)
+        anunciarInicioVoz(id, numero, megas, nomeCliente)
         iniciarUssd("*162#", sim, pedidoJson, novaFila)
     }
 
