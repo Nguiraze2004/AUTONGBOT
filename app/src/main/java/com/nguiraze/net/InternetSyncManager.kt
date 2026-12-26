@@ -622,11 +622,12 @@ fun testarConexao(
     // ============================================================
 
     private fun reservarPedidoAtomico(
-        baseUrl: String,
-        key: String,
-        agenteId: String,
-        deviceId: String
-    ): Boolean {
+    context: Context,
+    baseUrl: String,
+    key: String,
+    agenteId: String,
+    deviceId: String
+): Boolean {
         
         val inicioReserva = System.currentTimeMillis()
         return try {
