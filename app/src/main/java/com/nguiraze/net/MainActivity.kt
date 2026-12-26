@@ -1306,25 +1306,14 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 }
             )
 
-            val pedidosCircle = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                background = oval(Color.rgb(8, 48, 39), green)
+            val pedidosCircle = RingProgressView(
+    this@MainActivity,
+    1f,
+    "$totalConcluidas",
+    "ATENDIDOS"
+)
 
-                addView(
-                    txt("$totalConcluidas", 25f, white, true).apply {
-                        gravity = Gravity.CENTER
-                    }
-                )
-                addView(txt("PEDIDOS", 10f, green, true).apply {
-                    gravity = Gravity.CENTER
-                })
-                addView(txt("ATENDIDOS", 10f, green, true).apply {
-                    gravity = Gravity.CENTER
-                })
-            }
-
-            addView(
+          addView(
                 pedidosCircle,
                 LinearLayout.LayoutParams(dp(124), dp(124)).apply {
                     leftMargin = dp(140)
