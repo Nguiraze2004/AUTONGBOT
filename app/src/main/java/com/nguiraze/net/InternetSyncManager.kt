@@ -477,15 +477,13 @@ val (code, _) = executarHttp(
     // ============================================================
     // 3. ESCUTA DE PEDIDOS DO EXECUTOR
     // ============================================================
-
-    fun verificarPedidosInternetCellB(
-        context: Context,
-        aoReceberNovoPedido: (
-            id: String,
-            numeroCliente: String,
-            megas: Int,
-            sim: Int
-        ) -> Unit
+aoReceberNovoPedido: (
+    id: String,
+    numeroCliente: String,
+    megas: Int,
+    sim: Int,
+    nomeCliente: String
+) -> Unit
     ) {
 
         if (!internetAtiva(context)) return
