@@ -946,6 +946,7 @@ finalizarPedidoEContinuar(idRecebido)
             put("megas", megas)
             put("hora", hora)
             put("origemRemota", origemRemota)
+            put("nomeCliente", nomeCliente)
         }
 
         val novaFila = JSONArray()
