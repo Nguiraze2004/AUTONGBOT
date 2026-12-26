@@ -283,6 +283,7 @@ fun testarConexao(
         context: Context,
         id: String,
         numeroCliente: String,
+        nomeCliente: String = "",
         megas: Int,
         simSugerido: Int,
         agenteDestino: String,
@@ -310,6 +311,7 @@ fun testarConexao(
                 val payload = JSONObject().apply {
                     put("id", id)
                     put("numero", numeroCliente)
+                    put("nomeCliente", nomeCliente)
                     put("megas", megas)
                     put("valor", valorMt)
                     put("sim", simSugerido.coerceIn(1, 2))
