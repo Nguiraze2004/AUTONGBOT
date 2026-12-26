@@ -15,6 +15,58 @@ object InternetSyncManager {
 
     private const val TAG = "NGUIRAZE_NET_SYNC"
     private const val PREFS = "nguiraze_net_dados"
+    
+ // ============================================================
+// DIAGNÓSTICO DE SINCRONIZAÇÃO
+// ============================================================
+
+private const val CHAVE_DIAGNOSTICO = "sync_diagnostico_historico"
+
+private fun guardarDiagnosticoHttp(
+    context: Context,
+    metodo: String,
+    codigo: Int,
+    duracaoMs: Long
+) {
+    try {
+        val prefs = context.getSharedPreferences(
+            PREFS,
+            Context.MODE_PRIVATE
+        )
+
+        val historico = try {
+            JSONArray(
+                prefs.getString(CHAVE_DIAGNOSTICO, "[]")
+                    ?: "[]"
+            )
+        } catch (_: Exception) {
+            JSONArray()
+        }
+
+        val novo = JSONObject().apply {
+            put("metodo", metodo)
+            put("codigo", codigo)
+            put("duracaoMs", duracaoMs)
+            put("dataHora", System.currentTimeMillis())
+        }
+
+        val atualizado = JSONArray()
+        atualizado.put(novo)
+
+        val inicio = (historico.length() - 19).coerceAtLeast(0)
+
+        for (i in inicio until historico.length()) {
+            atualizado.put(historico.getJSONObject(i))
+        }
+
+        prefs.edit()
+            .putString(CHAVE_DIAGNOSTICO, atualizado.toString())
+            .apply()
+
+    } catch (e: Exception) {
+        Log.e(TAG, "Erro ao guardar diagnóstico", e)
+    }
+}
 
     const val URL_PADRAO_FIREBASE =
         "https://autongbot-default-rtdb.firebaseio.com"
