@@ -658,10 +658,11 @@ fun testarConexao(
             }
 
             val (codePatch, _) = executarHttp(
-                "PATCH",
-                endpoint,
-                patch.toString()
-            )
+    "PATCH",
+    endpoint,
+    patch.toString(),
+    contextoDiagnostico = context
+)
 
             if (codePatch !in 200..299) return false
 
