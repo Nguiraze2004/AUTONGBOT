@@ -1033,6 +1033,21 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             val megas = partes[4].toIntOrNull() ?: 0
             val sim = partes[5].toIntOrNull()?.coerceIn(1, 2)
                 ?: simSelecionado
+            val nomeCliente = try {
+    if (partes.size >= 8 && partes[7].isNotBlank()) {
+        String(
+            android.util.Base64.decode(
+                partes[7],
+                android.util.Base64.DEFAULT
+            ),
+            Charsets.UTF_8
+        )
+    } else {
+        ""
+    }
+} catch (_: Exception) {
+    ""
+            }
 
             if (numero.length >= 9 && megas > 0) {
                 sincronizarEstadoCompleto()
