@@ -4540,68 +4540,80 @@ val mediaTempo = if (totalHttp > 0) {
     0L
 }
 
-val gestorLigacao = getSystemService(
-    Context.CONNECTIVITY_SERVICE
-) as ConnectivityManager
-
-val redeAtiva = gestorLigacao.activeNetwork
-val capacidades = gestorLigacao.getNetworkCapabilities(redeAtiva)
-
-val temInternet = capacidades?.hasCapability(
-    NetworkCapabilities.NET_CAPABILITY_INTERNET
-) == true
-
-val sincronizacaoAtiva = prefsDiagnostico.getBoolean(
-    "internet_sync_ativo",
+    val textoInternet = txt(
+    "",
+    13f,
+    green,
     true
+)
+
+val textoSincronizacao = txt(
+    "",
+    13f,
+    green
 )
 
 addView(
     txt("ESTADO DA LIGAÇÃO", 14f, white, true)
 )
 
-addView(
-    txt(
-        if (temInternet) "● Internet disponível" else "● Sem ligação à Internet",
-        13f,
-        if (temInternet) green else red,
-        true
-    )
-)
+addView(textoInternet)
+addView(textoSincronizacao)
 
-addView(
-    txt(
-        if (sincronizacaoAtiva) "● Sincronização ativada" else "● Sincronização desativada",
-        13f,
-        if (sincronizacaoAtiva) green else yellow
-    )
-)
+val atualizarEstado = object : Runnable {
+    override fun run() {
 
-addView(View(this@MainActivity).apply {
-    setBackgroundColor(borderBlue)
-}, LinearLayout.LayoutParams(-1, dp(1)).apply {
-    topMargin = dp(12)
-    bottomMargin = dp(12)
-})
-addView(
-    txt("RESUMO DA SINCRONIZAÇÃO", 14f, white, true)
-)
+        if (!textoInternet.isAttachedToWindow) return
 
-addView(
-    txt("Total HTTP: $totalHttp", 13f, lightBlue)
-)
+        val gestorLigacao = getSystemService(
+            Context.CONNECTIVITY_SERVICE
+        ) as ConnectivityManager
 
-addView(
-    txt("Sucessos: $sucessos", 13f, green)
-)
+        val redeAtiva = gestorLigacao.activeNetwork
+        val capacidades =
+            gestorLigacao.getNetworkCapabilities(redeAtiva)
 
-addView(
-    txt("Erros: $erros", 13f, red)
-)
+        val temInternet =
+            capacidades?.hasCapability(
+                NetworkCapabilities.NET_CAPABILITY_INTERNET
+            ) == true &&
+            capacidades.hasCapability(
+                NetworkCapabilities.NET_CAPABILITY_VALIDATED
+            )
 
-addView(
-    txt("Tempo médio: ${mediaTempo}ms", 13f, cyan)
-)
+        val sincronizacaoAtiva =
+            prefsDiagnostico.getBoolean(
+                "internet_sync_ativo",
+                true
+            )
+
+        textoInternet.text =
+            if (temInternet) {
+                "● Internet disponível"
+            } else {
+                "● Sem ligação à Internet"
+            }
+
+        textoInternet.setTextColor(
+            if (temInternet) green else red
+        )
+
+        textoSincronizacao.text =
+            if (sincronizacaoAtiva) {
+                "● Sincronização ativada"
+            } else {
+                "● Sincronização desativada"
+            }
+
+        textoSincronizacao.setTextColor(
+            if (sincronizacaoAtiva) green else yellow
+        )
+
+        textoInternet.postDelayed(this, 5000)
+    }
+}
+
+textoInternet.post(atualizarEstado)
 
 addView(View(this@MainActivity).apply {
     setBackgroundColor(borderBlue)
