@@ -53,7 +53,8 @@ import android.telephony.SubscriptionInfo
 import android.app.AlertDialog
 import android.widget.ArrayAdapter
 import android.widget.Spinner
-
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 
 // ============================================================
 // 1. MODELOS
