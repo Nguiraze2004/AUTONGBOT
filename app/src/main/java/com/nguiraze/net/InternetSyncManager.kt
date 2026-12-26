@@ -149,10 +149,11 @@ fun testarConexao(
             val endpoint = "$urlLimpa/.json"
 
             val (codigo, resposta) = executarHttp(
-                "GET",
-                endpoint,
-                null
-            )
+    "GET",
+    endpoint,
+    null,
+    contextoDiagnostico = null
+)
 
             if (codigo in 200..299) {
                 sucesso = true
