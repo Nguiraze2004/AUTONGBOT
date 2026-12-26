@@ -4840,8 +4840,66 @@ val modosVelocidade = listOf(
             conteudoVelocidade,
             roxo
         )
-
         
+// ============================================================
+// APARÊNCIA E TEMAS
+// ============================================================
+
+val temaPrefs = getSharedPreferences(
+    "nguiraze_net_dados",
+    MODE_PRIVATE
+)
+
+val temas = listOf(
+    "PADRAO" to "Padrão",
+    "VODACOM" to "Vodacom",
+    "MPESA" to "M-Pesa",
+    "CLASSICO" to "Clássico",
+    "PRETO" to "Preto Total",
+    "OCEANO" to "Oceano",
+    "VERMELHO_BRANCO" to "Vermelho & Branco",
+    "BRANCO" to "Branco Puro",
+    "OURO" to "Ouro Real"
+)
+
+val conteudoTemas = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+}
+
+temas.forEach { tema ->
+
+    val opcao = RadioButton(this).apply {
+        text = tema.second
+        textSize = 14f
+        setTextColor(white)
+        buttonTintList = ColorStateList.valueOf(cyan)
+
+        isChecked = tema.first == temaPrefs.getString(
+            "tema_aplicativo",
+            "PADRAO"
+        )
+
+        setOnClickListener {
+            temaPrefs.edit()
+                .putString("tema_aplicativo", tema.first)
+                .apply()
+
+            recreate()
+        }
+    }
+
+    conteudoTemas.addView(opcao)
+}
+
+adicionarSecao(
+    nome = "Aparência e Temas",
+    estadoTexto = "● Personalizar visual",
+    conteudo = conteudoTemas,
+    corEstado = cyan,
+    tipoIcone = "CHECK",
+    corIcone = cyan,
+    corFundoIcone = cardNavy
+)   
 // ============================================================
 // AVISOS POR VOZ
 // ============================================================
