@@ -576,14 +576,14 @@ fun testarConexao(
                         continue
                     }
 
-                    reservadoPorMim =
-    reservarPedidoAtomico(
-        context,
-        baseUrl,
-        k,
-        meuAgente,
-        meuDevice
-    )
+                   reservadoPorMim =
+                   reservarPedidoAtomico(
+                   context,
+                   baseUrl,
+                   k,
+                   meuAgente,
+                   meuDevice
+             )
 
                     if (!reservadoPorMim) {
                         Log.w(
