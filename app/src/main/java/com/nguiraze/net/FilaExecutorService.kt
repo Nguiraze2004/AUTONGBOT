@@ -349,6 +349,28 @@ finalizarPedidoEContinuar(idRecebido)
         )
     }
 
+    
+@Suppress("DEPRECATION")
+private fun ligarEcraAoReceberPedido() {
+    try {
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+
+        val wakeLock = powerManager.newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                PowerManager.ON_AFTER_RELEASE,
+            "$packageName:NovoPedido"
+        )
+
+        wakeLock.acquire(8_000L)
+
+        Log.i(TAG, "Ecrã ativado durante 8 segundos para novo pedido.")
+    } catch (e: Exception) {
+        Log.e(TAG, "Não foi possível ativar o ecrã.", e)
+    }
+}
+
+
     // ============================================================
     // BLOQUEIO ANTI-DUPLICAÇÃO PERSISTENTE
     // ============================================================
