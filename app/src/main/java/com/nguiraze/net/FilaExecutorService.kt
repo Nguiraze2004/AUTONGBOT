@@ -702,8 +702,9 @@ finalizarPedidoEContinuar(idRecebido)
                 "A enviar {megas} megabytes para o cliente {numero}."
             ) ?: "A enviar {megas} megabytes para o cliente {numero}."
         )
-            .replace("{numero}", numero)
-            .replace("{megas}", megas.toString())
+        .replace("{numero}", numero)
+        .replace("{megas}", megas.toString())
+        .replace("{nome}", nomeCliente.ifBlank { "cliente" })
 
         val velocidade = (prefs.getString("voz_velocidade", "1.0")?.toFloatOrNull() ?: 1.0f).coerceIn(0.5f, 2f)
         val tipoVoz = prefs.getString("voz_tipo", "masculina") ?: "masculina"
