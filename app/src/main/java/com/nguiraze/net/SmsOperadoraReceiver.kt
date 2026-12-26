@@ -76,12 +76,13 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
          * Seleciona o próximo agente na sequência da Central e envia pelo Firebase + canal reserva SMS.
          */
         fun despacharPedidoCentral(
-            context: Context,
-            referencia: String,
-            numeroCliente: String,
-            megas: Int,
-            guardarSeOffline: Boolean = true
-        ): Boolean {
+    context: Context,
+    referencia: String,
+    numeroCliente: String,
+    megas: Int,
+    nomeCliente: String = "",
+    guardarSeOffline: Boolean = true
+): Boolean {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val syncPrefs = context.getSharedPreferences("nguiraze_sms_sync", Context.MODE_PRIVATE)
 
