@@ -199,7 +199,6 @@ class FilaExecutorService : Service() {
     // ============================================================
     // RECEBER AVISOS
     // ============================================================
-
     private val novoPedidoReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
