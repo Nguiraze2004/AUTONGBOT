@@ -154,7 +154,12 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                     destino.length == 9 &&
                     context.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
                 ) {
-                    val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agenteId}"
+                    val nomeSeguro = android.util.Base64.encodeToString(
+    nomeCliente.toByteArray(Charsets.UTF_8),
+    android.util.Base64.NO_WRAP
+)
+
+val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agenteId}|$nomeSeguro"
                     try {
                         val smsManager = context.getSystemService(SmsManager::class.java)
                         smsManager.sendTextMessage(destino, null, comando, null, null)
