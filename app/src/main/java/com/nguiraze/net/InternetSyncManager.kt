@@ -635,7 +635,12 @@ fun testarConexao(
                 "$baseUrl/ngsync_send/$key.json"
 
             val (codeInicial, bodyInicial) =
-                executarHttp("GET", endpoint, null)
+    executarHttp(
+        "GET",
+        endpoint,
+        null,
+        contextoDiagnostico = context
+    )
 
             if (
                 codeInicial !in 200..299 ||
