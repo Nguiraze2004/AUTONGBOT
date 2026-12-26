@@ -635,6 +635,7 @@ fun testarConexao(
                 "NGSYNC RESERVA | Pedido: $key | Tempo total: ${duracao}ms"
             )
         }
+    }
 
     // ============================================================
     // 4. HEARTBEAT DO EXECUTOR
