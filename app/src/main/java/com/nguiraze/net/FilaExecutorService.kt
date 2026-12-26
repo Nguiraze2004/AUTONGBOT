@@ -411,6 +411,7 @@ finalizarPedidoEContinuar(idRecebido)
             val megas = pedido.optInt("megas")
             val hora = pedido.optString("hora")
             val origemRemota = pedido.optString("origemRemota")
+            val nomeCliente = item.optString("nomeCliente", "").trim()
 
             if (id.isBlank()) return
 
