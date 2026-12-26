@@ -427,6 +427,7 @@ private fun obterOperadoraSim(slotSim: Int): String {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        
         carregarTema()
 
         val permissoesSms = if (Build.VERSION.SDK_INT >= 33) {
