@@ -4512,6 +4512,60 @@ val conteudoDiagnostico = LinearLayout(this).apply {
         org.json.JSONArray()
     }
 
+    val totalHttp = historico.length()
+
+var sucessos = 0
+var erros = 0
+var somaTempos = 0L
+
+for (i in 0 until totalHttp) {
+    val item = historico.getJSONObject(i)
+
+    val codigo = item.optInt("codigo", 0)
+    val duracao = item.optLong("duracaoMs", 0L)
+
+    if (codigo in 200..299) {
+        sucessos++
+    } else {
+        erros++
+    }
+
+    somaTempos += duracao
+}
+
+val mediaTempo = if (totalHttp > 0) {
+    somaTempos / totalHttp
+} else {
+    0L
+}
+
+addView(
+    txt("RESUMO DA SINCRONIZAÇÃO", 14f, white, true)
+)
+
+addView(
+    txt("Total HTTP: $totalHttp", 13f, lightBlue)
+)
+
+addView(
+    txt("Sucessos: $sucessos", 13f, green)
+)
+
+addView(
+    txt("Erros: $erros", 13f, red)
+)
+
+addView(
+    txt("Tempo médio: ${mediaTempo}ms", 13f, cyan)
+)
+
+addView(View(this@MainActivity).apply {
+    setBackgroundColor(borderBlue)
+}, LinearLayout.LayoutParams(-1, dp(1)).apply {
+    topMargin = dp(12)
+    bottomMargin = dp(12)
+})
+
     addView(
         txt(
             "HISTÓRICO DE COMUNICAÇÃO FIREBASE",
