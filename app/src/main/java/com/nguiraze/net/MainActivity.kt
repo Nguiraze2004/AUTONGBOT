@@ -5970,7 +5970,7 @@ adicionarSecao(
             setOnClickListener {
                 val urlDigitada = campoUrlFirebase.text.toString()
                 InternetSyncManager.guardarBaseUrl(this@MainActivity, urlDigitada)
-                InternetSyncManager.testarConexao(this@MainActivity, u) { _, msg ->
+                InternetSyncManager.testarConexao(this@MainActivity, urlDigitada) { _, msg ->
                     runOnUiThread {
                         Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
                     }
