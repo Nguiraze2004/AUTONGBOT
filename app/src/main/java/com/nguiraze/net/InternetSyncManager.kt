@@ -280,16 +280,16 @@ fun testarConexao(
     }
 
     fun enviarPedidoParaAgenteInternet(
-        context: Context,
-        id: String,
-        numeroCliente: String,
-        nomeCliente: String = "",
-        megas: Int,
-        simSugerido: Int,
-        agenteDestino: String,
-        valorMt: Int = calcularValorEstimado(context, megas),
-        onResultado: ((Boolean) -> Unit)? = null
-    ) {
+    context: Context,
+    id: String,
+    numeroCliente: String,
+    megas: Int,
+    simSugerido: Int,
+    agenteDestino: String,
+    nomeCliente: String = "",
+    valorMt: Int = calcularValorEstimado(context, megas),
+    onResultado: ((Boolean) -> Unit)? = null
+) {
 
         if (!internetAtiva(context)) {
             onResultado?.invoke(false)
