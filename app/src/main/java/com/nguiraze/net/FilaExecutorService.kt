@@ -205,6 +205,7 @@ class FilaExecutorService : Service() {
             when (intent?.action) {
                 ACTION_NOVO_PEDIDO -> {
                     Log.i(TAG, "Novo pedido SMS recebido. A verificar fila.")
+                    ligarEcraAoReceberPedido()
                     notificarEstadoAtualizado()
                     processarProximaFila()
                 }
