@@ -4491,9 +4491,11 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             corFundoIcone = Color.parseColor("#122B22")
         )
 
+  
 // ============================================================
 // DIAGNÓSTICO DE SINCRONIZAÇÃO
 // ============================================================
+
 val conteudoDiagnostico = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
 
@@ -4502,252 +4504,309 @@ val conteudoDiagnostico = LinearLayout(this).apply {
         Context.MODE_PRIVATE
     )
 
-    val historico = try {
-        org.json.JSONArray(
-            prefsDiagnostico.getString(
-                "sync_diagnostico_historico",
-                "[]"
-            ) ?: "[]"
-        )
-    } catch (e: Exception) {
-        org.json.JSONArray()
+    // ========================================================
+    // ESTATÍSTICAS FIREBASE
+    // ========================================================
+
+    val painelEstatisticas = LinearLayout(this@MainActivity).apply {
+        orientation = LinearLayout.VERTICAL
     }
 
-    val totalHttp = historico.length()
+    val textoTotalHttp = txt("", 13f, white, true)
+    val textoSucessos = txt("", 13f, green, true)
+    val textoErros = txt("", 13f, red, true)
+    val textoMediaTempo = txt("", 13f, cyan, true)
 
-var sucessos = 0
-var erros = 0
-var somaTempos = 0L
+    painelEstatisticas.addView(textoTotalHttp)
+    painelEstatisticas.addView(textoSucessos)
+    painelEstatisticas.addView(textoErros)
+    painelEstatisticas.addView(textoMediaTempo)
 
-for (i in 0 until totalHttp) {
-    val item = historico.getJSONObject(i)
-
-    val codigo = item.optInt("codigo", 0)
-    val duracao = item.optLong("duracaoMs", 0L)
-
-    if (codigo in 200..299) {
-        sucessos++
-    } else {
-        erros++
-    }
-
-    somaTempos += duracao
-}
-
-val mediaTempo = if (totalHttp > 0) {
-    somaTempos / totalHttp
-} else {
-    0L
-}
-
-    val textoInternet = txt(
-    "",
-    13f,
-    green,
-    true
-)
-
-val textoSincronizacao = txt(
-    "",
-    13f,
-    green
-)
-
-addView(
-    txt("ESTADO DA LIGAÇÃO", 14f, white, true)
-)
-
-addView(textoInternet)
-addView(textoSincronizacao)
-
-val atualizarEstado = object : Runnable {
-    override fun run() {
-
-        if (!textoInternet.isAttachedToWindow) return
-
-        val gestorLigacao = getSystemService(
-            Context.CONNECTIVITY_SERVICE
-        ) as ConnectivityManager
-
-        val redeAtiva = gestorLigacao.activeNetwork
-        val capacidades =
-            gestorLigacao.getNetworkCapabilities(redeAtiva)
-
-        val temInternet =
-            capacidades?.hasCapability(
-                NetworkCapabilities.NET_CAPABILITY_INTERNET
-            ) == true &&
-            capacidades.hasCapability(
-                NetworkCapabilities.NET_CAPABILITY_VALIDATED
-            )
-
-        val sincronizacaoAtiva =
-            prefsDiagnostico.getBoolean(
-                "internet_sync_ativo",
-                true
-            )
-
-        textoInternet.text =
-            if (temInternet) {
-                "● Internet disponível"
-            } else {
-                "● Sem ligação à Internet"
-            }
-
-        textoInternet.setTextColor(
-            if (temInternet) green else red
+    addView(
+        txt(
+            "ESTATÍSTICAS DE COMUNICAÇÃO",
+            14f,
+            white,
+            true
         )
+    )
 
-        textoSincronizacao.text =
-            if (sincronizacaoAtiva) {
-                "● Sincronização ativada"
-            } else {
-                "● Sincronização desativada"
-            }
+    addView(painelEstatisticas)
 
-        textoSincronizacao.setTextColor(
-            if (sincronizacaoAtiva) green else yellow
-        )
+    val atualizarEstatisticas = object : Runnable {
 
-        textoInternet.postDelayed(this, 5000)
-    }
-}
+        override fun run() {
 
-textoInternet.post(atualizarEstado)
+            if (!painelEstatisticas.isAttachedToWindow) return
 
-addView(View(this@MainActivity).apply {
-    setBackgroundColor(borderBlue)
-}, LinearLayout.LayoutParams(-1, dp(1)).apply {
-    topMargin = dp(12)
-    bottomMargin = dp(12)
-})
-
-// ============================================================
-// HISTÓRICO FIREBASE COM ATUALIZAÇÃO AUTOMÁTICA
-// ============================================================
-
-val historicoContainer = LinearLayout(this@MainActivity).apply {
-    orientation = LinearLayout.VERTICAL
-}
-
-addView(historicoContainer)
-
-val atualizarHistorico = object : Runnable {
-
-    override fun run() {
-
-        if (!historicoContainer.isAttachedToWindow) return
-
-        // ----------------------------------------------------
-        // LER HISTÓRICO GUARDADO
-        // ----------------------------------------------------
-
-        val historicoAtualizado = try {
-            org.json.JSONArray(
-                prefsDiagnostico.getString(
-                    "sync_diagnostico_historico",
-                    "[]"
-                ) ?: "[]"
-            )
-        } catch (e: Exception) {
-            org.json.JSONArray()
-        }
-
-        historicoContainer.removeAllViews()
-
-        // ----------------------------------------------------
-        // TÍTULO E CONTADOR
-        // ----------------------------------------------------
-
-        historicoContainer.addView(
-            txt(
-                "HISTÓRICO DE COMUNICAÇÃO FIREBASE",
-                13f,
-                cyan,
-                true
-            )
-        )
-
-        historicoContainer.addView(
-            txt(
-                "Registos guardados: ${historicoAtualizado.length()} / 20",
-                12f,
-                lightBlue
-            )
-        )
-
-        // ----------------------------------------------------
-        // MOSTRAR REGISTOS
-        // ----------------------------------------------------
-
-        if (historicoAtualizado.length() == 0) {
-
-            historicoContainer.addView(
-                txt(
-                    "Ainda não existem registos de sincronização.",
-                    13f,
-                    yellow
+            val historicoAtualizado = try {
+                org.json.JSONArray(
+                    prefsDiagnostico.getString(
+                        "sync_diagnostico_historico",
+                        "[]"
+                    ) ?: "[]"
                 )
-            )
+            } catch (e: Exception) {
+                org.json.JSONArray()
+            }
 
-        } else {
+            var sucessos = 0
+            var erros = 0
+            var somaTempos = 0L
 
-            for (i in historicoAtualizado.length() - 1 downTo 0) {
+            for (i in 0 until historicoAtualizado.length()) {
 
                 val item = historicoAtualizado.getJSONObject(i)
 
-                val metodo = item.optString("metodo", "?")
                 val codigo = item.optInt("codigo", 0)
                 val duracao = item.optLong("duracaoMs", 0L)
-                val dataHora = item.optLong("dataHora", 0L)
 
-                val data = java.text.SimpleDateFormat(
-                    "dd/MM HH:mm:ss",
-                    java.util.Locale.getDefault()
-                ).format(java.util.Date(dataHora))
+                if (codigo in 200..299) {
+                    sucessos++
+                } else {
+                    erros++
+                }
 
-                val cor = if (codigo in 200..299) green else red
-
-                historicoContainer.addView(
-                    txt(
-                        "$metodo | HTTP $codigo | ${duracao}ms",
-                        14f,
-                        cor,
-                        true
-                    )
-                )
-
-                historicoContainer.addView(
-                    txt(
-                        data,
-                        11f,
-                        lightBlue
-                    )
-                )
-
-                historicoContainer.addView(
-                    View(this@MainActivity).apply {
-                        setBackgroundColor(borderBlue)
-                    },
-                    LinearLayout.LayoutParams(-1, dp(1)).apply {
-                        topMargin = dp(7)
-                        bottomMargin = dp(7)
-                    }
-                )
+                somaTempos += duracao
             }
+
+            val totalHttp = historicoAtualizado.length()
+
+            val mediaTempo = if (totalHttp > 0) {
+                somaTempos / totalHttp
+            } else {
+                0L
+            }
+
+            textoTotalHttp.text = "Total HTTP: $totalHttp"
+            textoSucessos.text = "Sucessos: $sucessos"
+            textoErros.text = "Erros: $erros"
+            textoMediaTempo.text = "Tempo médio: ${mediaTempo}ms"
+
+            painelEstatisticas.postDelayed(this, 5000)
         }
-
-        // ----------------------------------------------------
-        // ATUALIZAR NOVAMENTE EM 5 SEGUNDOS
-        // ----------------------------------------------------
-
-        historicoContainer.postDelayed(this, 5000)
     }
+
+    painelEstatisticas.post(atualizarEstatisticas)
+
+    // ========================================================
+    // ESTADO DA LIGAÇÃO
+    // ========================================================
+
+    val textoInternet = txt(
+        "",
+        13f,
+        green,
+        true
+    )
+
+    val textoSincronizacao = txt(
+        "",
+        13f,
+        green
+    )
+
+    addView(
+        View(this@MainActivity).apply {
+            setBackgroundColor(borderBlue)
+        },
+        LinearLayout.LayoutParams(-1, dp(1)).apply {
+            topMargin = dp(12)
+            bottomMargin = dp(12)
+        }
+    )
+
+    addView(
+        txt(
+            "ESTADO DA LIGAÇÃO",
+            14f,
+            white,
+            true
+        )
+    )
+
+    addView(textoInternet)
+    addView(textoSincronizacao)
+
+    val atualizarEstado = object : Runnable {
+
+        override fun run() {
+
+            if (!textoInternet.isAttachedToWindow) return
+
+            val gestorLigacao = getSystemService(
+                Context.CONNECTIVITY_SERVICE
+            ) as ConnectivityManager
+
+            val redeAtiva = gestorLigacao.activeNetwork
+
+            val capacidades =
+                gestorLigacao.getNetworkCapabilities(redeAtiva)
+
+            val temInternet =
+                capacidades?.hasCapability(
+                    NetworkCapabilities.NET_CAPABILITY_INTERNET
+                ) == true &&
+                capacidades.hasCapability(
+                    NetworkCapabilities.NET_CAPABILITY_VALIDATED
+                )
+
+            val sincronizacaoAtiva =
+                prefsDiagnostico.getBoolean(
+                    "internet_sync_ativo",
+                    true
+                )
+
+            textoInternet.text =
+                if (temInternet) {
+                    "● Internet disponível"
+                } else {
+                    "● Sem ligação à Internet"
+                }
+
+            textoInternet.setTextColor(
+                if (temInternet) green else red
+            )
+
+            textoSincronizacao.text =
+                if (sincronizacaoAtiva) {
+                    "● Sincronização ativada"
+                } else {
+                    "● Sincronização desativada"
+                }
+
+            textoSincronizacao.setTextColor(
+                if (sincronizacaoAtiva) green else yellow
+            )
+
+            textoInternet.postDelayed(this, 5000)
+        }
+    }
+
+    textoInternet.post(atualizarEstado)
+
+    // ========================================================
+    // HISTÓRICO FIREBASE COM ATUALIZAÇÃO AUTOMÁTICA
+    // ========================================================
+
+    val historicoContainer = LinearLayout(this@MainActivity).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
+    addView(
+        View(this@MainActivity).apply {
+            setBackgroundColor(borderBlue)
+        },
+        LinearLayout.LayoutParams(-1, dp(1)).apply {
+            topMargin = dp(12)
+            bottomMargin = dp(12)
+        }
+    )
+
+    addView(historicoContainer)
+
+    val atualizarHistorico = object : Runnable {
+
+        override fun run() {
+
+            if (!historicoContainer.isAttachedToWindow) return
+
+            val historicoAtualizado = try {
+                org.json.JSONArray(
+                    prefsDiagnostico.getString(
+                        "sync_diagnostico_historico",
+                        "[]"
+                    ) ?: "[]"
+                )
+            } catch (e: Exception) {
+                org.json.JSONArray()
+            }
+
+            historicoContainer.removeAllViews()
+
+            historicoContainer.addView(
+                txt(
+                    "HISTÓRICO DE COMUNICAÇÃO FIREBASE",
+                    13f,
+                    cyan,
+                    true
+                )
+            )
+
+            historicoContainer.addView(
+                txt(
+                    "Registos guardados: ${historicoAtualizado.length()} / 20",
+                    12f,
+                    lightBlue
+                )
+            )
+
+            if (historicoAtualizado.length() == 0) {
+
+                historicoContainer.addView(
+                    txt(
+                        "Ainda não existem registos de sincronização.",
+                        13f,
+                        yellow
+                    )
+                )
+
+            } else {
+
+                for (i in historicoAtualizado.length() - 1 downTo 0) {
+
+                    val item = historicoAtualizado.getJSONObject(i)
+
+                    val metodo = item.optString("metodo", "?")
+                    val codigo = item.optInt("codigo", 0)
+                    val duracao = item.optLong("duracaoMs", 0L)
+                    val dataHora = item.optLong("dataHora", 0L)
+
+                    val data = java.text.SimpleDateFormat(
+                        "dd/MM HH:mm:ss",
+                        java.util.Locale.getDefault()
+                    ).format(java.util.Date(dataHora))
+
+                    val cor = if (codigo in 200..299) green else red
+
+                    historicoContainer.addView(
+                        txt(
+                            "$metodo | HTTP $codigo | ${duracao}ms",
+                            14f,
+                            cor,
+                            true
+                        )
+                    )
+
+                    historicoContainer.addView(
+                        txt(
+                            data,
+                            11f,
+                            lightBlue
+                        )
+                    )
+
+                    historicoContainer.addView(
+                        View(this@MainActivity).apply {
+                            setBackgroundColor(borderBlue)
+                        },
+                        LinearLayout.LayoutParams(-1, dp(1)).apply {
+                            topMargin = dp(7)
+                            bottomMargin = dp(7)
+                        }
+                    )
+                }
+            }
+
+            historicoContainer.postDelayed(this, 5000)
+        }
+    }
+
+    historicoContainer.post(atualizarHistorico)
+
 }
 
-historicoContainer.post(atualizarHistorico)
-}
-
+             
         // ============================================================
         // 2. VELOCIDADE DO USSD — PAINEL NEON
         // ============================================================
