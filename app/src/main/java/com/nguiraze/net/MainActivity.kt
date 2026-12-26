@@ -351,7 +351,8 @@ private fun obterOperadoraSim(slotSim: Int): String {
                         numeroCliente = item.optString("numero"),
                         megas = item.optInt("megas"),
                         hora = item.optString("hora"),
-                        origemRemota = item.optString("origemRemota").ifBlank { null }
+                        origemRemota = item.optString("origemRemota").ifBlank { null },
+                        nomeCliente = item.optString("nomeCliente", "")
                     )
                 )
             }
