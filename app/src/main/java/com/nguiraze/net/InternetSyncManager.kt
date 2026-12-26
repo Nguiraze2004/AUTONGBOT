@@ -608,7 +608,8 @@ aoReceberNovoPedido: (
                         id,
                         numero,
                         megas,
-                        sim
+                        sim,
+                        nomeCliente
                     )
                 }
 
