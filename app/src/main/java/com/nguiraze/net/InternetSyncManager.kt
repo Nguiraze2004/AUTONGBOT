@@ -556,6 +556,11 @@ aoReceberNovoPedido: (
                         1
                     ).coerceIn(1, 2)
 
+                    val nomeCliente = item.optString(
+    "nomeCliente",
+    ""
+).trim()
+
                     if (
                         id.isBlank() ||
                         numero.length != 9 ||
