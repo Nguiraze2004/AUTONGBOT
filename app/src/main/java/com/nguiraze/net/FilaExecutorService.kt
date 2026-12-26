@@ -104,8 +104,7 @@ class FilaExecutorService : Service() {
                             emExecucao = emCurso
                         )
                     }
-
-                    InternetSyncManager.verificarPedidosInternetCellB(this@FilaExecutorService) { id, numeroCliente, megas, _ ->
+                       InternetSyncManager.verificarPedidosInternetCellB(this@FilaExecutorService) { id, numeroCliente, megas, _, nomeCliente ->
                         if (pedidoJaFoiExecutado(id)) return@verificarPedidosInternetCellB
 
                         val filaBruta = preferencias.getString("fila_pedidos", "") ?: ""
