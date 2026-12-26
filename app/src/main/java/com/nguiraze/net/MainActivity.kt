@@ -4746,6 +4746,7 @@ val atualizarHistorico = object : Runnable {
 }
 
 historicoContainer.post(atualizarHistorico)
+}
 
         // ============================================================
         // 2. VELOCIDADE DO USSD — PAINEL NEON
