@@ -22,6 +22,8 @@
     <!-- Tipo especial do serviço -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <application
         android:allowBackup="true"
         android:label="NGUIRAZE NET"
