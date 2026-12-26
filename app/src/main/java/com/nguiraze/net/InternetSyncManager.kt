@@ -503,10 +503,11 @@ fun testarConexao(
                     "$baseUrl/ngsync_send.json"
 
                 val (code, body) = executarHttp(
-                    "GET",
-                    endpoint,
-                    null
-                )
+    "GET",
+    endpoint,
+    null,
+    contextoDiagnostico = context
+)
 
                 if (
                     code !in 200..299 ||
