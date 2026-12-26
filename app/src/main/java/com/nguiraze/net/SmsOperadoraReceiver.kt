@@ -213,6 +213,7 @@ val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agen
                     JSONObject().apply {
                         put("referencia", referencia)
                         put("numero", numeroCliente)
+                        put("nomeCliente", nomeCliente)
                         put("megas", megas)
                         put("criadoEm", System.currentTimeMillis())
                     }
