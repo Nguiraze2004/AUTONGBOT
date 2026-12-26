@@ -323,6 +323,7 @@ private fun obterOperadoraSim(slotSim: Int): String {
                 put("megas", pedido.megas)
                 put("hora", pedido.hora)
                 put("origemRemota", pedido.origemRemota ?: "")
+                put("nomeCliente", pedido.nomeCliente)
             }
             json.put(item)
         }
