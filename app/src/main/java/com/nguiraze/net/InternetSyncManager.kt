@@ -806,7 +806,12 @@ val (code, _) = executarHttp(
 
                 // A. TELEMETRIA DOS AGENTES
                 val (codeAgents, bodyAgents) =
-                    executarHttp("GET", "$baseUrl/ngsync_agents.json", null)
+    executarHttp(
+        "GET",
+        "$baseUrl/ngsync_agents.json",
+        null,
+        contextoDiagnostico = context
+    )
 
                 if (
                     codeAgents in 200..299 &&
