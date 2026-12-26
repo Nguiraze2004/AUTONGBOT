@@ -126,6 +126,7 @@ class FilaExecutorService : Service() {
                                 put("megas", megas)
                                 put("hora", hora)
                                 put("origemRemota", "INTERNET")
+                                put("nomeCliente", nomeCliente)
                             }
                             fila.put(item)
                         }
