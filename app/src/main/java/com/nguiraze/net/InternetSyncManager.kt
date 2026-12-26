@@ -570,7 +570,8 @@ fun testarConexao(
         agenteId: String,
         deviceId: String
     ): Boolean {
-
+        
+        val inicioReserva = System.currentTimeMillis()
         return try {
             val endpoint =
                 "$baseUrl/ngsync_send/$key.json"
