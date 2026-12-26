@@ -4395,7 +4395,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(18))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#DC2626"))
+                setColor(cyan)
                 cornerRadii = floatArrayOf(
                     0f, 0f, 0f, 0f,
                     dp(22).toFloat(), dp(22).toFloat(),
