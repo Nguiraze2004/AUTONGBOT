@@ -191,11 +191,13 @@ val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agen
         }
 
         private fun reterPedidoNaCentral(
-            prefs: android.content.SharedPreferences,
-            referencia: String,
-            numeroCliente: String,
-            megas: Int
-        ) {
+    prefs: android.content.SharedPreferences,
+    referencia: String,
+    numeroCliente: String,
+    megas: Int,
+    nomeCliente: String
+)
+        {
             val bruta = prefs.getString("central_pedidos_pendentes", "") ?: ""
             val arr = try {
                 if (bruta.isBlank()) JSONArray() else JSONArray(bruta)
