@@ -4490,39 +4490,96 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             corFundoIcone = Color.parseColor("#122B22")
         )
 
- // ============================================================
+// ============================================================
 // DIAGNÓSTICO DE SINCRONIZAÇÃO
 // ============================================================
-
 val conteudoDiagnostico = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
 
+    val prefsDiagnostico = getSharedPreferences(
+        "nguiraze_net_dados",
+        Context.MODE_PRIVATE
+    )
+
+    val historico = try {
+        org.json.JSONArray(
+            prefsDiagnostico.getString(
+                "sync_diagnostico_historico",
+                "[]"
+            ) ?: "[]"
+        )
+    } catch (e: Exception) {
+        org.json.JSONArray()
+    }
+
     addView(
         txt(
-            "Monitorização da comunicação entre os telemóveis e Firebase.",
+            "HISTÓRICO DE COMUNICAÇÃO FIREBASE",
             13f,
+            cyan,
+            true
+        )
+    )
+
+    addView(
+        txt(
+            "Registos guardados: ${historico.length()} / 20",
+            12f,
             lightBlue
         )
     )
 
-    addView(
-        txt(
-            "Os últimos 20 registos serão apresentados aqui.",
-            12f,
-            yellow
+    if (historico.length() == 0) {
+        addView(
+            txt(
+                "Ainda não existem registos de sincronização.",
+                13f,
+                yellow
+            )
         )
-    )
-}
+    } else {
+        for (i in historico.length() - 1 downTo 0) {
+            val item = historico.getJSONObject(i)
 
-adicionarSecao(
-    nome = "Diagnóstico de Sincronização",
-    estadoTexto = "● Monitorização Firebase",
-    conteudo = conteudoDiagnostico,
-    corEstado = cyan,
-    tipoIcone = "GEAR",
-    corIcone = cyan,
-    corFundoIcone = Color.parseColor("#10243A")
-)
+            val metodo = item.optString("metodo", "?")
+            val codigo = item.optInt("codigo", 0)
+            val duracao = item.optLong("duracaoMs", 0L)
+            val dataHora = item.optLong("dataHora", 0L)
+
+            val data = java.text.SimpleDateFormat(
+                "dd/MM HH:mm:ss",
+                java.util.Locale.getDefault()
+            ).format(java.util.Date(dataHora))
+
+            val cor = if (codigo in 200..299) green else red
+
+            addView(
+                txt(
+                    "$metodo | HTTP $codigo | ${duracao}ms",
+                    14f,
+                    cor,
+                    true
+                )
+            )
+
+            addView(
+                txt(data, 11f, lightBlue)
+            )
+
+            val separador = View(this@MainActivity).apply {
+                setBackgroundColor(borderBlue)
+            }
+
+            addView(
+                separador,
+                LinearLayout.LayoutParams(-1, dp(1)).apply {
+                    topMargin = dp(7)
+                    bottomMargin = dp(7)
+                }
+            )
+        }
+    }
+}
  
         // ============================================================
         // 2. VELOCIDADE DO USSD — PAINEL NEON
