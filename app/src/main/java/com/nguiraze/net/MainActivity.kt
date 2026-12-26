@@ -3522,7 +3522,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             }
         )
 
-        val emCurso = cardBox(cardDark, borderBlue)
+        val emCurso = cardBox(cardDark, green)
 
         if (pedidoEmCurso == null) {
             emCurso.addView(txt("Nenhuma ordem em curso.", 12f, lightBlue))
