@@ -673,7 +673,12 @@ fun testarConexao(
             if (codePatch !in 200..299) return false
 
             val (codeGet, bodyGet) =
-                executarHttp("GET", endpoint, null)
+      executarHttp(
+        "GET",
+        endpoint,
+        null,
+        contextoDiagnostico = context
+    )
 
             if (
                 codeGet !in 200..299 ||
