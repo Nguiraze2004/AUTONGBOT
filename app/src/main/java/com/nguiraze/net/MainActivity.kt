@@ -97,23 +97,23 @@ data class AgenteExecutor(
 
 class MainActivity : Activity() {
 
-    // -------------------- CORES --------------------
+ // -------------------- CORES --------------------
 
-    private val bgTop = Color.rgb(5, 9, 16)
-    private val bgBot = Color.rgb(5, 9, 16)
-    private val cardNavy = Color.rgb(14, 20, 30)
-    private val cardDark = Color.rgb(12, 18, 27)
-    private val borderBlue = Color.rgb(29, 40, 55)
+private var bgTop = Color.rgb(5, 9, 16)
+private var bgBot = Color.rgb(5, 9, 16)
+private var cardNavy = Color.rgb(14, 20, 30)
+private var cardDark = Color.rgb(12, 18, 27)
+private var borderBlue = Color.rgb(29, 40, 55)
 
-    private val cyan = Color.rgb(65, 133, 245)
-    private val green = Color.rgb(48, 198, 128)
-    private val greenBg = Color.rgb(13, 49, 39)
-    private val yellow = Color.rgb(244, 185, 55)
-    private val red = Color.rgb(235, 70, 75)
+private var cyan = Color.rgb(65, 133, 245)
+private var green = Color.rgb(48, 198, 128)
+private var greenBg = Color.rgb(13, 49, 39)
+private var yellow = Color.rgb(244, 185, 55)
+private var red = Color.rgb(235, 70, 75)
 
-    private val white = Color.WHITE
-    private val lightBlue = Color.rgb(151, 161, 177)
-    // ============================================================
+private var white = Color.WHITE
+private var lightBlue = Color.rgb(151, 161, 177)
+// ============================================================
 // IDENTIFICAR OPERADORA DE CADA SIM
 // ============================================================
 
