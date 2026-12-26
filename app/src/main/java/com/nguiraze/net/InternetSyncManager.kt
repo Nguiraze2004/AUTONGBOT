@@ -776,7 +776,12 @@ val (code, _) = executarHttp(
         Thread {
             try {
                 // Apaga também os estados antigos no Firebase para não acumularem
-                executarHttp("DELETE", "$baseUrl/ngsync_status.json", null)
+                executarHttp(
+    "DELETE",
+    "$baseUrl/ngsync_status.json",
+    null,
+    contextoDiagnostico = context
+)
                 Log.i(TAG, "Histórico remoto limpo em $agora")
             } catch (e: Exception) {
                 Log.e(TAG, "Erro ao limpar ngsync_status no Firebase: ${e.message}")
