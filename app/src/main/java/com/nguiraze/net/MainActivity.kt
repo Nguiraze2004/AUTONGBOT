@@ -3600,7 +3600,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
     }
 
     private fun buildPedidoFilaCard(index: Int, pedido: PedidoFila): LinearLayout {
-        return cardBox(cardDark, borderBlue).apply {
+        return cardBox(cardDark, yellow).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
 
