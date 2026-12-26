@@ -320,10 +320,11 @@ fun testarConexao(
                 }
 
                 val (code, _) = executarHttp(
-                    "PUT",
-                    endpoint,
-                    payload.toString()
-                )
+    "PUT",
+    endpoint,
+    payload.toString(),
+    contextoDiagnostico = context
+)
 
                 val ok = code in 200..299
 
