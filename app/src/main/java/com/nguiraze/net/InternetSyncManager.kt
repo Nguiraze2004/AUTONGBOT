@@ -925,10 +925,11 @@ fun testarConexao(
     // ============================================================
 
     private fun executarHttp(
-        metodo: String,
-        urlStr: String,
-        jsonBody: String?
-    ): Pair<Int, String> {
+    metodo: String,
+    urlStr: String,
+    jsonBody: String?,
+    contextoDiagnostico: Context? = null
+): Pair<Int, String> {
 
         val conn = (
             URL(urlStr).openConnection() as HttpURLConnection
