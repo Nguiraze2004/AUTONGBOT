@@ -115,7 +115,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             if (agenteEscolhido == null) {
                 Log.w(TAG, "Nenhum agente disponível/online no momento para $id. Pedido retido na Central.")
                 if (guardarSeOffline) {
-                    reterPedidoNaCentral(prefs, referencia, numeroCliente, megas)
+                    reterPedidoNaCentral(prefs, referencia, numeroCliente, megas, nomeCliente)
                 }
                 return false
             }
@@ -185,7 +185,7 @@ val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agen
             }
 
             if (guardarSeOffline) {
-                reterPedidoNaCentral(prefs, referencia, numeroCliente, megas)
+                reterPedidoNaCentral(prefs, referencia, numeroCliente, megas, nomeCliente)
             }
             return false
         }
