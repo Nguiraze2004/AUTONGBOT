@@ -65,7 +65,8 @@ data class PedidoFila(
     val numeroCliente: String,
     val megas: Int,
     val hora: String,
-    val origemRemota: String? = null
+    val origemRemota: String? = null,
+    val nomeCliente: String = ""
 )
 
 data class TransacaoConcluida(
