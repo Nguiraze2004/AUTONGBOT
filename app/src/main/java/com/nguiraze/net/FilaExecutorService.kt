@@ -683,7 +683,8 @@ finalizarPedidoEContinuar(idRecebido)
     private fun anunciarInicioVoz(
         id: String,
         numero: String,
-        megas: Int
+        megas: Int,
+        nomeCliente: String = ""
     ) {
         val prefs = getSharedPreferences("nguiraze_voz_config", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("voz_ativa", true)) return
