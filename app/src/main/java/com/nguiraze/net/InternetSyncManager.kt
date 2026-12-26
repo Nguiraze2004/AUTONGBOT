@@ -123,11 +123,12 @@ private fun guardarDiagnosticoHttp(
 // ============================================================
 // TESTAR LIGAÇÃO AO FIREBASE
 // ============================================================
-
 fun testarConexao(
+    context: Context,
     urlDigitada: String,
     callback: (Boolean, String) -> Unit
-) {
+)
+    {
     Thread {
         var sucesso = false
         var mensagem = ""
