@@ -631,7 +631,7 @@ finalizarPedidoEContinuar(idRecebido)
 
         val mensagem = modeloMensagem
             .replace("{numero}", numero)
-            .replace("{megas}", megas.toString())
+            .replace("{nome}", nomeCliente.ifBlank { "cliente" })
 
         if (mensagem.isBlank()) return
 
