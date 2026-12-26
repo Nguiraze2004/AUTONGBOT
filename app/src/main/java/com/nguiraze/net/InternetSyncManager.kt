@@ -153,7 +153,7 @@ fun testarConexao(
     "GET",
     endpoint,
     null,
-    contextoDiagnostico = null
+    contextoDiagnostico = context
 )
 
             if (codigo in 200..299) {
