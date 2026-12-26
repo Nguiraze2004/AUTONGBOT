@@ -248,30 +248,6 @@ private fun carregarTema() {
     }
 }
 
-private fun carregarTema() {
-    val prefs = getSharedPreferences(
-        "nguiraze_net_dados",
-        Context.MODE_PRIVATE
-    )
-
-    when (prefs.getString("tema_aplicativo", "PADRAO")) {
-
-        "PADRAO" -> {
-            bgTop = Color.rgb(5, 9, 16)
-            bgBot = Color.rgb(5, 9, 16)
-            cardNavy = Color.rgb(14, 20, 30)
-            cardDark = Color.rgb(12, 18, 27)
-            borderBlue = Color.rgb(29, 40, 55)
-            cyan = Color.rgb(65, 133, 245)
-            green = Color.rgb(48, 198, 128)
-            greenBg = Color.rgb(13, 49, 39)
-            yellow = Color.rgb(244, 185, 55)
-            red = Color.rgb(235, 70, 75)
-            white = Color.WHITE
-            lightBlue = Color.rgb(151, 161, 177)
-        }
-    }
-}
 // ============================================================
 // IDENTIFICAR OPERADORA DE CADA SIM
 // ============================================================
