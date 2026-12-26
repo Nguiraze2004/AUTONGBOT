@@ -1017,11 +1017,12 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
 
                 if (megasPendentes > 0) {
                     val enviado = despacharPedidoCentral(
-                        context = context,
-                        referencia = referenciaPendente,
-                        numeroCliente = numeroRespondido,
-                        megas = megasPendentes
-                    )
+    context = context,
+    referencia = referencia,
+    numeroCliente = numeroDestino,
+    megas = pacoteEncontrado,
+    nomeCliente = pessoa
+)
 
                     val hora = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date())
                     val linhaResposta = "$hora|$remetenteResposta|Cliente respondeu com $numeroRespondido"
