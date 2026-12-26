@@ -839,7 +839,12 @@ val (code, _) = executarHttp(
 
                 // B. RESULTADOS DOS EXECUTORES
                 val (codeStatus, bodyStatus) =
-                    executarHttp("GET", "$baseUrl/ngsync_status.json", null)
+    executarHttp(
+        "GET",
+        "$baseUrl/ngsync_status.json",
+        null,
+        contextoDiagnostico = context
+    )
 
                 if (
                     codeStatus in 200..299 &&
