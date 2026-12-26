@@ -987,6 +987,13 @@ Log.i(
     TAG,
     "NGSYNC HTTP $metodo | Código: $code | Tempo: ${duracaoHttp}ms"
 )
+
+guardarDiagnosticoHttp(
+    context = contextoDiagnostico,
+    metodo = metodo,
+    codigo = code,
+    duracaoMs = duracaoHttp
+)
             return Pair(code, body)
 
         } finally {
