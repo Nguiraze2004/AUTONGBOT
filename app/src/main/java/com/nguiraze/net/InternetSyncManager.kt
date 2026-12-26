@@ -906,6 +906,8 @@ fun testarConexao(
                     )
                 }
             }
+            
+            val inicioHttp = System.currentTimeMillis()
 
             val code = conn.responseCode
 
@@ -920,6 +922,13 @@ fun testarConexao(
                 ?.use { it.readText() }
                 ?: ""
 
+            val duracaoHttp =
+    System.currentTimeMillis() - inicioHttp
+
+Log.i(
+    TAG,
+    "NGSYNC HTTP $metodo | Código: $code | Tempo: ${duracaoHttp}ms"
+)
             return Pair(code, body)
 
         } finally {
