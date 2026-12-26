@@ -130,6 +130,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                     context = context,
                     id = id,
                     numeroCliente = numeroCliente,
+                    nomeCliente = nomeCliente,
                     megas = megas,
                     simSugerido = sim,
                     agenteDestino = agenteEscolhido.agenteId
