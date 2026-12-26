@@ -4720,6 +4720,7 @@ val atualizarHistorico = object : Runnable {
                 )
             }
         }
+    }
 
         historicoContainer.postDelayed(this, 5000)
     }
