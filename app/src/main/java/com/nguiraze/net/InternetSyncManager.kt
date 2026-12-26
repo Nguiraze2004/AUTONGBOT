@@ -319,7 +319,7 @@ fun testarConexao(
                     put("criadoEm", System.currentTimeMillis())
                 }
 
-executarHttp(
+val (code, _) = executarHttp(
     "PUT",
     endpoint,
     payload.toString(),
