@@ -7503,7 +7503,7 @@ val meio = LinearLayout(this@MainActivity).apply {
 
         private val paintTracos = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = dp(2).toFloat()
+            strokeWidth = dp(5).toFloat()
             strokeCap = Paint.Cap.ROUND
             color = cyan
             pathEffect = android.graphics.DashPathEffect(
