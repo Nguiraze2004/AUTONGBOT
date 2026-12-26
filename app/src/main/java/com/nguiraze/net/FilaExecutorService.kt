@@ -129,6 +129,7 @@ class FilaExecutorService : Service() {
                                 put("nomeCliente", nomeCliente)
                             }
                             fila.put(item)
+                            ligarEcraAoReceberPedido()
                         }
 
                         preferencias.edit()
