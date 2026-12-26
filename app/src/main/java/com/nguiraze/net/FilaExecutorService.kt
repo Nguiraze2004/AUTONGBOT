@@ -542,7 +542,7 @@ finalizarPedidoEContinuar(idRecebido)
             }
 
             if (deveEnviarStatus) {
-                anunciarResultadoVoz(id, numero, megas, codigoStatus)
+                anunciarResultadoVoz(id, numero, megas, codigoStatus, nomeCliente)
             }
 
             if (
