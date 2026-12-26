@@ -4622,7 +4622,7 @@ addView(View(this@MainActivity).apply {
     bottomMargin = dp(12)
 })
 
-    // ============================================================
+// ============================================================
 // HISTÓRICO FIREBASE COM ATUALIZAÇÃO AUTOMÁTICA
 // ============================================================
 
@@ -4638,6 +4638,10 @@ val atualizarHistorico = object : Runnable {
 
         if (!historicoContainer.isAttachedToWindow) return
 
+        // ----------------------------------------------------
+        // LER HISTÓRICO GUARDADO
+        // ----------------------------------------------------
+
         val historicoAtualizado = try {
             org.json.JSONArray(
                 prefsDiagnostico.getString(
@@ -4650,6 +4654,10 @@ val atualizarHistorico = object : Runnable {
         }
 
         historicoContainer.removeAllViews()
+
+        // ----------------------------------------------------
+        // TÍTULO E CONTADOR
+        // ----------------------------------------------------
 
         historicoContainer.addView(
             txt(
@@ -4667,6 +4675,10 @@ val atualizarHistorico = object : Runnable {
                 lightBlue
             )
         )
+
+        // ----------------------------------------------------
+        // MOSTRAR REGISTOS
+        // ----------------------------------------------------
 
         if (historicoAtualizado.length() == 0) {
 
@@ -4706,7 +4718,11 @@ val atualizarHistorico = object : Runnable {
                 )
 
                 historicoContainer.addView(
-                    txt(data, 11f, lightBlue)
+                    txt(
+                        data,
+                        11f,
+                        lightBlue
+                    )
                 )
 
                 historicoContainer.addView(
@@ -4720,13 +4736,17 @@ val atualizarHistorico = object : Runnable {
                 )
             }
         }
-    }
+
+        // ----------------------------------------------------
+        // ATUALIZAR NOVAMENTE EM 5 SEGUNDOS
+        // ----------------------------------------------------
 
         historicoContainer.postDelayed(this, 5000)
     }
 }
 
 historicoContainer.post(atualizarHistorico)
+
         // ============================================================
         // 2. VELOCIDADE DO USSD — PAINEL NEON
         // ============================================================
