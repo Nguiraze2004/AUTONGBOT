@@ -254,6 +254,7 @@ private fun carregarTema() {
 // IDENTIFICAR OPERADORA DE CADA SIM
 // ============================================================
 
+
 private fun obterOperadoraSim(slotSim: Int): String {
     if (
         ActivityCompat.checkSelfPermission(
