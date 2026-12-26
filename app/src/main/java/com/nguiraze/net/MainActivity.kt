@@ -4632,62 +4632,74 @@ addView(View(this@MainActivity).apply {
     )
 
     addView(
+    txt(
+        "HISTÓRICO DE COMUNICAÇÃO FIREBASE",
+        13f,
+        cyan,
+        true
+    )
+)
+
+addView(
+    txt(
+        "Registos guardados: ${historico.length()} / 20",
+        12f,
+        lightBlue
+    )
+)
+
+if (historico.length() == 0) {
+
+    addView(
         txt(
-            "Registos guardados: ${historico.length()} / 20",
-            12f,
-            lightBlue
+            "Ainda não existem registos de sincronização.",
+            13f,
+            yellow
         )
     )
 
-    if (historico.length() == 0) {
+} else {
+
+    for (i in historico.length() - 1 downTo 0) {
+
+        val item = historico.getJSONObject(i)
+
+        val metodo = item.optString("metodo", "?")
+        val codigo = item.optInt("codigo", 0)
+        val duracao = item.optLong("duracaoMs", 0L)
+        val dataHora = item.optLong("dataHora", 0L)
+
+        val data = java.text.SimpleDateFormat(
+            "dd/MM HH:mm:ss",
+            java.util.Locale.getDefault()
+        ).format(java.util.Date(dataHora))
+
+        val cor = if (codigo in 200..299) green else red
+
         addView(
             txt(
-                "Ainda não existem registos de sincronização.",
-                13f,
-                yellow
+                "$metodo | HTTP $codigo | ${duracao}ms",
+                14f,
+                cor,
+                true
             )
         )
-    } else {
-        for (i in historico.length() - 1 downTo 0) {
-            val item = historico.getJSONObject(i)
 
-            val metodo = item.optString("metodo", "?")
-            val codigo = item.optInt("codigo", 0)
-            val duracao = item.optLong("duracaoMs", 0L)
-            val dataHora = item.optLong("dataHora", 0L)
+        addView(
+            txt(data, 11f, lightBlue)
+        )
 
-            val data = java.text.SimpleDateFormat(
-                "dd/MM HH:mm:ss",
-                java.util.Locale.getDefault()
-            ).format(java.util.Date(dataHora))
-
-            val cor = if (codigo in 200..299) green else red
-
-            addView(
-                txt(
-                    "$metodo | HTTP $codigo | ${duracao}ms",
-                    14f,
-                    cor,
-                    true
-                )
-            )
-
-            addView(
-                txt(data, 11f, lightBlue)
-            )
-
-            val separador = View(this@MainActivity).apply {
-                setBackgroundColor(borderBlue)
-            }
-
-            addView(
-                separador,
-                LinearLayout.LayoutParams(-1, dp(1)).apply {
-                    topMargin = dp(7)
-                    bottomMargin = dp(7)
-                }
-            )
+        val separador = View(this@MainActivity).apply {
+            setBackgroundColor(borderBlue)
         }
+
+        addView(
+            separador,
+            LinearLayout.LayoutParams(-1, dp(1)).apply {
+                topMargin = dp(7)
+                bottomMargin = dp(7)
+            }
+        )
     }
 }
  
