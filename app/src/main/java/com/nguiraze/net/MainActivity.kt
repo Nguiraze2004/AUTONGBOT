@@ -1073,6 +1073,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                         origemRemota = normalizarNumeroMocambique(
                             remetenteSms
                         ).ifBlank { null }
+                        nomeCliente = nomeCliente
                     )
 
                     simSelecionado = sim
