@@ -1025,12 +1025,14 @@ val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agen
                 val megasPendentes = dados.getOrNull(2)?.toIntOrNull() ?: 0
 
                 if (megasPendentes > 0) {
-                    val enviado = despacharPedidoCentral(
+                    val nomeClientePendente = dados.getOrNull(3) ?: ""
+
+val enviado = despacharPedidoCentral(
     context = context,
-    referencia = referencia,
-    numeroCliente = numeroDestino,
-    megas = pacoteEncontrado,
-    nomeCliente = pessoa
+    referencia = referenciaPendente,
+    numeroCliente = numeroRespondido,
+    megas = megasPendentes,
+    nomeCliente = nomeClientePendente
 )
 
                     val hora = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date())
