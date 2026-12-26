@@ -1315,7 +1315,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
 
           addView(
                 pedidosCircle,
-                LinearLayout.LayoutParams(dp(124), dp(124)).apply {
+                LinearLayout.LayoutParams(dp(140), dp(140)).apply {
                     leftMargin = dp(140)
                 }
             )
