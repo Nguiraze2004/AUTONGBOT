@@ -123,6 +123,140 @@ private fun carregarTema() {
     when (prefs.getString("tema_aplicativo", "PADRAO")) {
 
         "PADRAO" -> {
+            // Mantém exatamente as tuas cores atuais.
+        }
+
+        "VODACOM" -> {
+            bgTop = Color.rgb(12, 12, 16)
+            bgBot = Color.rgb(12, 12, 16)
+            cardNavy = Color.rgb(28, 20, 24)
+            cardDark = Color.rgb(22, 16, 20)
+            borderBlue = Color.rgb(90, 35, 42)
+            cyan = Color.rgb(235, 30, 45)
+            green = Color.rgb(48, 198, 128)
+            greenBg = Color.rgb(13, 49, 39)
+            yellow = Color.rgb(244, 185, 55)
+            red = Color.rgb(235, 40, 45)
+            white = Color.WHITE
+            lightBlue = Color.rgb(190, 180, 185)
+        }
+
+        "MPESA" -> {
+            bgTop = Color.rgb(5, 20, 13)
+            bgBot = bgTop
+            cardNavy = Color.rgb(13, 38, 27)
+            cardDark = Color.rgb(10, 30, 21)
+            borderBlue = Color.rgb(30, 85, 55)
+            cyan = Color.rgb(20, 185, 105)
+            green = Color.rgb(48, 210, 120)
+            greenBg = Color.rgb(13, 60, 35)
+            yellow = Color.rgb(244, 185, 55)
+            red = Color.rgb(235, 70, 75)
+            white = Color.WHITE
+            lightBlue = Color.rgb(155, 190, 170)
+        }
+
+        "CLASSICO" -> {
+            bgTop = Color.rgb(15, 12, 28)
+            bgBot = bgTop
+            cardNavy = Color.rgb(29, 23, 48)
+            cardDark = Color.rgb(22, 18, 38)
+            borderBlue = Color.rgb(65, 48, 95)
+            cyan = Color.rgb(145, 90, 235)
+            green = Color.rgb(48, 198, 128)
+            greenBg = Color.rgb(13, 49, 39)
+            yellow = Color.rgb(244, 185, 55)
+            red = Color.rgb(235, 70, 75)
+            white = Color.WHITE
+            lightBlue = Color.rgb(180, 170, 205)
+        }
+
+        "PRETO" -> {
+            bgTop = Color.BLACK
+            bgBot = Color.BLACK
+            cardNavy = Color.rgb(15, 15, 15)
+            cardDark = Color.rgb(8, 8, 8)
+            borderBlue = Color.rgb(55, 55, 55)
+            cyan = Color.WHITE
+            green = Color.rgb(48, 198, 128)
+            greenBg = Color.rgb(20, 45, 30)
+            yellow = Color.rgb(244, 185, 55)
+            red = Color.rgb(235, 70, 75)
+            white = Color.WHITE
+            lightBlue = Color.LTGRAY
+        }
+
+        "OCEANO" -> {
+            bgTop = Color.rgb(5, 17, 27)
+            bgBot = bgTop
+            cardNavy = Color.rgb(12, 35, 48)
+            cardDark = Color.rgb(8, 27, 38)
+            borderBlue = Color.rgb(25, 75, 90)
+            cyan = Color.rgb(0, 170, 190)
+            green = Color.rgb(48, 198, 128)
+            greenBg = Color.rgb(13, 49, 39)
+            yellow = Color.rgb(244, 185, 55)
+            red = Color.rgb(235, 70, 75)
+            white = Color.WHITE
+            lightBlue = Color.rgb(155, 185, 195)
+        }
+
+        "VERMELHO_BRANCO" -> {
+            bgTop = Color.WHITE
+            bgBot = Color.WHITE
+            cardNavy = Color.rgb(245, 245, 245)
+            cardDark = Color.rgb(235, 235, 235)
+            borderBlue = Color.rgb(215, 215, 215)
+            cyan = Color.rgb(220, 20, 35)
+            green = Color.rgb(20, 155, 85)
+            greenBg = Color.rgb(215, 245, 225)
+            yellow = Color.rgb(190, 135, 15)
+            red = Color.rgb(210, 25, 35)
+            white = Color.rgb(25, 25, 25)
+            lightBlue = Color.rgb(90, 90, 90)
+        }
+
+        "BRANCO" -> {
+            bgTop = Color.WHITE
+            bgBot = Color.WHITE
+            cardNavy = Color.rgb(245, 245, 245)
+            cardDark = Color.rgb(235, 235, 235)
+            borderBlue = Color.rgb(210, 210, 210)
+            cyan = Color.rgb(35, 100, 190)
+            green = Color.rgb(20, 155, 85)
+            greenBg = Color.rgb(215, 245, 225)
+            yellow = Color.rgb(190, 135, 15)
+            red = Color.rgb(210, 25, 35)
+            white = Color.rgb(25, 25, 25)
+            lightBlue = Color.rgb(90, 90, 90)
+        }
+
+        "OURO" -> {
+            bgTop = Color.rgb(12, 11, 8)
+            bgBot = bgTop
+            cardNavy = Color.rgb(30, 26, 17)
+            cardDark = Color.rgb(22, 19, 13)
+            borderBlue = Color.rgb(100, 78, 35)
+            cyan = Color.rgb(205, 170, 75)
+            green = Color.rgb(48, 198, 128)
+            greenBg = Color.rgb(13, 49, 39)
+            yellow = Color.rgb(220, 180, 75)
+            red = Color.rgb(235, 70, 75)
+            white = Color.WHITE
+            lightBlue = Color.rgb(190, 175, 140)
+        }
+    }
+}
+
+private fun carregarTema() {
+    val prefs = getSharedPreferences(
+        "nguiraze_net_dados",
+        Context.MODE_PRIVATE
+    )
+
+    when (prefs.getString("tema_aplicativo", "PADRAO")) {
+
+        "PADRAO" -> {
             bgTop = Color.rgb(5, 9, 16)
             bgBot = Color.rgb(5, 9, 16)
             cardNavy = Color.rgb(14, 20, 30)
