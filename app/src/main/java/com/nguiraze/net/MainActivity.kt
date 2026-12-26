@@ -2283,7 +2283,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                     setOnClickListener {
                         val u = campoUrlFb.text.toString()
                         InternetSyncManager.guardarBaseUrl(this@MainActivity, u)
-                        InternetSyncManager.testarConexao(u) { _, msg ->
+                        InternetSyncManager.testarConexao(this@MainActivity, u) { _, msg ->
                             runOnUiThread {
                                 Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
                             }
