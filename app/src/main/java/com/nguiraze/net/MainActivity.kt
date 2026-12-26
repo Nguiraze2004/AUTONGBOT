@@ -1074,7 +1074,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                         hora = hora,
                         origemRemota = normalizarNumeroMocambique(
                             remetenteSms
-                        ).ifBlank { null }
+                        ).ifBlank { null },
                         nomeCliente = nomeCliente
                     )
 
