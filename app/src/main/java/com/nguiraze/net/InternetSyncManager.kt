@@ -745,10 +745,11 @@ val (code, _) = executarHttp(
                 }
 
                 executarHttp(
-                    "PUT",
-                    endpoint,
-                    payload.toString()
-                )
+    "PUT",
+    endpoint,
+    payload.toString(),
+    contextoDiagnostico = context
+)
 
             } catch (e: Exception) {
                 Log.e(TAG, "Erro no heartbeat: ${e.message}", e)
