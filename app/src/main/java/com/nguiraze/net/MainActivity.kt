@@ -4622,87 +4622,110 @@ addView(View(this@MainActivity).apply {
     bottomMargin = dp(12)
 })
 
-    addView(
-        txt(
-            "HISTÓRICO DE COMUNICAÇÃO FIREBASE",
-            13f,
-            cyan,
-            true
-        )
-    )
+    // ============================================================
+// HISTÓRICO FIREBASE COM ATUALIZAÇÃO AUTOMÁTICA
+// ============================================================
 
-    addView(
-    txt(
-        "HISTÓRICO DE COMUNICAÇÃO FIREBASE",
-        13f,
-        cyan,
-        true
-    )
-)
+val historicoContainer = LinearLayout(this@MainActivity).apply {
+    orientation = LinearLayout.VERTICAL
+}
 
-addView(
-    txt(
-        "Registos guardados: ${historico.length()} / 20",
-        12f,
-        lightBlue
-    )
-)
+addView(historicoContainer)
 
-if (historico.length() == 0) {
+val atualizarHistorico = object : Runnable {
 
-    addView(
-        txt(
-            "Ainda não existem registos de sincronização.",
-            13f,
-            yellow
-        )
-    )
+    override fun run() {
 
-} else {
+        if (!historicoContainer.isAttachedToWindow) return
 
-    for (i in historico.length() - 1 downTo 0) {
+        val historicoAtualizado = try {
+            org.json.JSONArray(
+                prefsDiagnostico.getString(
+                    "sync_diagnostico_historico",
+                    "[]"
+                ) ?: "[]"
+            )
+        } catch (e: Exception) {
+            org.json.JSONArray()
+        }
 
-        val item = historico.getJSONObject(i)
+        historicoContainer.removeAllViews()
 
-        val metodo = item.optString("metodo", "?")
-        val codigo = item.optInt("codigo", 0)
-        val duracao = item.optLong("duracaoMs", 0L)
-        val dataHora = item.optLong("dataHora", 0L)
-
-        val data = java.text.SimpleDateFormat(
-            "dd/MM HH:mm:ss",
-            java.util.Locale.getDefault()
-        ).format(java.util.Date(dataHora))
-
-        val cor = if (codigo in 200..299) green else red
-
-        addView(
+        historicoContainer.addView(
             txt(
-                "$metodo | HTTP $codigo | ${duracao}ms",
-                14f,
-                cor,
+                "HISTÓRICO DE COMUNICAÇÃO FIREBASE",
+                13f,
+                cyan,
                 true
             )
         )
 
-        addView(
-            txt(data, 11f, lightBlue)
+        historicoContainer.addView(
+            txt(
+                "Registos guardados: ${historicoAtualizado.length()} / 20",
+                12f,
+                lightBlue
+            )
         )
 
-        val separador = View(this@MainActivity).apply {
-            setBackgroundColor(borderBlue)
+        if (historicoAtualizado.length() == 0) {
+
+            historicoContainer.addView(
+                txt(
+                    "Ainda não existem registos de sincronização.",
+                    13f,
+                    yellow
+                )
+            )
+
+        } else {
+
+            for (i in historicoAtualizado.length() - 1 downTo 0) {
+
+                val item = historicoAtualizado.getJSONObject(i)
+
+                val metodo = item.optString("metodo", "?")
+                val codigo = item.optInt("codigo", 0)
+                val duracao = item.optLong("duracaoMs", 0L)
+                val dataHora = item.optLong("dataHora", 0L)
+
+                val data = java.text.SimpleDateFormat(
+                    "dd/MM HH:mm:ss",
+                    java.util.Locale.getDefault()
+                ).format(java.util.Date(dataHora))
+
+                val cor = if (codigo in 200..299) green else red
+
+                historicoContainer.addView(
+                    txt(
+                        "$metodo | HTTP $codigo | ${duracao}ms",
+                        14f,
+                        cor,
+                        true
+                    )
+                )
+
+                historicoContainer.addView(
+                    txt(data, 11f, lightBlue)
+                )
+
+                historicoContainer.addView(
+                    View(this@MainActivity).apply {
+                        setBackgroundColor(borderBlue)
+                    },
+                    LinearLayout.LayoutParams(-1, dp(1)).apply {
+                        topMargin = dp(7)
+                        bottomMargin = dp(7)
+                    }
+                )
+            }
         }
 
-        addView(
-            separador,
-            LinearLayout.LayoutParams(-1, dp(1)).apply {
-                topMargin = dp(7)
-                bottomMargin = dp(7)
-            }
-        )
+        historicoContainer.postDelayed(this, 5000)
     }
 }
-}
+
+historicoContainer.post(atualizarHistorico)
         // ============================================================
         // 2. VELOCIDADE DO USSD — PAINEL NEON
         // ============================================================
