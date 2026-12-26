@@ -4806,7 +4806,15 @@ val conteudoDiagnostico = LinearLayout(this).apply {
 
 }
 
-             
+adicionarSecao(
+    nome = "Diagnóstico de Sincronização",
+    estadoTexto = "● Monitorização Firebase",
+    conteudo = conteudoDiagnostico,
+    corEstado = cyan,
+    tipoIcone = "GEAR",
+    corIcone = cyan,
+    corFundoIcone = Color.parseColor("#10243A")
+)      
         // ============================================================
         // 2. VELOCIDADE DO USSD — PAINEL NEON
         // ============================================================
