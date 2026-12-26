@@ -431,10 +431,11 @@ fun testarConexao(
                 }
 
                 val (codeStatus, _) = executarHttp(
-                    "PUT",
-                    endpointStatus,
-                    payload.toString()
-                )
+    "PUT",
+    endpointStatus,
+    payload.toString(),
+    contextoDiagnostico = context
+)
 
                 if (codeStatus !in 200..299) {
                     Log.w(TAG, "Falha ao publicar status: HTTP $codeStatus")
