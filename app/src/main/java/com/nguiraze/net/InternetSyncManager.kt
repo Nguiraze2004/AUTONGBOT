@@ -452,10 +452,11 @@ fun testarConexao(
                 }
 
                 executarHttp(
-                    "PATCH",
-                    endpointSend,
-                    patchSend.toString()
-                )
+    "PATCH",
+    endpointSend,
+    patchSend.toString(),
+    contextoDiagnostico = context
+)
 
                 Log.i(
                     TAG,
