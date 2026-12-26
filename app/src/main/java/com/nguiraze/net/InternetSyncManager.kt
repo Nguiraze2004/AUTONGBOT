@@ -473,18 +473,21 @@ val (code, _) = executarHttp(
             }
         }.start()
     }
+    
+ // ============================================================
+// 3. ESCUTA DE PEDIDOS DO EXECUTOR
+// ============================================================
 
-    // ============================================================
-    // 3. ESCUTA DE PEDIDOS DO EXECUTOR
-    // ============================================================
-aoReceberNovoPedido: (
-    id: String,
-    numeroCliente: String,
-    megas: Int,
-    sim: Int,
-    nomeCliente: String
-) -> Unit
-    ) {
+fun verificarPedidosInternetCellB(
+    context: Context,
+    aoReceberNovoPedido: (
+        id: String,
+        numeroCliente: String,
+        megas: Int,
+        sim: Int,
+        nomeCliente: String
+    ) -> Unit
+) {
 
         if (!internetAtiva(context)) return
 
