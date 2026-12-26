@@ -905,19 +905,16 @@ fun testarConexao(
                 "application/json"
             )
 
-            if (jsonBody != null) {
-                conn.doOutput = true
-
-                conn.outputStream.use { os ->
-                    os.write(
-                        jsonBody.toByteArray(Charsets.UTF_8)
-                    )
-                }
-            }
-            
             val inicioHttp = System.currentTimeMillis()
 
-            val code = conn.responseCode
+if (jsonBody != null) {
+    conn.doOutput = true
+    conn.outputStream.use { os ->
+        os.write(jsonBody.toByteArray(Charsets.UTF_8))
+    }
+}
+
+val code = conn.responseCode
 
             val stream = if (code in 200..299) {
                 conn.inputStream
