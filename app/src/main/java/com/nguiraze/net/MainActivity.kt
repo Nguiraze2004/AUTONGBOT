@@ -609,7 +609,7 @@ private fun obterOperadoraSim(slotSim: Int): String {
         navBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(6, 16, 40))
+            setBackgroundColor(cardNavy)
             setPadding(dp(4), dp(6), dp(4), dp(22))
         }
 
