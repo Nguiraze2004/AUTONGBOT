@@ -909,6 +909,7 @@ finalizarPedidoEContinuar(idRecebido)
         val megas = item.optInt("megas")
         val hora = item.optString("hora")
         val origemRemota = item.optString("origemRemota")
+        val nomeCliente = item.optString("nomeCliente", "")
 
         if (id.isBlank() || numero.isBlank() || megas <= 0) {
             val filaSemInvalido = JSONArray()
