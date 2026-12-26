@@ -4489,7 +4489,40 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             corIcone = green,
             corFundoIcone = Color.parseColor("#122B22")
         )
- 
+
+ // ============================================================
+// DIAGNÓSTICO DE SINCRONIZAÇÃO
+// ============================================================
+
+val conteudoDiagnostico = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+
+    addView(
+        txt(
+            "Monitorização da comunicação entre os telemóveis e Firebase.",
+            13f,
+            lightBlue
+        )
+    )
+
+    addView(
+        txt(
+            "Os últimos 20 registos serão apresentados aqui.",
+            12f,
+            yellow
+        )
+    )
+}
+
+adicionarSecao(
+    nome = "Diagnóstico de Sincronização",
+    estadoTexto = "● Monitorização Firebase",
+    conteudo = conteudoDiagnostico,
+    corEstado = cyan,
+    tipoIcone = "GEAR",
+    corIcone = cyan,
+    corFundoIcone = Color.parseColor("#10243A")
+)
  
         // ============================================================
         // 2. VELOCIDADE DO USSD — PAINEL NEON
