@@ -104,7 +104,8 @@ class FilaExecutorService : Service() {
                             emExecucao = emCurso
                         )
                     }
-                       InternetSyncManager.verificarPedidosInternetCellB(this@FilaExecutorService) { id, numeroCliente, megas, _, nomeCliente ->
+
+                    InternetSyncManager.verificarPedidosInternetCellB(this@FilaExecutorService) { id, numeroCliente, megas, _, nomeCliente ->
                         if (pedidoJaFoiExecutado(id)) return@verificarPedidosInternetCellB
 
                         val filaBruta = preferencias.getString("fila_pedidos", "") ?: ""
@@ -213,41 +214,40 @@ class FilaExecutorService : Service() {
                 ACTION_USSD_TERMINADO -> {
                     val idRecebido = intent.getStringExtra(EXTRA_PEDIDO_ID) ?: ""
                     Log.i(TAG, "USSD terminado (id=$idRecebido).")
-                    
-cancelarWatchdog()
 
-val limiteDiario = intent.getBooleanExtra(
-    "EXTRA_LIMITE_DIARIO_SIM",
-    false
-)
+                    cancelarWatchdog()
 
-if (limiteDiario) {
-    val brutoAtual = preferencias.getString("pedido_em_curso", "") ?: ""
-    val idAtual = try {
-        JSONObject(brutoAtual).optString("id")
-    } catch (e: Exception) {
-        ""
-    }
+                    val limiteDiario = intent.getBooleanExtra(
+                        "EXTRA_LIMITE_DIARIO_SIM",
+                        false
+                    )
 
-    if (idRecebido.isNotBlank() && idRecebido == idAtual) {
-        val simAtingido = ussdPedidoPrefs.getInt("sim", 1).coerceIn(1, 2)
+                    if (limiteDiario) {
+                        val brutoAtual = preferencias.getString("pedido_em_curso", "") ?: ""
+                        val idAtual = try {
+                            JSONObject(brutoAtual).optString("id")
+                        } catch (e: Exception) {
+                            ""
+                        }
 
-        val chaveBloqueio = if (simAtingido == 1) {
-            "sim1_limite_operadora"
-        } else {
-            "sim2_limite_operadora"
-        }
+                        if (idRecebido.isNotBlank() && idRecebido == idAtual) {
+                            val simAtingido = ussdPedidoPrefs.getInt("sim", 1).coerceIn(1, 2)
 
-        preferencias.edit()
-            .putBoolean(chaveBloqueio, true)
-            .commit()
+                            val chaveBloqueio = if (simAtingido == 1) {
+                                "sim1_limite_operadora"
+                            } else {
+                                "sim2_limite_operadora"
+                            }
 
-        Log.w(TAG, "SIM $simAtingido bloqueado por limite diário da operadora.")
-    }
-}
+                            preferencias.edit()
+                                .putBoolean(chaveBloqueio, true)
+                                .commit()
 
-finalizarPedidoEContinuar(idRecebido)
+                            Log.w(TAG, "SIM $simAtingido bloqueado por limite diário da operadora.")
+                        }
+                    }
 
+                    finalizarPedidoEContinuar(idRecebido)
                 }
             }
         }
@@ -351,27 +351,25 @@ finalizarPedidoEContinuar(idRecebido)
         )
     }
 
-    
-@Suppress("DEPRECATION")
-private fun ligarEcraAoReceberPedido() {
-    try {
-        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+    @Suppress("DEPRECATION")
+    private fun ligarEcraAoReceberPedido() {
+        try {
+            val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
 
-        val wakeLock = powerManager.newWakeLock(
-            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
-                PowerManager.ACQUIRE_CAUSES_WAKEUP or
-                PowerManager.ON_AFTER_RELEASE,
-            "$packageName:NovoPedido"
-        )
+            val wakeLock = powerManager.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                    PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                    PowerManager.ON_AFTER_RELEASE,
+                "$packageName:NovoPedido"
+            )
 
-        wakeLock.acquire(8_000L)
+            wakeLock.acquire(8_000L)
 
-        Log.i(TAG, "Ecrã ativado durante 8 segundos para novo pedido.")
-    } catch (e: Exception) {
-        Log.e(TAG, "Não foi possível ativar o ecrã.", e)
+            Log.i(TAG, "Ecrã ativado durante 8 segundos para novo pedido.")
+        } catch (e: Exception) {
+            Log.e(TAG, "Não foi possível ativar o ecrã.", e)
+        }
     }
-}
-
 
     // ============================================================
     // BLOQUEIO ANTI-DUPLICAÇÃO PERSISTENTE
@@ -559,7 +557,7 @@ private fun ligarEcraAoReceberPedido() {
                     agenteId = meuAgente,
                     deviceId = meuDevice,
                     saldoAntes = saldoAntes
-                ) 
+                )
 
                 deveEnviarStatus = true
                 codigoStatus = if (statusFinal == "Incerto") "INCERTO" else "FALHOU"
@@ -620,14 +618,17 @@ private fun ligarEcraAoReceberPedido() {
         }
     }
 
+    // ============================================================
+    // ANÚNCIOS DE VOZ (NOME + NÚMERO + MEGAS)
+    // ============================================================
+
     private fun anunciarResultadoVoz(
-    id: String,
-    numero: String,
-    megas: Int,
-    estado: String,
-    nomeCliente: String = ""
-)
-    {
+        id: String,
+        numero: String,
+        megas: Int,
+        estado: String,
+        nomeCliente: String = ""
+    ) {
         val prefs = getSharedPreferences("nguiraze_voz_config", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("voz_ativa", true)) return
         if (id.isBlank()) return
@@ -636,29 +637,36 @@ private fun ligarEcraAoReceberPedido() {
         if (preferencias.getBoolean(chaveAnuncio, false)) return
         if (!preferencias.edit().putBoolean(chaveAnuncio, true).commit()) return
 
+        val identificacaoCliente = if (nomeCliente.isNotBlank()) {
+            "$nomeCliente, número $numero"
+        } else {
+            numero
+        }
+
         val modeloMensagem = when (estado) {
             "CONCLUIDO" -> prefs.getString(
                 "voz_concluido",
-                "Transferência concluída! Cliente {numero}, {megas} megabytes enviados."
+                "Transferência concluída! {nome}, {megas} megabytes enviados."
             )
             "INCERTO" -> prefs.getString(
                 "voz_incerto",
-                "Transferência incerta para o cliente {numero}."
+                "Transferência incerta para {nome}."
             )
             "ENCERRADO_TIMEOUT" -> prefs.getString(
                 "voz_timeout",
-                "Tempo de confirmação esgotado para o cliente {numero}."
+                "Tempo de confirmação esgotado para {nome}."
             )
             "FALHOU" -> prefs.getString(
                 "voz_falhou",
-                "Transferência falhou para o cliente {numero}."
+                "Transferência falhou para {nome}."
             )
             else -> null
         } ?: return
 
         val mensagem = modeloMensagem
-            .replace("{numero}", numero)
-            .replace("{nome}", nomeCliente.ifBlank { "cliente" })
+            .replace("{megas}", megas.toString())
+            .replace("{nome}", nomeCliente.ifBlank { numero })
+            .replace("{numero}", identificacaoCliente)
 
         if (mensagem.isBlank()) return
 
@@ -722,15 +730,21 @@ private fun ligarEcraAoReceberPedido() {
         if (preferencias.getBoolean(chave, false)) return
         if (!preferencias.edit().putBoolean(chave, true).commit()) return
 
+        val identificacaoCliente = if (nomeCliente.isNotBlank()) {
+            "$nomeCliente, número $numero"
+        } else {
+            numero
+        }
+
         val mensagem = (
             prefs.getString(
                 "voz_inicio",
-                "A enviar {megas} megabytes para o cliente {numero}."
-            ) ?: "A enviar {megas} megabytes para o cliente {numero}."
+                "A enviar {megas} megabytes para {nome}."
+            ) ?: "A enviar {megas} megabytes para {nome}."
         )
-        .replace("{numero}", numero)
-        .replace("{megas}", megas.toString())
-        .replace("{nome}", nomeCliente.ifBlank { "cliente" })
+            .replace("{megas}", megas.toString())
+            .replace("{nome}", nomeCliente.ifBlank { numero })
+            .replace("{numero}", identificacaoCliente)
 
         val velocidade = (prefs.getString("voz_velocidade", "1.0")?.toFloatOrNull() ?: 1.0f).coerceIn(0.5f, 2f)
         val tipoVoz = prefs.getString("voz_tipo", "masculina") ?: "masculina"
@@ -856,44 +870,44 @@ private fun ligarEcraAoReceberPedido() {
     // ============================================================
     // ESCOLHA DO SIM (REGRA ESTRITA MANUAL vs AUTOMÁTICO)
     // ============================================================
-        
-   private fun resolverSimParaExecutar(
-    sim1: Int,
-    sim2: Int,
-    limite: Int
-  ): Int? {
-    verificarNovoDia()
 
-    val modoManual = preferencias.getBoolean("modo_sim_manual", false)
-    val escolhido = preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
+    private fun resolverSimParaExecutar(
+        sim1: Int,
+        sim2: Int,
+        limite: Int
+    ): Int? {
+        verificarNovoDia()
 
-    val sim1Bloqueado = preferencias.getBoolean("sim1_limite_operadora", false)
-    val sim2Bloqueado = preferencias.getBoolean("sim2_limite_operadora", false)
+        val modoManual = preferencias.getBoolean("modo_sim_manual", false)
+        val escolhido = preferencias.getInt("sim_manual", 1).coerceIn(1, 2)
 
-    if (modoManual) {
-        val usadosEscolhido = if (escolhido == 1) sim1 else sim2
-        val bloqueado = if (escolhido == 1) sim1Bloqueado else sim2Bloqueado
+        val sim1Bloqueado = preferencias.getBoolean("sim1_limite_operadora", false)
+        val sim2Bloqueado = preferencias.getBoolean("sim2_limite_operadora", false)
 
-        if (usadosEscolhido < limite && !bloqueado) {
-            preferencias.edit().putInt("sim_selecionado", escolhido).commit()
-            return escolhido
+        if (modoManual) {
+            val usadosEscolhido = if (escolhido == 1) sim1 else sim2
+            val bloqueado = if (escolhido == 1) sim1Bloqueado else sim2Bloqueado
+
+            if (usadosEscolhido < limite && !bloqueado) {
+                preferencias.edit().putInt("sim_selecionado", escolhido).commit()
+                return escolhido
+            }
+
+            preferencias.edit().putBoolean("modo_sim_manual", false).commit()
         }
 
-        preferencias.edit().putBoolean("modo_sim_manual", false).commit()
-    }
+        val simAutomatico = when {
+            sim1 < limite && !sim1Bloqueado -> 1
+            sim2 < limite && !sim2Bloqueado -> 2
+            else -> null
+        }
 
-    val simAutomatico = when {
-        sim1 < limite && !sim1Bloqueado -> 1
-        sim2 < limite && !sim2Bloqueado -> 2
-        else -> null
-    }
+        if (simAutomatico != null) {
+            preferencias.edit().putInt("sim_selecionado", simAutomatico).commit()
+        }
 
-    if (simAutomatico != null) {
-        preferencias.edit().putInt("sim_selecionado", simAutomatico).commit()
+        return simAutomatico
     }
-
-    return simAutomatico
-}
 
     // ============================================================
     // PROCESSAR FILA
@@ -989,7 +1003,7 @@ private fun ligarEcraAoReceberPedido() {
             .putInt("sim_selecionado", sim)
             .commit()
 
-            val saldoAntes = -1
+        val saldoAntes = -1
 
         ussdPedidoPrefs.edit()
             .putBoolean("ativo", true)
@@ -1102,7 +1116,7 @@ private fun ligarEcraAoReceberPedido() {
                     ?.firstOrNull { it.simSlotIndex == indiceSlot }
                 ?: return null
 
-                        val contas = telecomManager.callCapablePhoneAccounts
+            val contas = telecomManager.callCapablePhoneAccounts
             var contaEncontrada = contas.firstOrNull { handle ->
                 try {
                     val telefone = telephonyManager?.createForPhoneAccountHandle(handle) ?: return@firstOrNull false
@@ -1135,7 +1149,6 @@ private fun ligarEcraAoReceberPedido() {
             null
         }
     }
-
 
     private fun iniciarUssd(
         codigoUssd: String,
@@ -1185,22 +1198,22 @@ private fun ligarEcraAoReceberPedido() {
     // NOVO DIA
     // ============================================================
 
-   private fun verificarNovoDia() {
-    val hoje = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-    val dataGuardada = preferencias.getString("data_contadores", "") ?: ""
+    private fun verificarNovoDia() {
+        val hoje = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val dataGuardada = preferencias.getString("data_contadores", "") ?: ""
 
-    if (dataGuardada != hoje) {
-        preferencias.edit()
-            .putInt("sim1_usados", 0)
-            .putInt("sim2_usados", 0)
-            .putBoolean("sim1_limite_operadora", false)
-            .putBoolean("sim2_limite_operadora", false)
-            .putString("data_contadores", hoje)
-            .commit()
+        if (dataGuardada != hoje) {
+            preferencias.edit()
+                .putInt("sim1_usados", 0)
+                .putInt("sim2_usados", 0)
+                .putBoolean("sim1_limite_operadora", false)
+                .putBoolean("sim2_limite_operadora", false)
+                .putString("data_contadores", hoje)
+                .commit()
 
-        Log.i(TAG, "Novo dia: contadores reiniciados e limites dos SIMs libertados.")
+            Log.i(TAG, "Novo dia: contadores reiniciados e limites dos SIMs libertados.")
+        }
     }
-}
 
     // ============================================================
     // RECEIVER
