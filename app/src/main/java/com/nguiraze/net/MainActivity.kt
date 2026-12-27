@@ -2007,7 +2007,6 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 setOnClickListener { mostrarDetalhesFilaPendente() }
             }
 
-            }
             rowFilaRodape.addView(linkVerFila)
             cardFilaRt.addView(rowFilaRodape)
 
