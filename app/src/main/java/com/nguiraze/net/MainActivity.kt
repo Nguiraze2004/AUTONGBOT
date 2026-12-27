@@ -2124,40 +2124,88 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
 
             content.addView(cardFilaRt, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
-            // Atualiza em tempo real direto de ngsync_send.json
+            
+                 // Atualiza em tempo real direto de ngsync_send.json
             if (netAtiva && urlFirebaseAtual.isNotBlank()) {
                 Thread {
                     try {
-                        val conn = java.net.URL("$urlFirebaseAtual/ngsync_send.json").openConnection() as java.net.HttpURLConnection
+                        val urlLimpa = urlFirebaseAtual.trimEnd('/')
+                        val conn = java.net.URL("$urlLimpa/ngsync_send.json").openConnection() as java.net.HttpURLConnection
                         conn.requestMethod = "GET"
+                        conn.useCaches = false
+                        conn.setRequestProperty("Cache-Control", "no-cache")
                         conn.connectTimeout = 4000
                         conn.readTimeout = 4000
                         if (conn.responseCode == 200) {
                             val body = conn.inputStream.bufferedReader().readText()
+                            var emCurso: org.json.JSONObject? = null
+                            var emCursoKey = ""
+                            var pendentes = 0
                             if (body.isNotBlank() && body != "null") {
                                 val json = org.json.JSONObject(body)
                                 val keys = json.keys()
-                                var emCurso: org.json.JSONObject? = null
-                                var pendentes = 0
                                 while (keys.hasNext()) {
                                     val k = keys.next()
                                     val obj = json.optJSONObject(k) ?: continue
                                     val st = obj.optString("status", "")
                                     if (st == "PENDENTE") pendentes++
-                                    else if (st == "RESERVADO" && emCurso == null) emCurso = obj
-                                }
-                                runOnUiThread {
-                                    if (emCurso != null) {
-                                        val ag = emCurso.optString("agenteId", agenteDaVezNome)
-                                        val sim = emCurso.optInt("sim", simDaVez)
-                                        val num = emCurso.optString("numero", "—")
-                                        val mb = emCurso.optInt("megas", 0)
-                                        txtResumoFilaRt.text = "[$ag • SIM $sim] A processar: $num • $mb MB"
-                                    } else if (pendentes > 0) {
-                                        txtResumoFilaRt.text = "$pendentes pedido(s) pendente(s) no Firebase"
+                                    else if (st == "RESERVADO" && emCurso == null) {
+                                        emCurso = obj
+                                        emCursoKey = k
                                     }
-                                    linkVerFila.text = "Ver Fila (${qtdRetidos + pendentes}) →"
                                 }
+                            }
+                            runOnUiThread {
+                                if (emCurso != null) {
+                                    val ag = emCurso.optString("agenteId", agenteDaVezNome)
+                                    val sim = emCurso.optInt("sim", simDaVez)
+                                    val num = emCurso.optString("numero", "—")
+                                    val mb = emCurso.optInt("megas", 0)
+                                    txtResumoFilaRt.text = "[$ag • SIM $sim] A processar: $num • $mb MB"
+                                    txtResumoFilaRt.setTextColor(green)
+
+                                    // Tocar no texto permite ver a chave e apagar o pedido preso
+                                    txtResumoFilaRt.setOnClickListener {
+                                        android.app.AlertDialog.Builder(this@MainActivity)
+                                            .setTitle("Pedido em curso no Firebase")
+                                            .setMessage("Chave: $emCursoKey\nAgente: $ag (SIM $sim)\nNúmero: $num • $mb MB\n\nURL: $urlLimpa/ngsync_send/$emCursoKey.json")
+                                            .setNegativeButton("Fechar", null)
+                                            .setPositiveButton("Apagar do Firebase") { _, _ ->
+                                                Thread {
+                                                    try {
+                                                        val del = java.net.URL("$urlLimpa/ngsync_send/$emCursoKey.json").openConnection() as java.net.HttpURLConnection
+                                                        del.requestMethod = "DELETE"
+                                                        del.connectTimeout = 4000
+                                                        del.readTimeout = 4000
+                                                        val code = del.responseCode
+                                                        del.disconnect()
+                                                        runOnUiThread {
+                                                            Toast.makeText(
+                                                                this@MainActivity,
+                                                                if (code in 200..299) "Pedido $emCursoKey apagado!" else "Erro ao apagar ($code)",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                            navegarPara("Conexão")
+                                                        }
+                                                    } catch (e: Exception) {
+                                                        runOnUiThread {
+                                                            Toast.makeText(this@MainActivity, "Falha ao apagar: ${e.message}", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }
+                                                }.start()
+                                            }
+                                            .show()
+                                    }
+                                } else if (pendentes > 0) {
+                                    txtResumoFilaRt.text = "$pendentes pedido(s) pendente(s) no Firebase"
+                                    txtResumoFilaRt.setTextColor(white)
+                                    txtResumoFilaRt.setOnClickListener(null)
+                                } else {
+                                    txtResumoFilaRt.text = resumoFilaTexto
+                                    txtResumoFilaRt.setTextColor(white)
+                                    txtResumoFilaRt.setOnClickListener(null)
+                                }
+                                linkVerFila.text = "Ver Fila (${qtdRetidos + pendentes}) →"
                             }
                         }
                         conn.disconnect()
@@ -2165,6 +2213,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                     }
                 }.start()
             }
+
 
 
 
