@@ -55,9 +55,17 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 val ref = item.optString("referencia")
                 val num = item.optString("numero")
                 val mb = item.optInt("megas", 0)
+                val nomeCliente = item.optString("nomeCliente", "")
                 if (ref.isBlank() || num.length != 9 || mb <= 0) continue
 
-                val enviado = despacharPedidoCentral(context, ref, num, mb, guardarSeOffline = false)
+                val enviado = despacharPedidoCentral(
+                    context = context,
+                    referencia = ref,
+                    numeroCliente = num,
+                    megas = mb,
+                    nomeCliente = nomeCliente,
+                    guardarSeOffline = false
+                )
                 if (enviado) {
                     houveDespacho = true
                 } else {
@@ -76,13 +84,13 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
          * Seleciona o próximo agente na sequência da Central e envia pelo Firebase + canal reserva SMS.
          */
         fun despacharPedidoCentral(
-    context: Context,
-    referencia: String,
-    numeroCliente: String,
-    megas: Int,
-    nomeCliente: String = "",
-    guardarSeOffline: Boolean = true
-): Boolean {
+            context: Context,
+            referencia: String,
+            numeroCliente: String,
+            megas: Int,
+            nomeCliente: String = "",
+            guardarSeOffline: Boolean = true
+        ): Boolean {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val syncPrefs = context.getSharedPreferences("nguiraze_sms_sync", Context.MODE_PRIVATE)
 
@@ -154,12 +162,12 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                     destino.length == 9 &&
                     context.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
                 ) {
-                    val nomeSeguro = android.util.Base64.encodeToString(
-    nomeCliente.toByteArray(Charsets.UTF_8),
-    android.util.Base64.NO_WRAP
-)
+                    val nomeSeguro = Base64.encodeToString(
+                        nomeCliente.toByteArray(Charsets.UTF_8),
+                        Base64.NO_WRAP
+                    )
 
-val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agenteId}|$nomeSeguro"
+                    val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agenteId}|$nomeSeguro"
                     try {
                         val smsManager = context.getSystemService(SmsManager::class.java)
                         smsManager.sendTextMessage(destino, null, comando, null, null)
@@ -191,13 +199,12 @@ val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agen
         }
 
         private fun reterPedidoNaCentral(
-    prefs: android.content.SharedPreferences,
-    referencia: String,
-    numeroCliente: String,
-    megas: Int,
-    nomeCliente: String
-)
-        {
+            prefs: android.content.SharedPreferences,
+            referencia: String,
+            numeroCliente: String,
+            megas: Int,
+            nomeCliente: String
+        ) {
             val bruta = prefs.getString("central_pedidos_pendentes", "") ?: ""
             val arr = try {
                 if (bruta.isBlank()) JSONArray() else JSONArray(bruta)
@@ -565,7 +572,8 @@ val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agen
         id: String,
         numeroCliente: String,
         megas: Int,
-        origemRemota: String
+        origemRemota: String,
+        nomeCliente: String = ""
     ) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val filaBruta = prefs.getString("fila_pedidos", "") ?: ""
@@ -588,6 +596,7 @@ val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agen
                 put("megas", megas)
                 put("hora", hora)
                 put("origemRemota", origemRemota)
+                put("nomeCliente", nomeCliente)
             }
             fila.put(item)
         }
@@ -875,6 +884,16 @@ val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agen
 
                 val numeroCliente = normalizarNumeroSync(partes[3])
                 val megas = partes[4].trim().toIntOrNull() ?: 0
+                val nomeCodificado = partes.getOrNull(7)?.trim() ?: ""
+                val nomeCliente = if (nomeCodificado.isNotBlank()) {
+                    try {
+                        String(Base64.decode(nomeCodificado, Base64.DEFAULT), Charsets.UTF_8).trim()
+                    } catch (_: Exception) {
+                        ""
+                    }
+                } else {
+                    ""
+                }
 
                 if (numeroCliente.length == 9 && megas > 0) {
                     enfileirarEAcordarServico(
@@ -882,7 +901,8 @@ val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agen
                         id = id,
                         numeroCliente = numeroCliente,
                         megas = megas,
-                        origemRemota = remetenteLimpo
+                        origemRemota = remetenteLimpo,
+                        nomeCliente = nomeCliente
                     )
 
                     mostrarNotificacaoPendente(context)
@@ -1027,13 +1047,13 @@ val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agen
                 if (megasPendentes > 0) {
                     val nomeClientePendente = dados.getOrNull(3) ?: ""
 
-val enviado = despacharPedidoCentral(
-    context = context,
-    referencia = referenciaPendente,
-    numeroCliente = numeroRespondido,
-    megas = megasPendentes,
-    nomeCliente = nomeClientePendente
-)
+                    val enviado = despacharPedidoCentral(
+                        context = context,
+                        referencia = referenciaPendente,
+                        numeroCliente = numeroRespondido,
+                        megas = megasPendentes,
+                        nomeCliente = nomeClientePendente
+                    )
 
                     val hora = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date())
                     val linhaResposta = "$hora|$remetenteResposta|Cliente respondeu com $numeroRespondido"
@@ -1293,7 +1313,8 @@ val enviado = despacharPedidoCentral(
             val dadosPendente = listOf(
                 numeroPagador,
                 montante,
-                pacoteEncontrado.toString()
+                pacoteEncontrado.toString(),
+                pessoa.replace("|", " ").trim()
             ).joinToString("|")
 
             val pendenteGuardado = prefs.edit()
@@ -1346,13 +1367,14 @@ val enviado = despacharPedidoCentral(
                 context = context,
                 referencia = referencia,
                 numeroCliente = numeroDestino,
-                megas = pacoteEncontrado
+                megas = pacoteEncontrado,
+                nomeCliente = pessoa
             )
 
             if (enviado) {
                 Log.i(
                     TAG,
-                    "Pedido encaminhado pela Central: $numeroDestino - $pacoteEncontrado MB"
+                    "Pedido encaminhado pela Central: $numeroDestino ($pessoa) - $pacoteEncontrado MB"
                 )
             } else {
                 Log.w(
