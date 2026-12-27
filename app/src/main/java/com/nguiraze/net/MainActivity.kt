@@ -1774,29 +1774,143 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         // 3. MODO SMS (CANAL SECUNDÁRIO)
         // ------------------------------------------------------------
         if (modoPainelSalvo == "SMS") {
+            val enviarAuto = prefsSmsSync.getBoolean("enviar_dados_auto", false)
+            val receberAuto = prefsSmsSync.getBoolean("receber_dados_auto", false)
+            val autoAtiva = enviarAuto || receberAuto
+
             val cardSms = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = roundRect(cBgCard, borderBlue, 16)
                 setPadding(dp(16), dp(16), dp(16), dp(16))
             }
-            cardSms.addView(txt("SINCRONIZAÇÃO POR SMS", 11.5f, cyan, true))
-            cardSms.addView(
-                txt("Net enviados: $totalNetEnviados  •  SMS enviados: $totalSmsEnviados  •  SMS recebidos: $totalSmsRecebidos", 12f, cSub)
-                    .apply { setPadding(0, dp(6), 0, dp(12)) }
+
+            // Topo do cartão: título + pill Automática/Manual
+            val rowTopoSms = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            rowTopoSms.addView(
+                txt("SINCRONIZAÇÃO POR SMS", 11.5f, cyan, true),
+                LinearLayout.LayoutParams(0, -2, 1f)
             )
-            val btnAbrirSms = TextView(this).apply {
-                text = "Abrir Painel Completo de SMS →"
+
+            val pillAutoSms = TextView(this).apply {
+                text = if (autoAtiva) "● Automática" else "● Manual"
+                textSize = 11f
+                setTextColor(if (autoAtiva) green else red)
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = roundRect(
+                    if (autoAtiva) cGreenPill else cRedPill,
+                    if (autoAtiva) green else red,
+                    16
+                )
+                setOnClickListener {
+                    val novoEstado = !autoAtiva
+                    prefsSmsSync.edit()
+                        .putBoolean("enviar_dados_auto", novoEstado)
+                        .putBoolean("receber_dados_auto", novoEstado)
+                        .apply()
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (novoEstado) "Sincronização automática ativada (Envio e Receção)"
+                        else "Modo manual ativado (Envio e Receção desligados)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    navegarPara("Conexão")
+                }
+            }
+            rowTopoSms.addView(pillAutoSms)
+            cardSms.addView(rowTopoSms)
+
+            cardSms.addView(
+                txt(
+                    "Net enviados: $totalNetEnviados  •  SMS env: $totalSmsEnviados  •  Rec: $totalSmsRecebidos",
+                    12f,
+                    cSub
+                ).apply { setPadding(0, dp(6), 0, dp(12)) }
+            )
+
+            // Campo número do outro telemóvel + Guardar
+            val rowNumSms = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val campoNumSms = EditText(this).apply {
+                setText(prefsSmsSync.getString("numero_outro_telemovel", ""))
+                hint = "Número do outro telemóvel"
+                inputType = InputType.TYPE_CLASS_PHONE
+                setTextColor(white)
+                setHintTextColor(cSub)
+                textSize = 13f
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(cBgInner, cBorder, 10)
+            }
+            rowNumSms.addView(campoNumSms, LinearLayout.LayoutParams(0, -2, 1f))
+
+            val btnGuardarNumSms = TextView(this).apply {
+                text = "GUARDAR"
+                textSize = 11.5f
+                setTextColor(Color.BLACK)
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                background = roundRect(cyan, cyan, 10)
+                setOnClickListener {
+                    prefsSmsSync.edit().putString("numero_outro_telemovel", campoNumSms.text.toString().trim()).apply()
+                    Toast.makeText(this@MainActivity, "Número SMS guardado!", Toast.LENGTH_SHORT).show()
+                }
+            }
+            rowNumSms.addView(btnGuardarNumSms, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+            cardSms.addView(rowNumSms)
+
+            // Switches diretos sincronizados com o pill
+            val swEnvAuto = Switch(this).apply {
+                text = "Enviar dados automaticamente"
+                isChecked = enviarAuto
+                setTextColor(white)
+                textSize = 12.5f
+                setPadding(0, dp(12), 0, dp(4))
+                setOnCheckedChangeListener { _, checked ->
+                    prefsSmsSync.edit().putBoolean("enviar_dados_auto", checked).apply()
+                    navegarPara("Conexão")
+                }
+            }
+            cardSms.addView(swEnvAuto)
+
+            val swRecAuto = Switch(this).apply {
+                text = "Receber dados automaticamente"
+                isChecked = receberAuto
+                setTextColor(white)
+                textSize = 12.5f
+                setPadding(0, dp(4), 0, dp(12))
+                setOnCheckedChangeListener { _, checked ->
+                    prefsSmsSync.edit().putBoolean("receber_dados_auto", checked).apply()
+                    navegarPara("Conexão")
+                }
+            }
+            cardSms.addView(swRecAuto)
+
+            val btnSyncSmsAgora = TextView(this).apply {
+                text = "SINCRONIZAR AGORA"
                 textSize = 12.5f
                 setTextColor(Color.BLACK)
                 setTypeface(null, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 setPadding(0, dp(12), 0, dp(12))
                 background = roundRect(green, green, 10)
-                setOnClickListener { navegarPara("SMS") }
+                setOnClickListener {
+                    SmsOperadoraReceiver.processarPedidosRetidosCentral(this@MainActivity)
+                    Toast.makeText(this@MainActivity, "Sincronização SMS iniciada!", Toast.LENGTH_SHORT).show()
+                    navegarPara("Conexão")
+                }
             }
-            cardSms.addView(btnAbrirSms)
+            cardSms.addView(btnSyncSmsAgora)
+
             content.addView(cardSms, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         }
+
         // ------------------------------------------------------------
         // 4. MODO BOT / EXECUTOR
         // ------------------------------------------------------------
