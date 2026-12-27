@@ -20,7 +20,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
-data class AgenteOnline(
+data class AgenteOnlineRemoto(
     val id: String,
     val sim1Usados: Int,
     val sim2Usados: Int,
@@ -29,7 +29,7 @@ data class AgenteOnline(
     val lastSeen: Long
 )
 
-data class PedidoFila(
+data class PedidoFilaRemoto(
     val id: String,
     val numero: String,
     val megas: Int,
@@ -52,8 +52,8 @@ class ConexoesDashboardFragment : Fragment() {
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private val listaAgentes = mutableListOf<AgenteOnline>()
-    private var pedidoAtual: PedidoFila? = null
+    private val listaAgentes = mutableListOf<AgenteOnlineRemoto>()
+    private var pedidoAtual: PedidoFilaRemoto? = null
     private var totalPendentes = 0
     private var indiceTroca = 0
 
@@ -243,14 +243,14 @@ class ConexoesDashboardFragment : Fragment() {
             try {
                 // 1) Lê agentes reais de ngsync_agents.json
                 val agentesJson = lerJsonGet("$baseUrl/ngsync_agents.json")
-                val novosAgentes = mutableListOf<AgenteOnline>()
+                val novosAgentes = mutableListOf<AgenteOnlineRemoto>()
                 if (agentesJson != null) {
                     val keys = agentesJson.keys()
                     while (keys.hasNext()) {
                         val k = keys.next()
                         val obj = agentesJson.optJSONObject(k) ?: continue
                         novosAgentes.add(
-                            AgenteOnline(
+                            AgenteOnlineRemoto(
                                 id = obj.optString("agenteId", k),
                                 sim1Usados = obj.optInt("sim1Usados", 0),
                                 sim2Usados = obj.optInt("sim2Usados", 0),
@@ -264,7 +264,7 @@ class ConexoesDashboardFragment : Fragment() {
 
                 // 2) Lê fila real de ngsync_send.json
                 val sendJson = lerJsonGet("$baseUrl/ngsync_send.json")
-                var reservado: PedidoFila? = null
+                var reservado: PedidoFilaRemoto? = null
                 var pendentes = 0
                 if (sendJson != null) {
                     val keys = sendJson.keys()
@@ -275,7 +275,7 @@ class ConexoesDashboardFragment : Fragment() {
                         if (status == "PENDENTE") {
                             pendentes++
                         } else if (status == "RESERVADO" && reservado == null) {
-                            reservado = PedidoFila(
+                            reservado = PedidoFilaRemoto(
                                 id = obj.optString("id", k),
                                 numero = obj.optString("numero", ""),
                                 megas = obj.optInt("megas", 0),
