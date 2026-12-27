@@ -2002,11 +2002,11 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             }
             rowFilaRodape.addView(btnTrocarTurno)
             rowFilaRodape.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-            val linkVerFila = txt("Ver Fila ($qtdRetidos) →", 12f, cyan, true).apply {
+               val linkVerFila = txt("Ver Fila ($qtdRetidos) →", 12f, cyan, true).apply {
                 setPadding(dp(4), dp(4), dp(4), dp(4))
-                setOnClickListener { mostrarDetalhesFilaPendente() 
-                }
-            
+                setOnClickListener { mostrarDetalhesFilaPendente() }
+            }
+
             rowFilaRodape.addView(linkVerFila)
             cardFilaRt.addView(rowFilaRodape)
 
