@@ -2069,7 +2069,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            rowFilaTopo.addView(txt("● Fila em Tempo Real", 13f, green, true), LinearLayout.LayoutParams(0, -2, 1f))
+            rowFilaTopo.addView(txt("● Fila em tempo real", 13f, green, true), LinearLayout.LayoutParams(0, -2, 1f))
 
             val badgeAgenteSim = TextView(this).apply {
                 text = "📱 $agenteDaVezNome • SIM $simDaVez"
@@ -2087,11 +2087,10 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             } else {
                 "Sem pedidos retidos no momento"
             }
-            cardFilaRt.addView(
-                txt(resumoFilaTexto, 13.5f, white, true).apply {
-                    setPadding(0, dp(10), 0, dp(10))
-                }
-            )
+            val txtResumoFilaRt = txt(resumoFilaTexto, 13.5f, white, true).apply {
+                setPadding(0, dp(10), 0, dp(10))
+            }
+            cardFilaRt.addView(txtResumoFilaRt)
 
             val rowFilaRodape = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -2116,23 +2115,14 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             }
             rowFilaRodape.addView(btnTrocarTurno)
             rowFilaRodape.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-               val linkVerFila = txt("Ver Fila ($qtdRetidos) →", 12f, cyan, true).apply {
+            val linkVerFila = txt("Ver Fila ($qtdRetidos) →", 12f, cyan, true).apply {
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 setOnClickListener { mostrarDetalhesFilaPendente() }
             }
-
             rowFilaRodape.addView(linkVerFila)
             cardFilaRt.addView(rowFilaRodape)
 
             content.addView(cardFilaRt, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-
-                        // Referência ao texto do resumo e ao badge do agente/SIM
-            val txtResumoFilaRt = txt(resumoFilaTexto, 13.5f, white, true).apply {
-                setPadding(0, dp(10), 0, dp(10))
-            }
-            cardFilaRt.addView(txtResumoFilaRt)
-
-            // ... (mantém o rowFilaRodape igual) ...
 
             // Atualiza em tempo real direto de ngsync_send.json
             if (netAtiva && urlFirebaseAtual.isNotBlank()) {
@@ -2162,8 +2152,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                                         val sim = emCurso.optInt("sim", simDaVez)
                                         val num = emCurso.optString("numero", "—")
                                         val mb = emCurso.optInt("megas", 0)
-                                        badgeAgenteSim.text = "📱 $ag • SIM $sim"
-                                        txtResumoFilaRt.text = "A processar: $num • $mb MB"
+                                        txtResumoFilaRt.text = "[$ag • SIM $sim] A processar: $num • $mb MB"
                                     } else if (pendentes > 0) {
                                         txtResumoFilaRt.text = "$pendentes pedido(s) pendente(s) no Firebase"
                                     }
@@ -2176,6 +2165,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                     }
                 }.start()
             }
+
 
 
             // ------------------------------------------------------------
