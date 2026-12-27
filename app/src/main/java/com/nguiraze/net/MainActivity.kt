@@ -2004,9 +2004,9 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             rowFilaRodape.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
             val linkVerFila = txt("Ver Fila ($qtdRetidos) →", 12f, cyan, true).apply {
                 setPadding(dp(4), dp(4), dp(4), dp(4))
-                setOnClickListener { mostrarDetalhesFilaPendente() }
-            }
-
+                setOnClickListener { mostrarDetalhesFilaPendente() 
+                }
+            
             rowFilaRodape.addView(linkVerFila)
             cardFilaRt.addView(rowFilaRodape)
 
@@ -2369,6 +2369,57 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
     }
 
 
+    private fun mostrarDetalhesFilaPendente() {
+        val netPrefs = getSharedPreferences("nguiraze_net_dados", MODE_PRIVATE)
+        val retidosBruto = netPrefs.getString("central_pedidos_pendentes", "") ?: ""
+
+        val array = try {
+            if (retidosBruto.isBlank()) org.json.JSONArray() else org.json.JSONArray(retidosBruto)
+        } catch (_: Exception) {
+            org.json.JSONArray()
+        }
+
+        if (array.length() == 0) {
+            Toast.makeText(this, "Sem pedidos pendentes na Central.", Toast.LENGTH_SHORT).show()
+            navegarPara("Fila")
+            return
+        }
+
+        val sb = StringBuilder()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i)
+            if (obj != null) {
+                val numero = obj.optString("numero", obj.optString("numeroCliente", "—"))
+                val megas = obj.optString("megas", "—")
+                val nome = obj.optString("nomeCliente", "").trim()
+                val agente = obj.optString("agenteId", obj.optString("agente", ""))
+                val sim = obj.optInt("sim", 0)
+
+                val linhaNome = if (nome.isNotBlank()) " ($nome)" else ""
+                val linhaDestino = if (agente.isNotBlank()) {
+                    if (sim in 1..2) " • $agente (SIM $sim)" else " • $agente"
+                } else ""
+
+                sb.append("${i + 1}. $numero$linhaNome — $megas MB$linhaDestino\n")
+            } else {
+                sb.append("${i + 1}. ${array.optString(i)}\n")
+            }
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Fila Pendente (${array.length()})")
+            .setMessage(sb.toString().trim())
+            .setPositiveButton("Despachar agora") { _, _ ->
+                SmsOperadoraReceiver.processarPedidosRetidosCentral(this)
+                Toast.makeText(this, "A tentar despachar pedidos retidos...", Toast.LENGTH_SHORT).show()
+                navegarPara("Conexão")
+            }
+            .setNeutralButton("Abrir Fila") { _, _ ->
+                navegarPara("Fila")
+            }
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
 
 
     // ============================================================
