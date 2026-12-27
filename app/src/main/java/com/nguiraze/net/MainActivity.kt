@@ -2012,6 +2012,58 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
 
             content.addView(cardFilaRt, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
+                        // Referência ao texto do resumo e ao badge do agente/SIM
+            val txtResumoFilaRt = txt(resumoFilaTexto, 13.5f, white, true).apply {
+                setPadding(0, dp(10), 0, dp(10))
+            }
+            cardFilaRt.addView(txtResumoFilaRt)
+
+            // ... (mantém o rowFilaRodape igual) ...
+
+            // Atualiza em tempo real direto de ngsync_send.json
+            if (netAtiva && urlFirebaseAtual.isNotBlank()) {
+                Thread {
+                    try {
+                        val conn = java.net.URL("$urlFirebaseAtual/ngsync_send.json").openConnection() as java.net.HttpURLConnection
+                        conn.requestMethod = "GET"
+                        conn.connectTimeout = 4000
+                        conn.readTimeout = 4000
+                        if (conn.responseCode == 200) {
+                            val body = conn.inputStream.bufferedReader().readText()
+                            if (body.isNotBlank() && body != "null") {
+                                val json = org.json.JSONObject(body)
+                                val keys = json.keys()
+                                var emCurso: org.json.JSONObject? = null
+                                var pendentes = 0
+                                while (keys.hasNext()) {
+                                    val k = keys.next()
+                                    val obj = json.optJSONObject(k) ?: continue
+                                    val st = obj.optString("status", "")
+                                    if (st == "PENDENTE") pendentes++
+                                    else if (st == "RESERVADO" && emCurso == null) emCurso = obj
+                                }
+                                runOnUiThread {
+                                    if (emCurso != null) {
+                                        val ag = emCurso.optString("agenteId", agenteDaVezNome)
+                                        val sim = emCurso.optInt("sim", simDaVez)
+                                        val num = emCurso.optString("numero", "—")
+                                        val mb = emCurso.optInt("megas", 0)
+                                        badgeAgenteSim.text = "📱 $ag • SIM $sim"
+                                        txtResumoFilaRt.text = "A processar: $num • $mb MB"
+                                    } else if (pendentes > 0) {
+                                        txtResumoFilaRt.text = "$pendentes pedido(s) pendente(s) no Firebase"
+                                    }
+                                    linkVerFila.text = "Ver Fila (${qtdRetidos + pendentes}) →"
+                                }
+                            }
+                        }
+                        conn.disconnect()
+                    } catch (_: Exception) {
+                    }
+                }.start()
+            }
+
+
             // ------------------------------------------------------------
             // 7. SECÇÃO AGENTES (CARROSSEL HORIZONTAL)
             // ------------------------------------------------------------
