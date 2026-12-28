@@ -303,25 +303,25 @@ class FilaExecutorService : Service() {
                 }
             }
 
-            ACTION_DEFINIR_SIM_MANUAL -> {
+                ACTION_DEFINIR_SIM_MANUAL -> {
                 val simEscolhido = intent.getIntExtra(EXTRA_SIM, 1).coerceIn(1, 2)
-                preferencias.edit()
+
+                val editor = preferencias.edit()
                     .putBoolean("modo_sim_manual", true)
                     .putInt("sim_manual", simEscolhido)
                     .putInt("sim_selecionado", simEscolhido)
-                    .commit()
 
-                Log.i(TAG, "Modo manual ativado para SIM $simEscolhido.")
-                notificarEstadoAtualizado()
-                processarProximaFila()
-            }
+                if (simEscolhido == 1) {
+                    editor.putBoolean("sim1_limite_operadora", false)
+                    editor.putInt("sim1_usados", 0)
+                } else {
+                    editor.putBoolean("sim2_limite_operadora", false)
+                    editor.putInt("sim2_usados", 0)
+                }
 
-            ACTION_SIM_AUTOMATICO -> {
-                preferencias.edit()
-                    .putBoolean("modo_sim_manual", false)
-                    .commit()
+                editor.commit()
 
-                Log.i(TAG, "Modo automático de SIM ativado.")
+                Log.i(TAG, "Modo manual ativado para SIM $simEscolhido. Bloqueio e contador repostos.")
                 notificarEstadoAtualizado()
                 processarProximaFila()
             }
