@@ -1597,8 +1597,22 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         val agentesCadastrados = AgentClusterManager.listarAgentes(this)
         val onlineCount = agentesCadastrados.count { it.isOnline() }
         val simsAtivosCount = agentesCadastrados.filter { it.isOnline() }.size * 2
-        val indiceVez = AgentClusterManager.obterIndiceSequenciaAtual(this)
-        val agenteDaVez = agentesCadastrados.getOrNull(indiceVez)
+
+        val indiceRaw = AgentClusterManager.obterIndiceSequenciaAtual(this)
+        val agenteDaVez = agentesCadastrados.getOrNull(indiceRaw)
+            ?: agentesCadastrados.firstOrNull { it.ativo && it.isOnline() && !it.atingiuLimite() }
+            ?: agentesCadastrados.firstOrNull { it.ativo && !it.atingiuLimite() }
+            ?: agentesCadastrados.firstOrNull { it.ativo }
+            ?: agentesCadastrados.firstOrNull()
+
+        val indiceVez = if (agenteDaVez != null) {
+            agentesCadastrados.indexOfFirst { it.agenteId == agenteDaVez.agenteId }.coerceAtLeast(0)
+        } else 0
+
+        if (agenteDaVez != null && indiceRaw != indiceVez) {
+            AgentClusterManager.definirIndiceSequenciaManual(this, indiceVez)
+        }
+
         val agenteDaVezNome = agenteDaVez?.agenteId ?: "Nenhum"
         val simDaVez = if (agenteDaVez != null && agenteDaVez.sim1Usados <= agenteDaVez.sim2Usados) 1 else 2
 
@@ -1608,6 +1622,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         } catch (_: Exception) {
             0
         }
+
 
         // ------------------------------------------------------------
         // 1. CABEÇALHO SUPERIOR
