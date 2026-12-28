@@ -1081,34 +1081,33 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                         context = context,
                         numeroPagador = remetenteResposta,
                         numeroVodacom = numeroRespondido
-                    )
- // ========================================================
-// ENVIAR CONFIRMAÇÃO SMS AO CLIENTE
-// ========================================================
 
-val smsConfirmacao =
-    "✅️Número Vodacom recebido!\n\n" +
-    "📦Serão enviados ${megasPendentes}MB para $numeroRespondido.\n\n" +
-    "⚠️ Para compras futuras, coloque o número Vodacom no conteúdo da transação.\n\n" +
-    "🤖 Powered by NGUIRAZE NET."
+                        // ========================================================
+                    // ENVIAR CONFIRMAÇÃO SMS AO CLIENTE (1 SMS)
+                    // ========================================================
+                    val smsConfirmacao =
+                        "Numero recebido! Vamos enviar ${megasPendentes}MB para $numeroRespondido. Na proxima, é pôr o numero no conteudo da transacao."
 
-try {
-    val smsManager = context.getSystemService(SmsManager::class.java)
+                    try {
+                        val smsManager = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            context.getSystemService(SmsManager::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            SmsManager.getDefault()
+                        }
 
-    smsManager.sendTextMessage(
-        remetenteResposta,
-        null,
-        smsConfirmacao,
-        null,
-        null
-    )
+                        smsManager.sendTextMessage(
+                            remetenteResposta,
+                            null,
+                            smsConfirmacao,
+                            null,
+                            null
+                        )
 
-    Log.i(TAG, "SMS de confirmação enviada para $remetenteResposta")
-
-} catch (e: Exception) {
-    Log.e(TAG, "Erro ao enviar confirmação ao cliente", e)
-}
-
+                        Log.i(TAG, "SMS de confirmacao enviada para $remetenteResposta")
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Erro ao enviar confirmacao ao cliente: ${e.message}", e)
+                    }
                     Log.i(
                         TAG,
                         "Resposta E-Mola associada: $referenciaPendente | Cliente respondeu com $numeroRespondido"
