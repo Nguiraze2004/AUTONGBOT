@@ -23,7 +23,7 @@ object AgentClusterManager {
     const val PAPEL_CENTRAL = "CENTRAL"
     const val PAPEL_EXECUTOR = "EXECUTOR"
 
-    // Se o executor não enviar heartbeat há mais de 45s, é considerado OFFLINE
+    // Se o executor não enviar heartbeat há mais de 120s, é considerado OFFLINE
     const val HEARTBEAT_TIMEOUT_MS = 120_000L
 
     data class AgenteInfo(
@@ -43,7 +43,8 @@ object AgentClusterManager {
             return lastSeen > 0L && (agora - lastSeen) <= HEARTBEAT_TIMEOUT_MS
         }
 
-        fun totalComprometidoHoje(): Int = concluidosHoje + emExecucao
+        // Considera tanto o registo local (concluidos + emExecucao) como a telemetria dos SIMs
+        fun totalComprometidoHoje(): Int = maxOf(concluidosHoje + emExecucao, sim1Usados + sim2Usados)
 
         fun atingiuLimite(): Boolean = totalComprometidoHoje() >= limiteDiario
     }
@@ -242,6 +243,9 @@ object AgentClusterManager {
         val idNorm = normalizarAgenteId(agenteId)
         val lista = listarAgentes(context).filterNot { it.agenteId == idNorm }
         salvarListaAgentes(context, lista)
+        if (lista.isEmpty() || obterIndiceSequenciaAtual(context) >= lista.size) {
+            definirIndiceSequenciaManual(context, 0)
+        }
     }
 
     private fun salvarListaAgentes(context: Context, lista: List<AgenteInfo>) {
@@ -288,7 +292,7 @@ object AgentClusterManager {
         if (lista.isEmpty()) return null
 
         val agora = System.currentTimeMillis()
-        var indicePonteiro = obterIndiceSequenciaAtual(context)
+        var indicePonteiro = obterIndiceSequenciaAtual(context).coerceIn(0, lista.size)
         if (indicePonteiro >= lista.size) return null
 
         var escolhido: AgenteInfo? = null
@@ -296,14 +300,7 @@ object AgentClusterManager {
         for (i in indicePonteiro until lista.size) {
             val candidato = lista[i]
 
-            if (!candidato.ativo) {
-                // Avança ponteiro se o agente foi desativado
-                if (i == indicePonteiro) indicePonteiro = i + 1
-                continue
-            }
-
-            if (candidato.atingiuLimite()) {
-                // Atingiu o limite: avança definitivamente para o próximo agente (nunca volta atrás)
+            if (!candidato.ativo || candidato.atingiuLimite()) {
                 if (i == indicePonteiro) indicePonteiro = i + 1
                 continue
             }
@@ -363,12 +360,13 @@ object AgentClusterManager {
         // Se atingiu o limite após concluir, já avança o ponteiro da sequência
         val indiceAtual = obterIndiceSequenciaAtual(context)
         if (indiceAtual < lista.size && lista[indiceAtual].agenteId == idNorm && lista[indiceAtual].atingiuLimite()) {
-            definirIndiceSequenciaManual(context, indiceAtual + 1)
+            definirIndiceSequenciaManual(context, (indiceAtual + 1).coerceAtMost(lista.size))
         }
     }
 
     /**
      * Atualiza dados de presença (Heartbeat) recebidos do Firebase para cada agente.
+     * Se o agente atual atingir o limite pela telemetria (SIM1 + SIM2), avança automaticamente o turno.
      */
     fun atualizarTelemetriaAgente(
         context: Context,
@@ -392,6 +390,12 @@ object AgentClusterManager {
             }
         }
         salvarListaAgentes(context, lista)
+
+        // Se o agente atual bateu o limite via telemetria (SIM1 + SIM2), avança já para o próximo
+        val indiceAtual = obterIndiceSequenciaAtual(context)
+        if (indiceAtual < lista.size && lista[indiceAtual].agenteId == idNorm && lista[indiceAtual].atingiuLimite()) {
+            definirIndiceSequenciaManual(context, (indiceAtual + 1).coerceAtMost(lista.size))
+        }
     }
 
     private fun agenteParaJson(ag: AgenteInfo): JSONObject = JSONObject().apply {
