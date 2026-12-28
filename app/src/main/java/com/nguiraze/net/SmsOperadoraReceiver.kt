@@ -1093,6 +1093,8 @@ val smsConfirmacao =
     "🤖 Powered by NGUIRAZE NET."
 
 try {
+    val smsManager = context.getSystemService(SmsManager::class.java)
+
     smsManager.sendTextMessage(
         remetenteResposta,
         null,
