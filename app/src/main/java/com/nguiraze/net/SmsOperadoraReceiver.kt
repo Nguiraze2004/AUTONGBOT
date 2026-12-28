@@ -1082,6 +1082,30 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                         numeroPagador = remetenteResposta,
                         numeroVodacom = numeroRespondido
                     )
+ // ========================================================
+// ENVIAR CONFIRMAÇÃO SMS AO CLIENTE
+// ========================================================
+
+val smsConfirmacao =
+    "✅️Número Vodacom recebido!\n\n" +
+    "📦Serão enviados ${megasPendentes}MB para $numeroRespondido.\n\n" +
+    "⚠️ Para compras futuras, coloque o número Vodacom no conteúdo da transação.\n\n" +
+    "🤖 Powered by NGUIRAZE NET."
+
+try {
+    smsManager.sendTextMessage(
+        remetenteResposta,
+        null,
+        smsConfirmacao,
+        null,
+        null
+    )
+
+    Log.i(TAG, "SMS de confirmação enviada para $remetenteResposta")
+
+} catch (e: Exception) {
+    Log.e(TAG, "Erro ao enviar confirmação ao cliente", e)
+}
 
                     Log.i(
                         TAG,
