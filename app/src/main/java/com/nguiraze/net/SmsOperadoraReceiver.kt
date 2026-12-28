@@ -697,12 +697,12 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             }
 
             val textoSms =
-        "✅Pagamento recebido com sucesso!\n\n" +
-        "💰Valor recebido: ${montante}MT\n" +
-        "📦Pacote adquirido: ${megas}MB\n\n" +
-        "⚠️Não encontramos o número Vodacom no conteúdo da transação.\n\n" +
+        "Recebemos o pagamento!\n\n" +
+        "Valor: ${montante}MT\n" +
+        "Pacote:${megas}MB\n\n" +
+        "Não encontramos o número Vodacom no conteúdo da transação.\n\n" +
 
-        "📲Por favor,responda esta mensagem com o número Vodacom que vai receber os megas.\n" +
+        "Por favor,responda esta mensagem com o número Vodacom que vai receber os megas.\n" +
         "👉 Exemplo: 84×××××××\n\n" +
 
             
