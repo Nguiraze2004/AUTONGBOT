@@ -697,9 +697,16 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             }
 
             val textoSms =
-                "✅ Recebemos ${montante}MT na NGUIRAZE NET!\n\n" +
-                    "Pacote: ${megas}MB.\n\n" +
-                    "👉 Responde essa mensagem apenas com o número Vodacom que vai receber os megas (Ex: 84XXXXXXXX)."
+        "✅Pagamento recebido com sucesso!\n\n" +
+        "💰Valor recebido: ${montante}MT\n" +
+        "📦Pacote adquirido: ${megas}MB\n\n" +
+        "⚠️Não encontramos o número Vodacom no conteúdo da transação.\n\n" +
+
+        "📲Por favor,responda esta mensagem com o número Vodacom que vai receber os megas.\n" +
+        "👉 Exemplo: 84×××××××\n\n" +
+
+            
+        "🤖 Powered by NGUIRAZE NET."
 
             val intentConfirmacao = Intent(
                 context,
