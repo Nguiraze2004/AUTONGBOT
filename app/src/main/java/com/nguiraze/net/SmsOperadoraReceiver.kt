@@ -1077,16 +1077,19 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                         .putString("historico_sms_clientes", novoHistorico)
                         .commit()
 
-                    notificarRespostaCliente(
+                                        notificarRespostaCliente(
                         context = context,
                         numeroPagador = remetenteResposta,
                         numeroVodacom = numeroRespondido
+                    )
 
-                        // ========================================================
+                    // ========================================================
                     // ENVIAR CONFIRMAÇÃO SMS AO CLIENTE (1 SMS)
                     // ========================================================
                     val smsConfirmacao =
-                        "Numero recebido! Vamos enviar ${megasPendentes}MB para $numeroRespondido. Na proxima, é pôr o numero no conteudo da transacao."
+                    "Numero recebido!" 
+                    "Vamos enviar ${megasPendentes}MB para $numeroRespondido." 
+                    "Para uma compra directa ponha o numero no conteudo da transacao nas próximas vezes"
 
                     try {
                         val smsManager = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -1108,6 +1111,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                     } catch (e: Exception) {
                         Log.e(TAG, "Erro ao enviar confirmacao ao cliente: ${e.message}", e)
                     }
+
                     Log.i(
                         TAG,
                         "Resposta E-Mola associada: $referenciaPendente | Cliente respondeu com $numeroRespondido"
