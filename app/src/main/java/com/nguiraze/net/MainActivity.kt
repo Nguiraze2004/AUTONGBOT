@@ -3070,7 +3070,10 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         }
 
         for (item in listaFiltrada) {
-            val dataRegisto = parsearDataFlexivel(item.data) ?: continue
+                val dataRegisto = parsearDataFlexivel(item.data)
+                ?: parsearDataFlexivel(item.hora)
+                ?: continue
+
 
             val calendarioRegisto =
                 java.util.Calendar.getInstance().apply {
