@@ -2996,15 +2996,17 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             "painel_semana_selecionada", 0
         ).coerceIn(0, 3)
 
-        val inicioSemana = java.util.Calendar.getInstance().apply {
+            val inicioSemana = java.util.Calendar.getInstance().apply {
             val diasDesdeSegunda = (get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
             add(java.util.Calendar.DAY_OF_MONTH, -diasDesdeSegunda)
-            add(java.util.Calendar.DAY_OF_MONTH, -7 * semanaSelecionada)
+            // Agora Sem 4 (i=3) = semana atual, Sem 1 (i=0) = há 3 semanas
+            add(java.util.Calendar.DAY_OF_MONTH, -7 * (3 - semanaSelecionada))
             set(java.util.Calendar.HOUR_OF_DAY, 0)
             set(java.util.Calendar.MINUTE, 0)
             set(java.util.Calendar.SECOND, 0)
             set(java.util.Calendar.MILLISECOND, 0)
         }
+
 
         
         // ============================================================
