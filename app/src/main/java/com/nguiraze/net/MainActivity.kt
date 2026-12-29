@@ -8019,7 +8019,7 @@ val meio = LinearLayout(this@MainActivity).apply {
     addView(txt(item.numeroCliente, 15f, white, true))
 
     addView(
-        txt("Megas · ${item.hora} · ${item.simInfo}", 11f, lightBlue)
+        txt("${item.hora} · ${item.simInfo}", 11f, lightBlue)
     )
 
     addView(
@@ -8027,7 +8027,7 @@ val meio = LinearLayout(this@MainActivity).apply {
             if (item.saldoAntes >= 0)
                 "Saldo antes: ${item.saldoAntes} MB"
             else
-                "Saldo antes: Não disponível",
+                "Saldo antes: -",
             11f,
             lightBlue
         )
