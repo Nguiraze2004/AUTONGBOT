@@ -3270,7 +3270,10 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         }
 
         agentesPainel.forEachIndexed { idx, (id, nome, _) ->
-            val historicoAgente = concluidos.filter { it.agenteId == id }
+            val historicoAgente = concluidos.filter {
+    val ag = it.agenteId.trim().uppercase().removePrefix("#")
+    if (ag.isBlank()) id == "A1" else ag == id
+}
             val entregasAg = historicoAgente.filter { it.status.equals("Entregue", true) }
             val gbAg = entregasAg.sumOf { it.megas.toDouble() } / 1024.0
             val sharePct = if (totalGeralEntregue > 0) {
