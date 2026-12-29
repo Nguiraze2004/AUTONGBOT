@@ -2695,8 +2695,9 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         }
     }
 
-    private fun telaMeta() {
-        custoPorGb = preferencias.getFloat("custo_por_gb_real", custoPorGb.toFloat()).toDouble()
+        private fun telaMeta() {
+        custoPorGb = preferencias.getFloat("custo_por_gb_real", 18.7f).toDouble()
+        var lucroPorGb = preferencias.getFloat("lucro_por_gb_real", 4.3f).toDouble()
         metaGb = preferencias.getInt("meta_gb_real", metaGb.coerceAtLeast(1)).coerceAtLeast(1)
 
         val formato = Locale.US
@@ -2722,7 +2723,10 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         val listaFiltrada = if (agenteSelecionado == "TODOS") {
             concluidos
         } else {
-            concluidos.filter { it.agenteId == agenteSelecionado }
+            concluidos.filter {
+                val ag = it.agenteId.trim().uppercase().removePrefix("#")
+                if (ag.isBlank()) agenteSelecionado == "A1" else ag == agenteSelecionado
+            }
         }
 
         fun calcularGb(status: String): Double {
@@ -2746,9 +2750,9 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             100
         }
 
-        val receita = entreguesLista.sumOf { it.valorMT.toDouble() }
         val custoTotal = gbVendidos * custoPorGb
-        val lucro = receita - custoTotal
+        val lucro = gbVendidos * lucroPorGb
+        val receita = custoTotal + lucro
         val margemPct = if (receita > 0.0) ((lucro / receita) * 100.0).toInt() else 0
 
         // ========================================================
@@ -2794,6 +2798,18 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             box.addView(campoCusto)
 
             box.addView(
+                txt("Lucro por GB (MT):", 12f, lightBlue, true).apply {
+                    setPadding(0, dp(10), 0, 0)
+                }
+            )
+            val campoLucro = EditText(this).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setText(String.format(Locale.US, "%.2f", lucroPorGb))
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            box.addView(campoLucro)
+
+            box.addView(
                 txt("Meta mensal (GB):", 12f, lightBlue, true).apply {
                     setPadding(0, dp(10), 0, 0)
                 }
@@ -2810,11 +2826,16 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 .setView(box)
                 .setPositiveButton("Guardar") { _, _ ->
                     val novoCusto = campoCusto.text.toString().replace(",", ".").toDoubleOrNull()
+                    val novoLucro = campoLucro.text.toString().replace(",", ".").toDoubleOrNull()
                     val novaMeta = campoMeta.text.toString().toIntOrNull()
                     val ed = preferencias.edit()
                     if (novoCusto != null && novoCusto >= 0.0) {
                         custoPorGb = novoCusto
                         ed.putFloat("custo_por_gb_real", novoCusto.toFloat())
+                    }
+                    if (novoLucro != null && novoLucro >= 0.0) {
+                        lucroPorGb = novoLucro
+                        ed.putFloat("lucro_por_gb_real", novoLucro.toFloat())
                     }
                     if (novaMeta != null && novaMeta > 0) {
                         metaGb = novaMeta
@@ -2828,7 +2849,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         }
 
         val pillCusto = TextView(this).apply {
-            text = String.format(formato, "Custo configurado: %.0f MT/GB  ✎", custoPorGb)
+            text = String.format(formato, "Custo: %.1f MT/GB • Lucro: %.1f MT/GB  ✎", custoPorGb, lucroPorGb)
             textSize = 11f
             setTextColor(cMuted)
             background = neoPill(android.graphics.Color.parseColor("#111C30"), cBorderSoft, 10)
@@ -2851,6 +2872,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         }
         header.addView(btnMais, LinearLayout.LayoutParams(dp(38), dp(38)))
         content.addView(header)
+
 
         // ========================================================
         // BARRA DE META MENSAL
