@@ -1351,12 +1351,12 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 bottomMargin = dp(16)
             }
         }
-
-        val atalhos = listOf(
-            Triple("➤", "Enviar megas", { navegarPara("Fila") }),
+            val atalhos = listOf(
+            Triple("➤", "Enviar megas", { abrirDialogOrdemEnvioManual() }),
             Triple("☰", "Fila", { navegarPara("Fila") }),
             Triple("▤", "Histórico", { navegarPara("Concluídos") }),
             Triple("◉", "Meta", { navegarPara("Meta") })
+
         )
 
         atalhos.forEach { item ->
