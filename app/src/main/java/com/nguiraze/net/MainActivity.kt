@@ -3814,6 +3814,273 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         }
     }
 
+
+        private fun abrirDialogOrdemEnvioManual() {
+        val dialog = android.app.Dialog(this)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        // Lê os pacotes reais da tua tabela ("preco:mb;preco:mb")
+        val pacotesReais = mutableListOf<Pair<Int, Int>>()
+        val dadosGuardados = preferencias.getString("tabela_pacotes", "") ?: ""
+        if (dadosGuardados.isNotBlank()) {
+            dadosGuardados.split(";").forEach { item ->
+                val partes = item.split(":")
+                if (partes.size >= 2) {
+                    val preco = partes[0].toIntOrNull()
+                    val mb = partes[1].toIntOrNull()
+                    if (preco != null && mb != null && preco > 0 && mb > 0) {
+                        pacotesReais.add(preco to mb)
+                    }
+                }
+            }
+        }
+        pacotesReais.sortBy { it.first }
+
+        var precoSelecionado = pacotesReais.firstOrNull()?.first ?: 3
+        var mbSelecionado = pacotesReais.firstOrNull()?.second ?: 100
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundRect(cardDark, borderBlue, 20)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+
+        // Cabeçalho
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val tituloBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(txt("➤  Ordem do envio manual", 16f, white, true))
+            addView(txt("Preencha os dados para registar um pedido.", 11f, lightBlue))
+        }
+        val btnFechar = txt("✕", 16f, lightBlue, true).apply {
+            setPadding(dp(12), dp(6), dp(6), dp(6))
+            setOnClickListener { dialog.dismiss() }
+        }
+        header.addView(tituloBox, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(btnFechar)
+        root.addView(header)
+
+        // Rótulo Pacotes Rápidos
+        root.addView(txt("PACOTES RÁPIDOS", 10f, lightBlue, true).apply {
+            setPadding(0, dp(14), 0, dp(6))
+        })
+
+        // Cartão rápido + Seta "›"
+        val rapidoRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val rapidoCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = roundRect(Color.BLACK, green, 12)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        val txtMbRapido = txt("$mbSelecionado MB", 13f, green, true)
+        val txtPrecoRapido = txt("$precoSelecionado MT", 11f, lightBlue)
+        rapidoCard.addView(txtMbRapido)
+        rapidoCard.addView(txtPrecoRapido)
+
+        val btnSetaPacotes = txt("›", 24f, white, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+        }
+        rapidoRow.addView(rapidoCard)
+        rapidoRow.addView(btnSetaPacotes)
+        root.addView(rapidoRow)
+
+        // Grelha expansível de 4 colunas com os pacotes reais da Tabela
+        val painelPacotes = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(10), 0, dp(4))
+        }
+
+        val megasCampo = EditText(this).apply {
+            hint = "Megabytes (MB)"
+            setText(mbSelecionado.toString())
+            setTextColor(white)
+            setHintTextColor(lightBlue)
+            textSize = 14f
+            inputType = InputType.TYPE_CLASS_NUMBER
+            isSingleLine = true
+            background = roundRect(Color.BLACK, borderBlue, 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+
+        fun renderGradePacotes() {
+            painelPacotes.removeAllViews()
+
+            if (pacotesReais.isEmpty()) {
+                val aviso = cardBox(Color.BLACK, yellow).apply {
+                    addView(txt("A tua tabela ainda está vazia.", 12f, yellow, true))
+                    addView(txt("Toca aqui para abrir a Tabela e adicionar pacotes.", 11f, lightBlue))
+                    setOnClickListener {
+                        dialog.dismiss()
+                        navegarPara("Tabela")
+                    }
+                }
+                painelPacotes.addView(aviso)
+                return
+            }
+
+            val scrollGrade = android.widget.ScrollView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    // Limita a altura se houver muitos pacotes
+                }
+            }
+            val gradeContainer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+
+            pacotesReais.chunked(4).forEach { linhaItens ->
+                val linha = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, 0, 0, dp(6))
+                }
+                for (i in 0 until 4) {
+                    if (i < linhaItens.size) {
+                        val (preco, mb) = linhaItens[i]
+                        val ativo = (preco == precoSelecionado && mb == mbSelecionado)
+                        val card = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.CENTER
+                            background = roundRect(
+                                cardNavy,
+                                if (ativo) green else borderBlue,
+                                10
+                            )
+                            setPadding(dp(4), dp(8), dp(4), dp(8))
+                            addView(txt("${mb}MB", 11f, white, true))
+                            addView(txt("$preco MT", 10f, green))
+                            setOnClickListener {
+                                precoSelecionado = preco
+                                mbSelecionado = mb
+                                txtMbRapido.text = "$mb MB"
+                                txtPrecoRapido.text = "$preco MT"
+                                megasCampo.setText(mb.toString())
+                                painelPacotes.visibility = View.GONE
+                                renderGradePacotes()
+                            }
+                        }
+                        linha.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                            if (i < 3) rightMargin = dp(6)
+                        })
+                    } else {
+                        linha.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                    }
+                }
+                gradeContainer.addView(linha)
+            }
+
+            scrollGrade.addView(gradeContainer)
+            painelPacotes.addView(
+                scrollGrade,
+                LinearLayout.LayoutParams(-1, if (pacotesReais.size > 16) dp(180) else -2)
+            )
+        }
+
+        renderGradePacotes()
+        root.addView(painelPacotes)
+
+        val togglePacotes = View.OnClickListener {
+            painelPacotes.visibility =
+                if (painelPacotes.visibility == View.VISIBLE) View.GONE
+                else View.VISIBLE
+        }
+        btnSetaPacotes.setOnClickListener(togglePacotes)
+        rapidoCard.setOnClickListener(togglePacotes)
+
+        // Campo Número do cliente
+        val numeroCampo = EditText(this).apply {
+            hint = "Número do cliente (ex: 841234567)"
+            setTextColor(white)
+            setHintTextColor(lightBlue)
+            textSize = 14f
+            inputType = InputType.TYPE_CLASS_PHONE
+            isSingleLine = true
+            background = roundRect(Color.BLACK, borderBlue, 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        root.addView(numeroCampo, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(12)
+            bottomMargin = dp(8)
+        })
+
+        // Campo Megabytes
+        root.addView(megasCampo, LinearLayout.LayoutParams(-1, -2))
+        root.addView(txt("Entre 100MB a 10240MB (10GB).", 10f, lightBlue).apply {
+            setPadding(dp(4), dp(6), 0, dp(12))
+        })
+
+        // Botão Despachar
+        val btnDespachar = smallActionBtn("➤  Despachar para um Agente", green) {
+            val numero = numeroCampo.text.toString().trim()
+            val megas = megasCampo.text.toString().trim().toIntOrNull()
+
+            if (numero.isEmpty()) {
+                Toast.makeText(this, "Introduza o número do cliente.", Toast.LENGTH_SHORT).show()
+            } else if (numero.length < 9) {
+                Toast.makeText(this, "Verifique o número do cliente.", Toast.LENGTH_SHORT).show()
+            } else if (megas == null || megas < 100) {
+                Toast.makeText(this, "O mínimo é 100 MB.", Toast.LENGTH_SHORT).show()
+            } else {
+                val numeroLimpo = normalizarNumeroMocambique(numero)
+                val hora = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                val novoPedido = PedidoFila(
+                    id = System.currentTimeMillis().toString(),
+                    numeroCliente = numeroLimpo,
+                    megas = megas,
+                    hora = hora
+                )
+
+                if (prefsSmsSync.getBoolean("enviar_dados_auto", false)) {
+                    enviarSmsSync("NGSYNC|SEND|${novoPedido.id}|${novoPedido.numeroCliente}|${novoPedido.megas}|$simSelecionado")
+                }
+
+                carregarFila()
+                filaEspera.add(novoPedido)
+                guardarFila()
+                processarProximaFilaSePossivel()
+                Toast.makeText(this, "Ordem registada ($numeroLimpo · ${megas}MB).", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+        }
+        root.addView(btnDespachar, LinearLayout.LayoutParams(-1, dp(44)))
+
+        // Secção inferior: Envios ordenado opcionalmente
+        root.addView(txt("⌛  ENVIOS ORDENADO OPCIONALMENTE  (${filaEspera.size})", 10f, lightBlue, true).apply {
+            setPadding(0, dp(14), 0, dp(6))
+        })
+        val infoBox = cardBox(Color.BLACK, borderBlue).apply {
+            if (pedidoEmCurso == null && filaEspera.isEmpty()) {
+                addView(txt("Nenhuma ordem em curso.", 12f, lightBlue))
+            } else {
+                val texto = if (pedidoEmCurso != null) {
+                    "Em curso: ${pedidoEmCurso!!.numeroCliente} · ${pedidoEmCurso!!.megas} MB"
+                } else {
+                    "Na fila: ${filaEspera.size} pedido(s) pendente(s)."
+                }
+                addView(txt(texto, 12f, green))
+            }
+        }
+        root.addView(infoBox)
+
+        dialog.setContentView(root)
+        dialog.window?.apply {
+            setLayout(
+                (resources.displayMetrics.widthPixels * 0.94).toInt(),
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setGravity(Gravity.BOTTOM)
+        }
+        dialog.show()
+    }
+
     // ============================================================
     // 7. TELA DE HISTÓRICO
     // ============================================================
