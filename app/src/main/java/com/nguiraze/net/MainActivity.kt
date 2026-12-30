@@ -8111,6 +8111,7 @@ private fun testarVoz() {
 
         selecionarAbaPagamentos("Resumo & Histórico")
     }
+    }
 
     // ============================================================
     // 10. BARRA DE NAVEGAÇÃO
