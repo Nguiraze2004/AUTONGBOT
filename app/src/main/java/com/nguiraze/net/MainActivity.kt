@@ -3966,8 +3966,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
     // ============================================================
     // 7. TELA DE HISTÓRICO
     // ============================================================
-
-    private fun telaConcluidos() {
+        private fun telaConcluidos() {
         content.addView(txt("Conclusão", 19f, white, true))
 
         content.addView(
@@ -3976,7 +3975,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             }
         )
 
-        val filtros = listOf("Todos", "Entregue", "Falhou", "Incerto", "Em fila")
+        val filtros = listOf("Todos", "Entregue", "Falhou", "Incerto")
         val filtrosRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
@@ -4005,7 +4004,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 btn,
                 LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                     if (filtro != "Todos") leftMargin = dp(3)
-                    if (filtro != "Em fila") rightMargin = dp(3)
+                    if (filtro != "Incerto") rightMargin = dp(3)
                 }
             )
         }
@@ -4020,11 +4019,10 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             "Entregue" -> concluidos.filter { it.status == "Entregue" }
             "Falhou" -> concluidos.filter { it.status == "Falhou" }
             "Incerto" -> concluidos.filter { it.status == "Incerto" }
-            else -> emptyList()
+            else -> concluidos.toList()
         }
 
-        val mostrarFila = filtroConclusao == "Todos" || filtroConclusao == "Em fila"
-        val total = lista.size + if (mostrarFila) filaEspera.size else 0
+        val total = lista.size
 
         content.addView(
             txt("$total REGISTOS", 12f, cyan, true).apply {
@@ -4032,24 +4030,40 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             }
         )
 
-        lista.forEach { content.addView(buildTransacaoRow(it)) }
+        val listaBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        var limiteVisivel = 30
 
-        if (mostrarFila) {
-            filaEspera.forEach { pedido ->
-                val linha = cardBox(cardDark, borderBlue).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
+        fun renderizarListaConcluidos() {
+            listaBox.removeAllViews()
 
-                    val info = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        addView(txt(pedido.numeroCliente, 15f, white, true))
-                        addView(txt("${pedido.megas} MB · ${pedido.hora}", 11f, lightBlue))
+            lista.take(limiteVisivel).forEach {
+                listaBox.addView(buildTransacaoRow(it))
+            }
+
+            val restantes = lista.size - limiteVisivel
+            if (restantes > 0) {
+                val btnMostrarMais = TextView(this).apply {
+                    text = "Mostrar mais ($restantes restantes)"
+                    textSize = 13f
+                    setTextColor(cyan)
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    background = roundRect(cardDark, cyan, 12)
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    setOnClickListener {
+                        limiteVisivel += 30
+                        renderizarListaConcluidos()
                     }
-
-                    addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(pillBadge("Em fila", yellow, Color.rgb(55, 43, 12), yellow))
                 }
-                content.addView(linha)
+                listaBox.addView(
+                    btnMostrarMais,
+                    LinearLayout.LayoutParams(-1, -2).apply {
+                        topMargin = dp(8)
+                        bottomMargin = dp(10)
+                    }
+                )
             }
         }
 
@@ -4059,10 +4073,12 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                     addView(txt("Não existem registos nesta categoria.", 13f, lightBlue))
                 }
             )
+        } else {
+            content.addView(listaBox)
+            renderizarListaConcluidos()
         }
     }
 
-    
     // ============================================================
     // SOLICITAR CONSULTA REAL DO SIM
     // ============================================================
