@@ -7822,20 +7822,7 @@ private fun testarVoz() {
                     LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) }
                 )
             }
-            buscaCard.addView(filtrosRow)
-            containerAba.addView(buscaCard)
-
-            val histCard = cardBox(cardDark, borderBlue)
-            val histTopo = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-
-            val hCol = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(txt("Histórico de Recebimentos", 15f, white, true))
-                addView(txt("${registos.size} comprovativos", 11f, lightBlue))
-
+            
             var filtroSelecionado = "Todos"
             var limiteVisivel = 30
             val filtrosRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
