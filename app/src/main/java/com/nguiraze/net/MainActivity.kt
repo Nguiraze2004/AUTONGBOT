@@ -7835,6 +7835,217 @@ private fun testarVoz() {
                 orientation = LinearLayout.VERTICAL
                 addView(txt("Histórico de Recebimentos", 15f, white, true))
                 addView(txt("${registos.size} comprovativos", 11f, lightBlue))
+
+            var filtroSelecionado = "Todos"
+            var limiteVisivel = 30
+            val filtrosRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val listaItens = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+            val btnsFiltro = mutableMapOf<String, TextView>()
+            fun atualizarListaComprovativos() {
+                listaItens.removeAllViews()
+                btnsFiltro.forEach { (nome, b) ->
+                    val sel = nome == filtroSelecionado
+                    b.setTextColor(if (sel) white else lightBlue)
+                    b.background = roundRect(
+                        if (sel) Color.rgb(34, 46, 66) else bgTop,
+                        if (sel) cyan else borderBlue,
+                        10
+                    )
+                }
+
+                val q = campoBusca.text.toString().trim().lowercase(Locale.ROOT)
+                val filtrados = registos.filter { reg ->
+                    val p = reg.split("|")
+                    if (p.size < 6) false
+                    else {
+                        val op = p[1]
+                        val pessoa = decodificarPag(p[3])
+                        val sms = decodificarPag(p[4])
+                        val num = extrairNumeroPag(op, sms)
+                        val ref = extrairRefPag(sms)
+
+                        val okF = when (filtroSelecionado) {
+                            "M-Pesa" -> eMpesaPag(op)
+                            "E-Mola" -> eEmolaPag(op)
+                            else -> true
+                        }
+                        val okB = q.isBlank() ||
+                            pessoa.lowercase(Locale.ROOT).contains(q) ||
+                            op.lowercase(Locale.ROOT).contains(q) ||
+                            sms.lowercase(Locale.ROOT).contains(q) ||
+                            p[2].lowercase(Locale.ROOT).contains(q) ||
+                            num.contains(q) ||
+                            ref.lowercase(Locale.ROOT).contains(q)
+                        okF && okB
+                    }
+                }
+
+                if (filtrados.isEmpty()) {
+                    val vazioBox = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(dp(12), dp(24), dp(12), dp(20))
+                    }
+                    vazioBox.addView(
+                        txt("🧾", 24f, lightBlue).apply {
+                            gravity = Gravity.CENTER
+                            background = roundRect(cardNavy, borderBlue, 12)
+                            setPadding(dp(12), dp(10), dp(12), dp(10))
+                        }
+                    )
+                    vazioBox.addView(
+                        txt("Nenhum comprovativo encontrado", 14f, white, true).apply {
+                            gravity = Gravity.CENTER
+                            setPadding(0, dp(12), 0, dp(4))
+                        }
+                    )
+                    vazioBox.addView(
+                        txt("Os comprovativos recebidos aparecerão aqui", 12f, lightBlue).apply {
+                            gravity = Gravity.CENTER
+                            setPadding(0, 0, 0, dp(14))
+                        }
+                    )
+                    vazioBox.addView(
+                        smallActionBtn("✦ Carregar Exemplo", cyan) {
+                            val exemplo = listOf(
+                                System.currentTimeMillis().toString(),
+                                "M-Pesa",
+                                "10",
+                                codificarPag("Cliente Teste (841234567)"),
+                                codificarPag("Confirmado MP123456. Recebeu 10.00MT de 841234567."),
+                                "PENDENTE"
+                            ).joinToString("|")
+                            prefs.edit().putString("pag_historico", exemplo).apply()
+                            renderizarAbaResumoHistorico()
+                        },
+                        LinearLayout.LayoutParams(dp(168), dp(36))
+                    )
+                    listaItens.addView(vazioBox)
+                } else {
+                    filtrados.take(limiteVisivel).forEach { reg ->
+                        val p = reg.split("|")
+                        val idReg = p[0]
+                        val op = p[1]
+                        val valStr = p[2]
+                        val pessoa = decodificarPag(p[3])
+                        val sms = decodificarPag(p[4])
+                        val est = p[5].uppercase(Locale.ROOT)
+                        val num = extrairNumeroPag(op, sms).ifBlank {
+                            pessoa.filter { it.isDigit() }.takeIf { it.length >= 9 } ?: ""
+                        }
+                        val mb = procurarPacotePag(valStr)
+                        val ref = extrairRefPag(sms)
+
+                        val cardItem = cardBox(cardNavy, borderBlue)
+                        cardItem.addView(
+                            txt(
+                                "${op.uppercase(Locale.ROOT)} · $valStr MT · $est",
+                                13f,
+                                if (estadoConfirmadoPag(est)) green else yellow,
+                                true
+                            )
+                        )
+                        cardItem.addView(txt("1 Nome: ${pessoa.ifBlank { "—" }} · 2 Nr: ${num.ifBlank { "—" }}", 11f, white))
+                        cardItem.addView(txt("3 Pacote: ${if (mb > 0) "$mb MB" else "—"} · 4 Ref: ${ref.ifBlank { "—" }}", 11f, lightBlue))
+
+                        if (est == "PENDENTE") {
+                            val acoes = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                setPadding(0, dp(8), 0, 0)
+                            }
+                            acoes.addView(
+                                smallActionBtn("✓ Confirmar", green) {
+                                    val idx = registos.indexOfFirst { it.startsWith("$idReg|") }
+                                    if (idx >= 0) {
+                                        val cols = registos[idx].split("|").toMutableList()
+                                        if (cols.size >= 6) {
+                                            cols[5] = "CONFIRMADO"
+                                            registos[idx] = cols.joinToString("|")
+                                            prefs.edit().putString("pag_historico", registos.joinToString("\n")).apply()
+                                            renderizarAbaResumoHistorico()
+                                        }
+                                    }
+                                },
+                                LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(4) }
+                            )
+                            if (num.length >= 9 && mb >= 100) {
+                                acoes.addView(
+                                    smallActionBtn("➤ Enviar ${mb}MB", cyan) {
+                                        val idx = registos.indexOfFirst { it.startsWith("$idReg|") }
+                                        if (idx >= 0) {
+                                            val cols = registos[idx].split("|").toMutableList()
+                                            if (cols.size >= 6) {
+                                                cols[5] = "RESOLVIDO"
+                                                registos[idx] = cols.joinToString("|")
+                                                prefs.edit().putString("pag_historico", registos.joinToString("\n")).apply()
+                                            }
+                                        }
+                                        despacharDoPagamento(num, mb)
+                                    },
+                                    LinearLayout.LayoutParams(0, dp(32), 1f).apply { leftMargin = dp(4) }
+                                )
+                            }
+                            cardItem.addView(acoes)
+                        }
+                        listaItens.addView(cardItem)
+                    }
+
+                    val restantes = filtrados.size - limiteVisivel
+                    if (restantes > 0) {
+                        val btnMostrarMais = TextView(this).apply {
+                            text = "Mostrar mais ($restantes restantes)"
+                            textSize = 13f
+                            setTextColor(cyan)
+                            setTypeface(null, Typeface.BOLD)
+                            gravity = Gravity.CENTER
+                            background = roundRect(bgTop, cyan, 12)
+                            setPadding(dp(12), dp(12), dp(12), dp(12))
+                            setOnClickListener {
+                                limiteVisivel += 30
+                                atualizarListaComprovativos()
+                            }
+                        }
+                        listaItens.addView(
+                            btnMostrarMais,
+                            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+                        )
+                    }
+                }
+            }
+
+            listOf("Todos", "M-Pesa", "E-Mola").forEach { nome ->
+                val b = TextView(this).apply {
+                    text = nome
+                    textSize = 11f
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    setOnClickListener {
+                        filtroSelecionado = nome
+                        limiteVisivel = 30
+                        atualizarListaComprovativos()
+                    }
+                }
+                btnsFiltro[nome] = b
+                filtrosRow.addView(
+                    b,
+                    LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) }
+                )
+            }
+            buscaCard.addView(filtrosRow)
+            containerAba.addView(buscaCard)
+
+            val histCard = cardBox(cardDark, borderBlue)
+            val histTopo = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            val hCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(txt("Histórico de Recebimentos", 15f, white, true))
+                addView(txt("${registos.size} comprovativos", 11f, lightBlue))
             }
             histTopo.addView(hCol, LinearLayout.LayoutParams(0, -2, 1f))
 
@@ -7876,6 +8087,7 @@ private fun testarVoz() {
             campoBusca.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    limiteVisivel = 30
                     atualizarListaComprovativos()
                 }
                 override fun afterTextChanged(s: Editable?) {}
