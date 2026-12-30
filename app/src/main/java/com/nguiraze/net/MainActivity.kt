@@ -7843,6 +7843,7 @@ private fun testarVoz() {
 
             val btnsFiltro = mutableMapOf<String, TextView>()
             fun atualizarListaComprovativos() {
+
                 listaItens.removeAllViews()
                 btnsFiltro.forEach { (nome, b) ->
                     val sel = nome == filtroSelecionado
