@@ -3642,8 +3642,6 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
-    
-    }
 
         content.addView(
             sectionHeaderWithTrash(
