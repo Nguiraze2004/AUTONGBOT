@@ -4050,23 +4050,109 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         }
         root.addView(btnDespachar, LinearLayout.LayoutParams(-1, dp(44)))
 
-        // Secção inferior: Envios ordenado opcionalmente
-        root.addView(txt("⌛  ENVIOS ORDENADO OPCIONALMENTE  (${filaEspera.size})", 10f, lightBlue, true).apply {
+                // Secção inferior: Envios ordenado opcionalmente (com Priorizar / Cancelar)
+        val filaHeader = txt(
+            "⌛  ENVIOS ORDENADO OPCIONALMENTE  (${filaEspera.size})",
+            10f,
+            lightBlue,
+            true
+        ).apply {
             setPadding(0, dp(14), 0, dp(6))
-        })
-        val infoBox = cardBox(Color.BLACK, borderBlue).apply {
-            if (pedidoEmCurso == null && filaEspera.isEmpty()) {
-                addView(txt("Nenhuma ordem em curso.", 12f, lightBlue))
-            } else {
-                val texto = if (pedidoEmCurso != null) {
-                    "Em curso: ${pedidoEmCurso!!.numeroCliente} · ${pedidoEmCurso!!.megas} MB"
-                } else {
-                    "Na fila: ${filaEspera.size} pedido(s) pendente(s)."
+        }
+        root.addView(filaHeader)
+
+        val infoBox = cardBox(Color.BLACK, borderBlue)
+        root.addView(infoBox)
+
+        fun atualizarSecaoFilaDialog() {
+            filaHeader.text = "⌛  ENVIOS ORDENADO OPCIONALMENTE  (${filaEspera.size})"
+            infoBox.removeAllViews()
+
+            if (pedidoEmCurso != null) {
+                val p = pedidoEmCurso!!
+                infoBox.addView(
+                    txt("● Em curso: ${p.numeroCliente} · ${p.megas} MB", 11f, green, true).apply {
+                        setPadding(0, 0, 0, if (filaEspera.isNotEmpty()) dp(8) else 0)
+                    }
+                )
+            }
+
+            if (filaEspera.isEmpty() && pedidoEmCurso == null) {
+                infoBox.addView(txt("Nenhuma ordem em curso.", 12f, lightBlue))
+                return
+            }
+
+            // Mostra os 2 primeiros pedidos pendentes com ações rápidas
+            filaEspera.take(2).forEachIndexed { idx, pedido ->
+                val itemRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = roundRect(cardNavy, borderBlue, 10)
+                    setPadding(dp(10), dp(8), dp(8), dp(8))
                 }
-                addView(txt(texto, 12f, green))
+
+                val textoCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(txt("#${idx + 1} · ${pedido.numeroCliente}", 12f, white, true))
+                    addView(txt("${pedido.megas} MB · ${pedido.hora}", 10f, lightBlue))
+                }
+                itemRow.addView(textoCol, LinearLayout.LayoutParams(0, -2, 1f))
+
+                // Botão Priorizar (só aparece se não for já o primeiro)
+                if (idx > 0) {
+                    itemRow.addView(
+                        txt("▲", 13f, green, true).apply {
+                            setPadding(dp(10), dp(6), dp(10), dp(6))
+                            setOnClickListener {
+                                filaEspera.remove(pedido)
+                                filaEspera.add(0, pedido)
+                                guardarFila()
+                                atualizarSecaoFilaDialog()
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Pedido ${pedido.numeroCliente} priorizado!",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    )
+                }
+
+                // Botão Cancelar
+                itemRow.addView(
+                    txt("✕", 13f, red, true).apply {
+                        setPadding(dp(10), dp(6), dp(6), dp(6))
+                        setOnClickListener {
+                            filaEspera.remove(pedido)
+                            guardarFila()
+                            atualizarSecaoFilaDialog()
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Pedido ${pedido.numeroCliente} cancelado.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                )
+
+                infoBox.addView(
+                    itemRow,
+                    LinearLayout.LayoutParams(-1, -2).apply {
+                        if (idx < minOf(2, filaEspera.size) - 1) bottomMargin = dp(6)
+                    }
+                )
+            }
+
+            if (filaEspera.size > 2) {
+                infoBox.addView(
+                    txt("+ ${filaEspera.size - 2} pedido(s) na fila", 10f, lightBlue).apply {
+                        setPadding(0, dp(6), 0, 0)
+                    }
+                )
             }
         }
-        root.addView(infoBox)
+
+        atualizarSecaoFilaDialog()
 
         dialog.setContentView(root)
         dialog.window?.apply {
