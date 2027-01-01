@@ -910,9 +910,19 @@ fun verificarPedidosInternetCellB(
                         val sim = st.optInt("sim", 1).coerceIn(1, 2)
                         val tsFinal = if (ts > 0L) ts else System.currentTimeMillis()
 
-                        val sucesso = codigo == "CONCLUIDO"
+                          val sucesso = codigo == "CONCLUIDO"
+
+                        if (sucesso) {
+                            val inicioMs = prefs.getLong("inicio_envio_$id", 0L)
+                            if (inicioMs > 0L) {
+                                val segundosDecorridos = ((tsFinal - inicioMs) / 1000L).coerceAtLeast(1L)
+                                SmsOperadoraReceiver.registrarTempoEnvio(prefs, segundosDecorridos)
+                                prefs.edit().remove("inicio_envio_$id").apply()
+                            }
+                        }
 
                         val statusLegivel = when (codigo) {
+
                             "CONCLUIDO" -> "Entregue"
                             "INCERTO" -> "Incerto"
                             else -> "Falhou"
