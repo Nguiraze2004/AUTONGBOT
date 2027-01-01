@@ -2080,6 +2080,16 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             val cLiveBorder = android.graphics.Color.parseColor("#8F2D3B")
             val cLiveRed = android.graphics.Color.parseColor("#FF5C6C")
 
+            val tempoMedioTexto = run {
+                val raw = netPrefs.getString("ultimos_tempos_envio", "") ?: ""
+                val lista = raw.split(",").mapNotNull { it.toLongOrNull() }
+                if (lista.isEmpty()) "—"
+                else {
+                    val media = lista.average().toInt()
+                    if (media >= 60) "${media / 60}m${media % 60}s" else "${media}s"
+                }
+            }
+
             val cardFilaRt = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = roundRect(cBgFila, cBorderFila, 18)
@@ -2137,7 +2147,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
 
             val (boxEnviar, tvQtdEnviar) = criarMiniMetric(android.graphics.Color.parseColor("#3B82F6"), "$qtdRetidos", "A enviar")
             val (boxIndicar, _) = criarMiniMetric(cGold, "0", "A indicar número")
-            val (boxTempo, _) = criarMiniMetric(green, "13s", "Tempo médio")
+            val (boxTempo, _) = criarMiniMetric(green, tempoMedioTexto, "Tempo médio")
 
             val rowMetrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             rowMetrics.addView(boxEnviar, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(5) })
@@ -2291,14 +2301,19 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                                     val sim = emCurso.optInt("sim", simDaVez)
                                     val numRaw = emCurso.optString("numero", "—")
                                     val mb = emCurso.optInt("megas", 0)
-                                    val pacoteTxt = "$mb MB"
-
+                                    val ts = emCurso.optLong("timestamp", 0L)
 
                                     badgeIdOrdem.text = ag.take(2).uppercase()
                                     txtClienteOrdem.text = numRaw
-                                    txtResumoFilaRt.text = "$pacoteTxt • $ag • SIM $sim"
+                                    txtResumoFilaRt.text = "$mb MB • $ag • SIM $sim"
                                     badgeEstado.text = "● A enviar"
                                     badgeEstado.setTextColor(cyan)
+                                    if (ts > 0L) {
+                                        val seg = ((System.currentTimeMillis() - ts) / 1000L).coerceAtLeast(0L)
+                                        txtTempoOrdem.text = if (seg >= 60) "${seg / 60}m${(seg % 60).toString().padStart(2, '0')}s" else "${seg}s"
+                                    } else {
+                                        txtTempoOrdem.text = "agora"
+                                    }
 
                                     // Tocar no cartão permite ver a chave e apagar pedido preso
                                     cardOrdem.setOnClickListener {
@@ -2337,12 +2352,14 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                                     txtResumoFilaRt.text = "A aguardar no Firebase"
                                     badgeEstado.text = "● Pendente"
                                     badgeEstado.setTextColor(cGold)
+                                    txtTempoOrdem.text = "—"
                                     cardOrdem.setOnClickListener(null)
                                 } else {
                                     txtClienteOrdem.text = if (qtdRetidos > 0) "$qtdRetidos pedido(s) retido(s)" else "Fila livre"
                                     txtResumoFilaRt.text = if (qtdRetidos > 0) "A aguardar agente online..." else "Sem pedidos no momento"
                                     badgeEstado.text = if (qtdRetidos > 0) "● A enviar" else "● Livre"
                                     badgeEstado.setTextColor(if (qtdRetidos > 0) cyan else green)
+                                    txtTempoOrdem.text = "—"
                                     cardOrdem.setOnClickListener(null)
                                 }
                                 linkVerFila.text = "Ver Fila ($totalAtivos) →"
