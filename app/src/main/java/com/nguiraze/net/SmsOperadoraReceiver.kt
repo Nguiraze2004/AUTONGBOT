@@ -29,6 +29,21 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         private const val PREFS = "nguiraze_net_dados"
         private const val HISTORICO = "pag_historico"
         private const val TABELA = "tabela_pacotes"
+        
+        fun registrarTempoEnvio(prefs: android.content.SharedPreferences, segundos: Long) {
+            if (segundos <= 0 || segundos > 600) return
+            val atual = prefs.getString("ultimos_tempos_envio", "") ?: ""
+            val lista = atual.split(",").mapNotNull { it.toLongOrNull() }.toMutableList()
+            lista.add(segundos)
+            if (lista.size > 10) lista.removeAt(0)
+            prefs.edit().putString("ultimos_tempos_envio", lista.joinToString(",")).apply()
+        }
+
+        /**
+         * Processa pedidos que ficaram retidos na Central quando todos os agentes estavam offline.
+         */
+        fun processarPedidosRetidosCentral(context: Context) {
+
 
         /**
          * Processa pedidos que ficaram retidos na Central quando todos os agentes estavam offline.
