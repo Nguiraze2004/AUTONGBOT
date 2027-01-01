@@ -29,7 +29,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
         private const val PREFS = "nguiraze_net_dados"
         private const val HISTORICO = "pag_historico"
         private const val TABELA = "tabela_pacotes"
-        
+
         fun registrarTempoEnvio(prefs: android.content.SharedPreferences, segundos: Long) {
             if (segundos <= 0 || segundos > 600) return
             val atual = prefs.getString("ultimos_tempos_envio", "") ?: ""
@@ -38,12 +38,6 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             if (lista.size > 10) lista.removeAt(0)
             prefs.edit().putString("ultimos_tempos_envio", lista.joinToString(",")).apply()
         }
-
-        /**
-         * Processa pedidos que ficaram retidos na Central quando todos os agentes estavam offline.
-         */
-        fun processarPedidosRetidosCentral(context: Context) {
-
 
         /**
          * Processa pedidos que ficaram retidos na Central quando todos os agentes estavam offline.
@@ -174,18 +168,17 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 }
 
                 if (
-    destino.length == 9 &&
-    context.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
-) {
-    val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim"
-    try {
-        val smsManager = context.getSystemService(SmsManager::class.java)
-        smsManager.sendTextMessage(destino, null, comando, null, null)
+                    destino.length == 9 &&
+                    context.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim"
+                    try {
+                        val smsManager = context.getSystemService(SmsManager::class.java)
+                        smsManager.sendTextMessage(destino, null, comando, null, null)
 
-        syncPrefs.edit()
-            .putInt("sms_total_enviados", syncPrefs.getInt("sms_total_enviados", 0) + 1)
-            .putLong("ultima_sync", System.currentTimeMillis())
-
+                        syncPrefs.edit()
+                            .putInt("sms_total_enviados", syncPrefs.getInt("sms_total_enviados", 0) + 1)
+                            .putLong("ultima_sync", System.currentTimeMillis())
                             .putBoolean("erro_sync", false)
                             .apply()
 
@@ -199,6 +192,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
             }
 
             if (enviadoInternet || enviadoSms) {
+                prefs.edit().putLong("inicio_envio_$id", System.currentTimeMillis()).apply()
                 AgentClusterManager.registarPedidoDespachado(context, agenteEscolhido.agenteId)
                 return true
             }
@@ -707,10 +701,10 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 )
             }
 
-        val textoSms =
-        "✅️RECEBEMOS ${montante}MT - ${megas}MB.\n\n" +
-        "Responda essa mensagem com o número Vodacom para receber megas\n" +
-        "EXEMPLO: 85xxxxxxxx."
+            val textoSms =
+                "✅️RECEBEMOS ${montante}MT - ${megas}MB.\n\n" +
+                "Responda essa mensagem com o número Vodacom para receber megas\n" +
+                "EXEMPLO: 85xxxxxxxx."
 
             val intentConfirmacao = Intent(
                 context,
@@ -942,6 +936,15 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                     val sucesso = codigoStatus == "CONCLUIDO"
                     AgentClusterManager.registarResultadoExecucao(context, agenteOrigem, sucesso)
 
+                    if (sucesso) {
+                        val inicioMs = prefs.getLong("inicio_envio_$id", 0L)
+                        if (inicioMs > 0L) {
+                            val segundosDecorridos = ((System.currentTimeMillis() - inicioMs) / 1000L).coerceAtLeast(1L)
+                            registrarTempoEnvio(prefs, segundosDecorridos)
+                            prefs.edit().remove("inicio_envio_$id").apply()
+                        }
+                    }
+
                     val statusLegivel = when (codigoStatus) {
                         "CONCLUIDO" -> "Entregue"
                         "INCERTO" -> "Incerto"
@@ -1081,7 +1084,7 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                         .putString("historico_sms_clientes", novoHistorico)
                         .commit()
 
-                                        notificarRespostaCliente(
+                    notificarRespostaCliente(
                         context = context,
                         numeroPagador = remetenteResposta,
                         numeroVodacom = numeroRespondido
@@ -1091,9 +1094,9 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                     // ENVIAR CONFIRMAÇÃO SMS AO CLIENTE (1 SMS)
                     // ========================================================
                     val smsConfirmacao =
-                    "Numero recebido!" 
-                    "Vamos enviar ${megasPendentes}MB para $numeroRespondido." 
-                    "Para uma compra directa ponha o numero no conteudo da transacao nas próximas vezes"
+                        "Numero recebido! " +
+                        "Vamos enviar ${megasPendentes}MB para $numeroRespondido. " +
+                        "Para uma compra directa ponha o numero no conteudo da transacao nas proximas vezes"
 
                     try {
                         val smsManager = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
