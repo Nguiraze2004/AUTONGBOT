@@ -302,8 +302,7 @@ class FilaExecutorService : Service() {
                     else -> Log.e(TAG, "Tipo de consulta inválido: $tipo")
                 }
             }
-
-                ACTION_DEFINIR_SIM_MANUAL -> {
+                        ACTION_DEFINIR_SIM_MANUAL -> {
                 val simEscolhido = intent.getIntExtra(EXTRA_SIM, 1).coerceIn(1, 2)
 
                 val editor = preferencias.edit()
@@ -313,15 +312,13 @@ class FilaExecutorService : Service() {
 
                 if (simEscolhido == 1) {
                     editor.putBoolean("sim1_limite_operadora", false)
-                    editor.putInt("sim1_usados", 0)
                 } else {
                     editor.putBoolean("sim2_limite_operadora", false)
-                    editor.putInt("sim2_usados", 0)
                 }
 
                 editor.commit()
 
-                Log.i(TAG, "Modo manual ativado para SIM $simEscolhido. Bloqueio e contador repostos.")
+                Log.i(TAG, "Modo manual ativado para SIM $simEscolhido. Contador mantido.")
                 notificarEstadoAtualizado()
                 processarProximaFila()
             }
