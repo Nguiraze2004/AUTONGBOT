@@ -13,6 +13,7 @@ import android.os.Build
 import android.provider.Telephony
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
+import android.util.Base64
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
