@@ -2291,7 +2291,8 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                                     val sim = emCurso.optInt("sim", simDaVez)
                                     val numRaw = emCurso.optString("numero", "—")
                                     val mb = emCurso.optInt("megas", 0)
-                                    val pacoteTxt = if (mb >= 1024 && mb % 1024 == 0) "${mb / 1024}GB" else "$mb MB"
+                                    val pacoteTxt = "$mb MB"
+
 
                                     badgeIdOrdem.text = ag.take(2).uppercase()
                                     txtClienteOrdem.text = numRaw
