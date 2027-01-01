@@ -159,22 +159,18 @@ class SmsOperadoraReceiver : BroadcastReceiver() {
                 }
 
                 if (
-                    destino.length == 9 &&
-                    context.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
-                ) {
-                    val nomeSeguro = Base64.encodeToString(
-                        nomeCliente.toByteArray(Charsets.UTF_8),
-                        Base64.NO_WRAP
-                    )
+    destino.length == 9 &&
+    context.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+) {
+    val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim"
+    try {
+        val smsManager = context.getSystemService(SmsManager::class.java)
+        smsManager.sendTextMessage(destino, null, comando, null, null)
 
-                    val comando = "NGSYNC|SEND|$id|$numeroCliente|$megas|$sim|${agenteEscolhido.agenteId}|$nomeSeguro"
-                    try {
-                        val smsManager = context.getSystemService(SmsManager::class.java)
-                        smsManager.sendTextMessage(destino, null, comando, null, null)
+        syncPrefs.edit()
+            .putInt("sms_total_enviados", syncPrefs.getInt("sms_total_enviados", 0) + 1)
+            .putLong("ultima_sync", System.currentTimeMillis())
 
-                        syncPrefs.edit()
-                            .putInt("sms_total_enviados", syncPrefs.getInt("sms_total_enviados", 0) + 1)
-                            .putLong("ultima_sync", System.currentTimeMillis())
                             .putBoolean("erro_sync", false)
                             .apply()
 
