@@ -1987,6 +1987,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
             )
         } else {
+
             // ------------------------------------------------------------
             // 5. MODO HOST (CENTRAL): GRELHA 2x2 DE INDICADORES
             // ------------------------------------------------------------
@@ -2068,55 +2069,167 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             content.addView(gridRow2, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
             // ------------------------------------------------------------
-            // 6. NOVO CARTÃO: ● FILA EM TEMPO REAL (BADGE AGENTE/SIM + TROCAR ⇄)
+            // 6. NOVO CARTÃO: NGUIRAZE NET — FILA DE ENVIOS (AO VIVO)
             // ------------------------------------------------------------
+            val cBgFila = android.graphics.Color.parseColor("#111722")
+            val cBgMetric = android.graphics.Color.parseColor("#17202E")
+            val cBorderFila = android.graphics.Color.parseColor("#2A3548")
+            val cGold = android.graphics.Color.parseColor("#F5B041")
+            val cGoldBg = android.graphics.Color.parseColor("#2B2314")
+            val cLiveBg = android.graphics.Color.parseColor("#3B1B22")
+            val cLiveBorder = android.graphics.Color.parseColor("#8F2D3B")
+            val cLiveRed = android.graphics.Color.parseColor("#FF5C6C")
+
             val cardFilaRt = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = roundRect(
-                    android.graphics.Color.parseColor("#0D2229"),
-                    android.graphics.Color.parseColor("#164E63"),
-                    16
-                )
-                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = roundRect(cBgFila, cBorderFila, 18)
+                setPadding(dp(16), dp(16), dp(16), dp(16))
             }
 
+            // Topo: "NGUIRAZE NET" + badge "● AO VIVO"
             val rowFilaTopo = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            rowFilaTopo.addView(txt("● Fila em tempo real", 13f, green, true), LinearLayout.LayoutParams(0, -2, 1f))
+            val colTituloFila = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            colTituloFila.addView(txt("NGUIRAZE NET", 10.5f, cGold, true))
+            colTituloFila.addView(txt("Fila de envios", 20f, white, true))
+            val horaAgora = java.text.SimpleDateFormat("dd MMM yyyy HH:mm:ss", java.util.Locale.getDefault())
+                .format(java.util.Date())
+            val txtAtualizadoFila = txt("Actualizado $horaAgora • CAT", 10.5f, cSub).apply {
+                setPadding(0, dp(2), 0, 0)
+            }
+            colTituloFila.addView(txtAtualizadoFila)
+            rowFilaTopo.addView(colTituloFila, LinearLayout.LayoutParams(0, -2, 1f))
 
-            val badgeAgenteSim = TextView(this).apply {
-                text = "📱 $agenteDaVezNome • SIM $simDaVez"
-                textSize = 11f
-                setTextColor(cyan)
+            val badgeAoVivo = TextView(this).apply {
+                text = "● AO VIVO"
+                textSize = 10.5f
+                setTextColor(cLiveRed)
                 setTypeface(null, Typeface.BOLD)
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                background = roundRect(cBlueBadge, borderBlue, 12)
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = roundRect(cLiveBg, cLiveBorder, 14)
             }
-            rowFilaTopo.addView(badgeAgenteSim)
-            cardFilaRt.addView(rowFilaTopo)
+            rowFilaTopo.addView(badgeAoVivo)
+            cardFilaRt.addView(rowFilaTopo, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
-            val resumoFilaTexto = if (qtdRetidos > 0) {
-                "$qtdRetidos pedido(s) a aguardar despacho"
-            } else {
-                "Sem pedidos retidos no momento"
-            }
-            val txtResumoFilaRt = txt(resumoFilaTexto, 13.5f, white, true).apply {
-                setPadding(0, dp(10), 0, dp(10))
-            }
-            cardFilaRt.addView(txtResumoFilaRt)
+            // 3 Mini-cartões de resumo: A enviar | A indicar número | Tempo médio
+            fun criarMiniMetric(corBarra: Int, valorInicial: String, label: String): Pair<LinearLayout, TextView> {
+                lateinit var tvVal: TextView
+                val box = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = roundRect(cBgMetric, cBorderFila, 12)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
 
+                    val barra = View(this@MainActivity).apply {
+                        background = roundRect(corBarra, corBarra, 2)
+                    }
+                    addView(barra, LinearLayout.LayoutParams(dp(18), dp(3)).apply { bottomMargin = dp(8) })
+
+                    tvVal = txt(valorInicial, 20f, white, true)
+                    addView(tvVal)
+                    addView(txt(label, 10.5f, cSub))
+                }
+                return Pair(box, tvVal)
+            }
+
+            val (boxEnviar, tvQtdEnviar) = criarMiniMetric(android.graphics.Color.parseColor("#3B82F6"), "$qtdRetidos", "A enviar")
+            val (boxIndicar, _) = criarMiniMetric(cGold, "0", "A indicar número")
+            val (boxTempo, _) = criarMiniMetric(green, "13s", "Tempo médio")
+
+            val rowMetrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            rowMetrics.addView(boxEnviar, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(5) })
+            rowMetrics.addView(boxIndicar, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5); rightMargin = dp(5) })
+            rowMetrics.addView(boxTempo, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
+            cardFilaRt.addView(rowMetrics, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+
+            // Título "ORDEM DE ATENDIMENTO"
+            cardFilaRt.addView(
+                txt("ORDEM DE ATENDIMENTO", 10f, cSub, true).apply {
+                    setPadding(0, 0, 0, dp(8))
+                }
+            )
+
+            // Cartão dourado do pedido em curso
+            val cardOrdem = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = roundRect(cGoldBg, cGold, 14)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+            }
+
+            val rowOrdemInfo = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val badgePos = txt("01", 12f, cGold, true).apply { setPadding(0, 0, dp(8), 0) }
+            rowOrdemInfo.addView(badgePos)
+
+            val badgeIdOrdem = TextView(this).apply {
+                text = agenteDaVezNome.take(2).uppercase()
+                textSize = 11f
+                setTextColor(white)
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                background = roundRect(android.graphics.Color.parseColor("#14B8A6"), android.graphics.Color.parseColor("#14B8A6"), 20)
+            }
+            rowOrdemInfo.addView(badgeIdOrdem, LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(10) })
+
+            val colCliente = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val txtClienteOrdem = txt(
+                if (qtdRetidos > 0) "$qtdRetidos pedido(s) retido(s)" else "Fila livre",
+                14f,
+                white,
+                true
+            )
+            val txtResumoFilaRt = txt(
+                if (qtdRetidos > 0) "A aguardar agente online..." else "Sem pedidos no momento",
+                11.5f,
+                cSub
+            )
+            colCliente.addView(txtClienteOrdem)
+            colCliente.addView(txtResumoFilaRt)
+            rowOrdemInfo.addView(colCliente, LinearLayout.LayoutParams(0, -2, 1f))
+
+            val colEstado = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.END
+            }
+            val badgeEstado = TextView(this).apply {
+                text = if (qtdRetidos > 0) "● A enviar" else "● Livre"
+                textSize = 10f
+                setTextColor(if (qtdRetidos > 0) cyan else green)
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+                background = roundRect(cBgMetric, cBorderFila, 10)
+            }
+            val txtTempoOrdem = txt("—", 10.5f, cSub).apply { setPadding(0, dp(4), 0, 0) }
+            colEstado.addView(badgeEstado)
+            colEstado.addView(txtTempoOrdem)
+            rowOrdemInfo.addView(colEstado)
+
+            cardOrdem.addView(rowOrdemInfo)
+
+            // Barra de progresso fina
+            val barraFundo = View(this).apply {
+                background = roundRect(android.graphics.Color.parseColor("#1E293B"), android.graphics.Color.parseColor("#1E293B"), 4)
+            }
+            cardOrdem.addView(barraFundo, LinearLayout.LayoutParams(-1, dp(4)).apply { topMargin = dp(10) })
+
+            cardFilaRt.addView(cardOrdem, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+            // Rodapé: "Trocar ⇄ PP • SIM 2" + "Ver Fila (X) →"
             val rowFilaRodape = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
             val btnTrocarTurno = TextView(this).apply {
-                text = "Trocar ⇄"
+                text = "Trocar ⇄ $agenteDaVezNome • SIM $simDaVez"
                 textSize = 11.5f
                 setTextColor(white)
                 setTypeface(null, Typeface.BOLD)
-                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setPadding(dp(12), dp(7), dp(12), dp(7))
                 background = roundRect(cBgCard, cBorder, 10)
                 setOnClickListener {
                     if (agentesCadastrados.isNotEmpty()) {
@@ -2130,7 +2243,8 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             }
             rowFilaRodape.addView(btnTrocarTurno)
             rowFilaRodape.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-            val linkVerFila = txt("Ver Fila ($qtdRetidos) →", 12f, cyan, true).apply {
+
+            val linkVerFila = txt("Ver Fila ($qtdRetidos) →", 12f, cGold, true).apply {
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 setOnClickListener { mostrarDetalhesFilaPendente() }
             }
@@ -2139,8 +2253,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
 
             content.addView(cardFilaRt, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
-            
-                 // Atualiza em tempo real direto de ngsync_send.json
+            // Atualiza em tempo real direto de ngsync_send.json
             if (netAtiva && urlFirebaseAtual.isNotBlank()) {
                 Thread {
                     try {
@@ -2170,20 +2283,27 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                                     }
                                 }
                             }
+                            val totalAtivos = qtdRetidos + pendentes + (if (emCurso != null) 1 else 0)
                             runOnUiThread {
+                                tvQtdEnviar.text = "$totalAtivos"
                                 if (emCurso != null) {
                                     val ag = emCurso.optString("agenteId", agenteDaVezNome)
                                     val sim = emCurso.optInt("sim", simDaVez)
-                                    val num = emCurso.optString("numero", "—")
+                                    val numRaw = emCurso.optString("numero", "—")
                                     val mb = emCurso.optInt("megas", 0)
-                                    txtResumoFilaRt.text = "[$ag • SIM $sim] A processar: $num • $mb MB"
-                                    txtResumoFilaRt.setTextColor(green)
+                                    val pacoteTxt = if (mb >= 1024 && mb % 1024 == 0) "${mb / 1024}GB" else "$mb MB"
 
-                                    // Tocar no texto permite ver a chave e apagar o pedido preso
-                                    txtResumoFilaRt.setOnClickListener {
+                                    badgeIdOrdem.text = ag.take(2).uppercase()
+                                    txtClienteOrdem.text = numRaw
+                                    txtResumoFilaRt.text = "$pacoteTxt • $ag • SIM $sim"
+                                    badgeEstado.text = "● A enviar"
+                                    badgeEstado.setTextColor(cyan)
+
+                                    // Tocar no cartão permite ver a chave e apagar pedido preso
+                                    cardOrdem.setOnClickListener {
                                         android.app.AlertDialog.Builder(this@MainActivity)
                                             .setTitle("Pedido em curso no Firebase")
-                                            .setMessage("Chave: $emCursoKey\nAgente: $ag (SIM $sim)\nNúmero: $num • $mb MB\n\nURL: $urlLimpa/ngsync_send/$emCursoKey.json")
+                                            .setMessage("Chave: $emCursoKey\nAgente: $ag (SIM $sim)\nNúmero: $numRaw • $mb MB\n\nURL: $urlLimpa/ngsync_send/$emCursoKey.json")
                                             .setNegativeButton("Fechar", null)
                                             .setPositiveButton("Apagar do Firebase") { _, _ ->
                                                 Thread {
@@ -2212,15 +2332,19 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                                             .show()
                                     }
                                 } else if (pendentes > 0) {
-                                    txtResumoFilaRt.text = "$pendentes pedido(s) pendente(s) no Firebase"
-                                    txtResumoFilaRt.setTextColor(white)
-                                    txtResumoFilaRt.setOnClickListener(null)
+                                    txtClienteOrdem.text = "$pendentes pedido(s) pendente(s)"
+                                    txtResumoFilaRt.text = "A aguardar no Firebase"
+                                    badgeEstado.text = "● Pendente"
+                                    badgeEstado.setTextColor(cGold)
+                                    cardOrdem.setOnClickListener(null)
                                 } else {
-                                    txtResumoFilaRt.text = resumoFilaTexto
-                                    txtResumoFilaRt.setTextColor(white)
-                                    txtResumoFilaRt.setOnClickListener(null)
+                                    txtClienteOrdem.text = if (qtdRetidos > 0) "$qtdRetidos pedido(s) retido(s)" else "Fila livre"
+                                    txtResumoFilaRt.text = if (qtdRetidos > 0) "A aguardar agente online..." else "Sem pedidos no momento"
+                                    badgeEstado.text = if (qtdRetidos > 0) "● A enviar" else "● Livre"
+                                    badgeEstado.setTextColor(if (qtdRetidos > 0) cyan else green)
+                                    cardOrdem.setOnClickListener(null)
                                 }
-                                linkVerFila.text = "Ver Fila (${qtdRetidos + pendentes}) →"
+                                linkVerFila.text = "Ver Fila ($totalAtivos) →"
                             }
                         }
                         conn.disconnect()
@@ -2228,10 +2352,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                     }
                 }.start()
             }
-
-
-
-
+            
             // ------------------------------------------------------------
             // 7. SECÇÃO AGENTES (CARROSSEL HORIZONTAL)
             // ------------------------------------------------------------
