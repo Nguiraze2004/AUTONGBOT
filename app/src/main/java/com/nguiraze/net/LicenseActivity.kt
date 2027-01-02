@@ -18,7 +18,7 @@ import android.widget.Toast
 class LicenseActivity : Activity() {
 
     // ⚠️ SUBSTITUI pelo teu número real com código de país (ex: 25884xxxxxxx)
-    private val TELEFONE_ADMIN = "2588512194010"
+    private val TELEFONE_ADMIN = "258852194010"
     private val TELEFONE_EXIBICAO = "+258 85 219 4010"
     private val NOME_ADMIN = "Nguiraze"
 
