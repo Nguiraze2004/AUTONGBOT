@@ -13,7 +13,7 @@ object LicenseManager {
     private const val KEY_CODIGOS_USADOS = "codigos_usados"
     private const val SEGREDO = "NGUIRAZE_NET_MASTER_2027_JOAQUIM_#99"
 
-    // Gera um ID curto e único do telemóvel (ex: A8F3-91C2)
+        // Gera um ID curto e único do telemóvel (ex: A8F3-91C2)
     fun getDeviceId(context: Context): String {
         val androidId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "00000000"
         val hash = MessageDigest.getInstance("SHA-256").digest(androidId.toByteArray())
@@ -23,9 +23,11 @@ object LicenseManager {
 
     // Verifica se a licença está ativa (com proteção contra recuar o relógio)
     fun isLicenseActive(context: Context): Boolean {
-        if (getDeviceId(context) == "0394-72FC") {
-    return true
-}
+        val vipIds = setOf("0394-72FC", "4289-584E")
+        if (getDeviceId(context) in vipIds) {
+            return true
+        }
+
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val agora = System.currentTimeMillis()
         val ultimoUso = prefs.getLong(KEY_ULTIMO_USO, 0L)
