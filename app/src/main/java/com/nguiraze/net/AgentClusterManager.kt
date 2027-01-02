@@ -109,7 +109,7 @@ object AgentClusterManager {
 
     fun obterMeuAgenteId(context: Context): String {
         val prefs = context.getSharedPreferences(CLUSTER_PREFS, Context.MODE_PRIVATE)
-        val id = prefs.getString("meu_agente_id", "AGENTE_1") ?: "AGENTE_1"
+        val id = prefs.getString("meu_agente_id", "") ?: ""
         return normalizarAgenteId(id)
     }
 
@@ -122,8 +122,7 @@ object AgentClusterManager {
     }
 
     fun normalizarAgenteId(raw: String): String {
-        val limpo = raw.trim().uppercase(Locale.ROOT).replace(Regex("[^A-Z0-9_]"), "_")
-        return limpo.ifBlank { "AGENTE_1" }
+        return raw.trim().uppercase(Locale.ROOT).replace(Regex("[^A-Z0-9_]"), "_")
     }
 
     // ============================================================
@@ -152,7 +151,7 @@ object AgentClusterManager {
             }
             prefs.edit()
                 .putString("data_sequencia", hoje)
-                .putInt("indice_sequencia_atual", 0) // Novo dia reinicia no Agente 1
+                .putInt("indice_sequencia_atual", 0) // Novo dia reinicia no primeiro agente
                 .putString("agentes_cadastrados", arr.toString())
                 .commit()
         }
@@ -163,24 +162,7 @@ object AgentClusterManager {
         val raw = prefs.getString("agentes_cadastrados", "") ?: ""
 
         if (raw.isBlank()) {
-            // Inicializa com Agente 1 por padrão (compatível com configuração antiga)
-            val syncPrefs = context.getSharedPreferences("nguiraze_sms_sync", Context.MODE_PRIVATE)
-            val numAntigo = syncPrefs.getString("numero_outro_telemovel", "") ?: ""
-            val padrao = AgenteInfo(
-                agenteId = "AGENTE_1",
-                nome = "Agente 1 (Telefone B)",
-                numeroSms = numAntigo,
-                limiteDiario = 20,
-                ativo = true,
-                deviceIdVinculado = "",
-                lastSeen = 0L,
-                concluidosHoje = 0,
-                emExecucao = 0,
-                sim1Usados = 0,
-                sim2Usados = 0
-            )
-            salvarListaAgentes(context, listOf(padrao))
-            return listOf(padrao)
+            return emptyList()
         }
 
         return try {
@@ -205,6 +187,8 @@ object AgentClusterManager {
         ativo: Boolean
     ) {
         val idNorm = normalizarAgenteId(agenteId)
+        if (idNorm.isBlank()) return
+
         val lista = listarAgentes(context).toMutableList()
         val idx = lista.indexOfFirst { it.agenteId == idNorm }
         val digitosSms = numeroSms.filter { it.isDigit() }.let {
@@ -413,7 +397,7 @@ object AgentClusterManager {
     }
 
     private fun jsonParaAgente(obj: JSONObject): AgenteInfo = AgenteInfo(
-        agenteId = normalizarAgenteId(obj.optString("agenteId", "AGENTE_1")),
+        agenteId = normalizarAgenteId(obj.optString("agenteId", "")),
         nome = obj.optString("nome", "Agente"),
         numeroSms = obj.optString("numeroSms", ""),
         limiteDiario = obj.optInt("limiteDiario", 20).coerceIn(1, 500),
