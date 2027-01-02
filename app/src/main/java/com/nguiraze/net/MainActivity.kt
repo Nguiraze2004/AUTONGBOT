@@ -1928,8 +1928,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             cardSms.addView(btnSyncSmsAgora)
 
             content.addView(cardSms, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-        }
-
+        
         // ------------------------------------------------------------
         // 4. MODO BOT / EXECUTOR
         // ------------------------------------------------------------
