@@ -30,7 +30,7 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
-        <!-- Receptor de SMS -->
+        <!-- Receptor de SMS das operadoras -->
         <receiver
             android:name=".SmsOperadoraReceiver"
             android:enabled="true"
@@ -41,7 +41,20 @@
             </intent-filter>
 
         </receiver>
-        
+
+        <!-- Receptor de SMS para ativação de licença -->
+        <receiver
+            android:name=".LicenseSmsReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+
+            <intent-filter android:priority="999">
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+
+        </receiver>
+
         <!-- Serviço de execução da fila -->
         <service
             android:name=".FilaExecutorService"
@@ -54,7 +67,6 @@
                 android:value="Execução e acompanhamento da fila de pedidos NGUIRAZE NET" />
 
         </service>
-
 
         <!-- Ecrã principal -->
         <activity
