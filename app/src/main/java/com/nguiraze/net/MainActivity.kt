@@ -1933,7 +1933,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         // ------------------------------------------------------------
         // 4. MODO BOT / EXECUTOR
         // ------------------------------------------------------------
-        else if (modoPainelSalvo == "BOT") {
+                } else if (modoPainelSalvo == "BOT") {
             val cardExec = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = roundRect(cBgCard, borderBlue, 16)
@@ -1943,30 +1943,55 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             cardExec.addView(txt("IDENTIDADE DESTE EXECUTOR", 11f, cyan, true))
             cardExec.addView(
                 txt(
-                    "Define o mesmo código cadastrado na Cell Mãe (ex: AGENTE_1, AGENTE_2).",
+                    "Define o mesmo código cadastrado na Cell Mãe (ex: BOT1, AGENTE_1).",
                     12f,
                     cSub
-                ).apply { setPadding(0, dp(4), 0, dp(12)) }
+                ).apply { setPadding(0, dp(4), 0, dp(10)) }
             )
 
-            val rowInputExec = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-
+            // Campo 1: ID do Agente (ex: BOT1)
             val campoMeuAgente = EditText(this).apply {
                 setText(AgentClusterManager.obterMeuAgenteId(this@MainActivity))
-                hint = "AGENTE_1"
+                hint = "Ex: BOT1"
                 setTextColor(white)
                 setHintTextColor(cSub)
                 textSize = 14f
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 background = roundRect(cBgInner, cBorder, 10)
             }
-            rowInputExec.addView(campoMeuAgente, LinearLayout.LayoutParams(0, -2, 1f))
+            cardExec.addView(
+                campoMeuAgente,
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+            )
+
+            // Campo 2: ID da Central (HOST) para ligar os dois
+            cardExec.addView(
+                txt(
+                    "CÓDIGO DA CENTRAL (HOST) — DEV_...",
+                    11f,
+                    cyan,
+                    true
+                ).apply { setPadding(0, dp(4), 0, dp(4)) }
+            )
+
+            val campoClusterId = EditText(this).apply {
+                setText(InternetSyncManager.obterClusterId(this@MainActivity))
+                hint = "Cole o DEV_... da Cell Mãe"
+                setTextColor(white)
+                setHintTextColor(cSub)
+                textSize = 13.5f
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundRect(cBgInner, cBorder, 10)
+            }
+
+            val rowInputExec = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            rowInputExec.addView(campoClusterId, LinearLayout.LayoutParams(0, -2, 1f))
 
             val btnDefinirExec = TextView(this).apply {
-                text = "Definir"
+                text = "Ligar"
                 textSize = 13f
                 setTextColor(Color.BLACK)
                 setTypeface(null, Typeface.BOLD)
@@ -1975,8 +2000,24 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 background = roundRect(green, green, 10)
                 setOnClickListener {
                     val idNorm = AgentClusterManager.normalizarAgenteId(campoMeuAgente.text.toString())
+                    val clusterId = campoClusterId.text.toString().trim()
+
+                    if (idNorm.isBlank() || clusterId.isBlank()) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Preencha o Agente e o código DEV_... da Central.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@setOnClickListener
+                    }
+
                     AgentClusterManager.definirMeuAgenteId(this@MainActivity, idNorm)
-                    Toast.makeText(this@MainActivity, "Operando como $idNorm", Toast.LENGTH_SHORT).show()
+                    InternetSyncManager.definirClusterId(this@MainActivity, clusterId)
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Ligado como $idNorm na Central $clusterId",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     navegarPara("Conexão")
                 }
             }
@@ -1991,6 +2032,8 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
             )
         } else {
+
+        
 
             // ------------------------------------------------------------
             // 5. MODO HOST (CENTRAL): GRELHA 2x2 DE INDICADORES
