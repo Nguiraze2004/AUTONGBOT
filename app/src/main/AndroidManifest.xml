@@ -80,6 +80,11 @@
 
         </activity>
 
+        <!-- Ecrã de bloqueio / activação de licença -->
+        <activity
+            android:name=".LicenseActivity"
+            android:exported="false" />
+
         <!-- Serviço de acessibilidade USSD -->
         <service
             android:name=".UssdAccessibilityService"
