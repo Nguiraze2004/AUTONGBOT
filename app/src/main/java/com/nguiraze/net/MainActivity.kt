@@ -539,10 +539,14 @@ private fun obterOperadoraSim(slotSim: Int): String {
     // ============================================================
     // 3. INICIALIZAÇÃO
     // ============================================================
-
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        
+    super.onCreate(savedInstanceState)
+
+        if (!LicenseManager.isLicenseActive(this)) {
+    startActivity(android.content.Intent(this, LicenseActivity::class.java))
+    finish()
+    return
+}
         carregarTema()
 
         val permissoesSms = if (Build.VERSION.SDK_INT >= 33) {
