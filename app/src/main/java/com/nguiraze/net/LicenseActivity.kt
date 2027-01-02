@@ -1,5 +1,6 @@
 package com.nguiraze.net
 
+import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -7,19 +8,17 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import android.app.Activity
 
 class LicenseActivity : Activity() {
 
     // ⚠️ SUBSTITUI pelo teu número real com código de país (ex: 25884xxxxxxx)
-    private val TELEFONE_ADMIN = "258852194010"
+    private val TELEFONE_ADMIN = "2588512194010"
     private val TELEFONE_EXIBICAO = "+258 85 219 4010"
     private val NOME_ADMIN = "Nguiraze"
 
@@ -206,13 +205,13 @@ class LicenseActivity : Activity() {
                     Toast.makeText(this@LicenseActivity, "Insere um código válido.", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
-                val ok = LicenseManager.ativarPorCodigo(this@LicenseActivity, codigo)
-                if (ok) {
-                    Toast.makeText(this@LicenseActivity, "Licença ativada com sucesso!", Toast.LENGTH_LONG).show()
+                val resultado = LicenseManager.activateFromCode(this@LicenseActivity, codigo)
+                resultado.onSuccess { dias ->
+                    Toast.makeText(this@LicenseActivity, "Licença ativada por $dias dias!", Toast.LENGTH_LONG).show()
                     startActivity(Intent(this@LicenseActivity, MainActivity::class.java))
                     finish()
-                } else {
-                    Toast.makeText(this@LicenseActivity, "Código inválido para este dispositivo.", Toast.LENGTH_LONG).show()
+                }.onFailure { erro ->
+                    Toast.makeText(this@LicenseActivity, erro.message ?: "Código inválido.", Toast.LENGTH_LONG).show()
                 }
             }
         }
