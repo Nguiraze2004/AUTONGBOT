@@ -1933,7 +1933,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
         // ------------------------------------------------------------
         // 4. MODO BOT / EXECUTOR
         // ------------------------------------------------------------
-                } else if (modoPainelSalvo == "BOT") {
+            } else if (modoPainelSalvo == "BOT") {
             val cardExec = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = roundRect(cBgCard, borderBlue, 16)
@@ -2032,8 +2032,6 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
             )
         } else {
-
-        
 
             // ------------------------------------------------------------
             // 5. MODO HOST (CENTRAL): GRELHA 2x2 DE INDICADORES
