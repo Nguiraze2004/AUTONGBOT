@@ -2298,7 +2298,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
             rowFilaRodape.addView(btnTrocarTurno)
             rowFilaRodape.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
 
-            val linkVerFila = txt("Ver Fila ($qtdRetidos) →", 12f, cGold, true).apply {
+                      val linkVerFila = txt("Ver Fila ($qtdRetidos) →", 12f, cGold, true).apply {
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 setOnClickListener { mostrarDetalhesFilaPendente() }
             }
@@ -2307,12 +2307,15 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
 
             content.addView(cardFilaRt, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
-            // Atualiza em tempo real direto de ngsync_send.json
+            // Atualiza em tempo real direto da pasta isolada do cluster
             if (netAtiva && urlFirebaseAtual.isNotBlank()) {
                 Thread {
                     try {
                         val urlLimpa = urlFirebaseAtual.trimEnd('/')
-                        val conn = java.net.URL("$urlLimpa/ngsync_send.json").openConnection() as java.net.HttpURLConnection
+                        val clusterId = InternetSyncManager.obterClusterId(this@MainActivity)
+                        val baseSend = "$urlLimpa/ngsync_clusters/$clusterId/ngsync_send"
+
+                        val conn = java.net.URL("$baseSend.json").openConnection() as java.net.HttpURLConnection
                         conn.requestMethod = "GET"
                         conn.useCaches = false
                         conn.setRequestProperty("Cache-Control", "no-cache")
@@ -2322,6 +2325,8 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                             val body = conn.inputStream.bufferedReader().readText()
                             var emCurso: org.json.JSONObject? = null
                             var emCursoKey = ""
+                            var primeiroPendente: org.json.JSONObject? = null
+                            var primeiroPendenteKey = ""
                             var pendentes = 0
                             if (body.isNotBlank() && body != "null") {
                                 val json = org.json.JSONObject(body)
@@ -2330,28 +2335,37 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                                     val k = keys.next()
                                     val obj = json.optJSONObject(k) ?: continue
                                     val st = obj.optString("status", "")
-                                    if (st == "PENDENTE") pendentes++
-                                    else if (st == "RESERVADO" && emCurso == null) {
+                                    if (st == "PENDENTE") {
+                                        pendentes++
+                                        if (primeiroPendente == null) {
+                                            primeiroPendente = obj
+                                            primeiroPendenteKey = k
+                                        }
+                                    } else if (st == "RESERVADO" && emCurso == null) {
                                         emCurso = obj
                                         emCursoKey = k
                                     }
                                 }
                             }
                             val totalAtivos = qtdRetidos + pendentes + (if (emCurso != null) 1 else 0)
+                            val itemAlvo = emCurso ?: primeiroPendente
+                            val keyAlvo = if (emCurso != null) emCursoKey else primeiroPendenteKey
+                            val isReservado = emCurso != null
+
                             runOnUiThread {
                                 tvQtdEnviar.text = "$totalAtivos"
-                                if (emCurso != null) {
-                                    val ag = emCurso.optString("agenteId", agenteDaVezNome)
-                                    val sim = emCurso.optInt("sim", simDaVez)
-                                    val numRaw = emCurso.optString("numero", "—")
-                                    val mb = emCurso.optInt("megas", 0)
-                                    val ts = emCurso.optLong("timestamp", 0L)
+                                if (itemAlvo != null) {
+                                    val ag = itemAlvo.optString("agenteId", agenteDaVezNome)
+                                    val sim = itemAlvo.optInt("sim", simDaVez)
+                                    val numRaw = itemAlvo.optString("numero", "—")
+                                    val mb = itemAlvo.optInt("megas", 0)
+                                    val ts = itemAlvo.optLong("timestamp", 0L)
 
                                     badgeIdOrdem.text = ag.take(2).uppercase()
-                                    txtClienteOrdem.text = numRaw
+                                    txtClienteOrdem.text = if (isReservado) numRaw else "$numRaw ($pendentes pend.)"
                                     txtResumoFilaRt.text = "$mb MB • $ag • SIM $sim"
-                                    badgeEstado.text = "● A enviar"
-                                    badgeEstado.setTextColor(cyan)
+                                    badgeEstado.text = if (isReservado) "● A enviar" else "● Pendente"
+                                    badgeEstado.setTextColor(if (isReservado) cyan else cGold)
                                     if (ts > 0L) {
                                         val seg = ((System.currentTimeMillis() - ts) / 1000L).coerceAtLeast(0L)
                                         txtTempoOrdem.text = if (seg >= 60) "${seg / 60}m${(seg % 60).toString().padStart(2, '0')}s" else "${seg}s"
@@ -2359,16 +2373,16 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                                         txtTempoOrdem.text = "agora"
                                     }
 
-                                    // Tocar no cartão permite ver a chave e apagar pedido preso
+                                    // Agora funciona tanto para RESERVADO quanto para PENDENTE
                                     cardOrdem.setOnClickListener {
                                         android.app.AlertDialog.Builder(this@MainActivity)
-                                            .setTitle("Pedido em curso no Firebase")
-                                            .setMessage("Chave: $emCursoKey\nAgente: $ag (SIM $sim)\nNúmero: $numRaw • $mb MB\n\nURL: $urlLimpa/ngsync_send/$emCursoKey.json")
+                                            .setTitle(if (isReservado) "Pedido em curso no Firebase" else "Pedido pendente no Firebase")
+                                            .setMessage("Chave: $keyAlvo\nAgente: $ag (SIM $sim)\nNúmero: $numRaw • $mb MB\n\nURL: $baseSend/$keyAlvo.json")
                                             .setNegativeButton("Fechar", null)
                                             .setPositiveButton("Apagar do Firebase") { _, _ ->
                                                 Thread {
                                                     try {
-                                                        val del = java.net.URL("$urlLimpa/ngsync_send/$emCursoKey.json").openConnection() as java.net.HttpURLConnection
+                                                        val del = java.net.URL("$baseSend/$keyAlvo.json").openConnection() as java.net.HttpURLConnection
                                                         del.requestMethod = "DELETE"
                                                         del.connectTimeout = 4000
                                                         del.readTimeout = 4000
@@ -2377,7 +2391,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                                                         runOnUiThread {
                                                             Toast.makeText(
                                                                 this@MainActivity,
-                                                                if (code in 200..299) "Pedido $emCursoKey apagado!" else "Erro ao apagar ($code)",
+                                                                if (code in 200..299) "Pedido $keyAlvo apagado!" else "Erro ao apagar ($code)",
                                                                 Toast.LENGTH_SHORT
                                                             ).show()
                                                             navegarPara("Conexão")
@@ -2391,13 +2405,6 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                                             }
                                             .show()
                                     }
-                                } else if (pendentes > 0) {
-                                    txtClienteOrdem.text = "$pendentes pedido(s) pendente(s)"
-                                    txtResumoFilaRt.text = "A aguardar no Firebase"
-                                    badgeEstado.text = "● Pendente"
-                                    badgeEstado.setTextColor(cGold)
-                                    txtTempoOrdem.text = "—"
-                                    cardOrdem.setOnClickListener(null)
                                 } else {
                                     txtClienteOrdem.text = if (qtdRetidos > 0) "$qtdRetidos pedido(s) retido(s)" else "Fila livre"
                                     txtResumoFilaRt.text = if (qtdRetidos > 0) "A aguardar agente online..." else "Sem pedidos no momento"
@@ -2414,6 +2421,7 @@ fun processarSmsSync(corpoSms: String, remetenteSms: String = "") {
                     }
                 }.start()
             }
+
             
             // ------------------------------------------------------------
             // 7. SECÇÃO AGENTES (CARROSSEL HORIZONTAL)
